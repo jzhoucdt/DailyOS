@@ -149,6 +149,16 @@ Please deploy DailyOS (https://github.com/jzhoucdt/DailyOS ; if GitHub is unreac
 Clone the repo, read `docs/AI_AGENT_GUIDE.md` first, auto-detect my Docker & network environment, ask me about my preferred access mode and `ALLOW_SIGNUP` policy, generate strong random secrets, start the stack, and verify Web, MCP, and CLI access!
 ```
 
+### ⚡ 1-Click CLI + Skill Setup (Paste to your local terminal AI: Claude Code / Codex / Cursor / Doubao CLI)
+
+```text
+Please install and configure the official `dailyos` CLI and Agent Skill from https://github.com/jzhoucdt/DailyOS (or China mirror https://gitee.com/jzhoucdt/DailyOS if GitHub is unreachable).
+Read `skills/dailyos-cli/SKILL.md` and `cli/README.md` first:
+1. Install the `dailyos` CLI locally (`pip install ./cli` or `uv tool install ./cli`);
+2. Ask me for my DailyOS server URL and my `dos_pat_...` token (from Settings -> MCP Tokens), run `dailyos login`, and verify with `dailyos status` and `dailyos tasks list --today --json`;
+3. Install `skills/dailyos-cli/SKILL.md` into your own skills/rules directory so you can manage my tasks, calendar, habits, and focus sessions directly via `dailyos` CLI!
+```
+
 ```sh
 git clone https://github.com/jzhoucdt/DailyOS.git
 cd DailyOS

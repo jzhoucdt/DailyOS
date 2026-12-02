@@ -142,11 +142,21 @@ Web、Windows（Tauri）与 Android 都保留本地副本，离线可用，联�
 
 ## Docker 一键自托管
 
-### 🤖 懒人一键部署：直接把这段 Prompt 发给你的 AI（豆包 / WorkBuddy / Cursor / Claude Code / Codex / Trae）
+### 一键部署：直接把这段 Prompt 发给你的 AI（豆包 / WorkBuddy / Cursor / Claude Code / Codex / Trae）
 
 ```text
 请帮我部署开源 AI 原生日程工作台 DailyOS（仓库：https://github.com/jzhoucdt/DailyOS ；如遇到 GitHub 网络不可达，请改拉国内镜像：https://gitee.com/jzhoucdt/DailyOS ）。
 请先克隆仓库并阅读 `docs/AI_AGENT_GUIDE.md`，按指南先帮我自动探测本机 Docker 与网络环境、向我确认访问方式和是否开放多人注册（ALLOW_SIGNUP），再自动生成高强度随机密钥、完成部署并验收网页、MCP 与 CLI 可用！
+```
+
+### 一键配置 CLI 与 Agent Skill（发给本地终端 AI：Claude Code / Codex / 豆包 CLI / Cursor）
+
+```text
+请帮我安装并配置开源项目 DailyOS 的官方命令行工具 `dailyos` CLI 与 Agent Skill（仓库：https://github.com/jzhoucdt/DailyOS ；如 GitHub 不可达请用国内镜像 https://gitee.com/jzhoucdt/DailyOS ）。
+请先阅读仓库里的 `skills/dailyos-cli/SKILL.md` 和 `cli/README.md`：
+1. 在本机安装 `dailyos` CLI（`pip install ./cli` 或 `uv tool install ./cli`）；
+2. 向我询问我的 DailyOS 服务器地址和在「设置 → MCP 访问令牌」里生成的 `dos_pat_...` 令牌，执行 `dailyos login` 完成配置并用 `dailyos status` 与 `dailyos tasks list --today --json` 验收连通；
+3. 把 `skills/dailyos-cli/SKILL.md` 安装到你自己的技能/规则目录中，方便你以后随时直接用 `dailyos` CLI 帮我查日程、建任务、打卡和启动专注！
 ```
 
 ```sh
