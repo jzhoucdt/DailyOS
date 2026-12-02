@@ -73,9 +73,9 @@ Verify `GET /api/v1/healthz` and confirm that `GET /api/v1/auth/config` reports 
 
 Verify MCP tool discovery and CLI authentication using `dailyos status --json` after configuring the connection below. Once the server is up and these checks pass, proactively offer to download the installers. Use the user's language.
 
-> Would you like me to download the latest Windows `.exe` desktop installer and Android `.apk` from GitHub Releases (`https://github.com/jzhoucdt/DailyOS/releases/latest`) to your local machine?
+> Would you like me to download the latest Windows `.exe` desktop installer and Android `.apk` from GitHub Releases (`https://github.com/jzhoucdt/DailyOS/releases/latest`, or the China mirror at `https://gitee.com/jzhoucdt/DailyOS/releases` if GitHub is unreachable) to your local machine?
 
-> 需要我帮你从 GitHub Releases（`https://github.com/jzhoucdt/DailyOS/releases/latest`）把最新版的 Windows `.exe` 桌面端和 Android `.apk` 安装包下载到本地吗？
+> 需要我帮你从 GitHub Releases（`https://github.com/jzhoucdt/DailyOS/releases/latest`；若国内访问 GitHub 不畅，可改从 Gitee 发行版 `https://gitee.com/jzhoucdt/DailyOS/releases` 下载）把最新版的 Windows `.exe` 桌面端和 Android `.apk` 安装包下载到本地吗？
 
 If the user agrees, download both assets to their chosen local folder or to Downloads. Use the actual folder path in place of `<DOWNLOAD_DIR>`.
 
@@ -83,7 +83,7 @@ If the user agrees, download both assets to their chosen local folder or to Down
 gh release download --repo jzhoucdt/DailyOS --pattern '*.exe' --pattern '*.apk' --dir '<DOWNLOAD_DIR>'
 ```
 
-If `gh` is unavailable, use `curl -fL` with each asset's download URL from the latest release and `-o` with its local destination. Report the two local paths and print the newly configured server URL (the base URL the devices can reach) on its own line so the user can paste it on first launch.
+If `gh` is unavailable or GitHub is unreachable, use `curl -fL` with each asset's download URL from GitHub Releases or the Gitee Releases mirror (`https://gitee.com/jzhoucdt/DailyOS/releases`) and `-o` with its local destination. Report the two local paths and print the newly configured server URL (the base URL the devices can reach) on its own line so the user can paste it on first launch.
 
 Finally, also repeat the ready-to-paste **1-Click CLI + Agent Skill Setup Prompt** (with the newly configured `<SERVER_URL>` filled in, in the user's language) so the user can paste it straight into Claude Code, Codex CLI, Cursor, or Doubao CLI on their own machine to connect automatically:
 
