@@ -1,0 +1,99 @@
+import { useState } from 'react';
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
+import { CheckCircle2, ChevronRight, Pause, Play, Plus } from 'lucide-react';
+import type { Habit, Task } from '../../types';
+import { FocusDial } from './FocusDial';
+import { FocusTargetPicker, type FocusTarget } from './FocusTargetPicker';
+
+interface Props {
+  mode: 'pomodoro' | 'stopwatch';
+  onChangeMode: (mode: 'pomodoro' | 'stopwatch') => void;
+  seconds: number;
+  plannedMinutes: number;
+  onChangeMinutes: (minutes: number) => void;
+  hasSession: boolean;
+  running: boolean;
+  busy?: boolean;
+  notice?: string;
+  toast?: string;
+  tasks: Task[];
+  habits: Habit[];
+  target: FocusTarget;
+  onPickTarget: (target: FocusTarget) => void;
+  onToggleRun: () => void;
+  onFinish: () => void;
+  onAddManual: () => void;
+  isMobile?: boolean;
+}
+
+const spring = { type: 'spring', stiffness: 420, damping: 32 } as const;
+
+export function FocusStage({
+  mode, onChangeMode, seconds, plannedMinutes, onChangeMinutes, hasSession, running, busy, notice, toast,
+  tasks, habits, target, onPickTarget, onToggleRun, onFinish, onAddManual, isMobile = false,
+}: Props) {
+  const reduced = useReducedMotion();
+  const [picking, setPicking] = useState(false);
+  const label = target?.kind === 'task' ? tasks.find((task) => task.id === target.id)?.title
+    : target?.kind === 'habit' ? habits.find((habit) => habit.id === target.id)?.name : undefined;
+  const modeLocked = hasSession || busy;
+
+  return (
+    <div className="flex flex-col min-w-0 min-h-[calc(100dvh-5rem)] lg:min-h-[calc(100dvh-2rem)]">
+      <div className="relative w-full shrink-0 flex items-center justify-between gap-2">
+        <h1 className="text-22 font-semibold tracking-tight text-[color:var(--text-primary)] whitespace-nowrap">番茄专注</h1>
+        <div className="inline-flex items-center gap-0.5 p-1 rounded-full bg-[color:var(--surface-subtle)] border border-[color:var(--border-hairline)]">
+          {([['pomodoro', '番茄计时'], ['stopwatch', '正计时']] as const).map(([value, text]) => (
+            <button key={value} type="button" disabled={modeLocked} onClick={() => onChangeMode(value)} aria-pressed={mode === value}
+              className={`px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-all disabled:cursor-not-allowed ${mode === value ? 'bg-[color:var(--surface)] text-[color:var(--text-primary)] shadow-xs' : 'text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)]'}`}>
+              {text}
+            </button>
+          ))}
+        </div>
+        <button type="button" onClick={onAddManual} aria-label="补录专注记录" title="补录专注记录"
+          className="w-8 h-8 rounded-xl border border-[color:var(--border-hairline)] text-[color:var(--text-secondary)] hover:text-[color:var(--accent)] flex items-center justify-center active:scale-[0.95] transition-all">
+          <Plus className="w-4 h-4" />
+        </button>
+      </div>
+
+      <div className="flex-1 flex flex-col items-center justify-center py-8">
+      <div className="relative mb-6">
+        <button type="button" disabled={busy} onClick={() => setPicking((open) => !open)} aria-haspopup="dialog" aria-expanded={picking}
+          className="inline-flex items-center gap-0.5 max-w-[240px] rounded-full bg-[color:var(--surface-subtle)] px-3.5 py-1.5 text-13 font-medium text-[color:var(--text-primary)] hover:bg-[#ECE9E2] dark:hover:bg-[#262421] active:scale-[0.97] transition-all disabled:opacity-60">
+          <span className="truncate">{label ?? '专注'}</span><ChevronRight className="w-3.5 h-3.5 shrink-0 text-[color:var(--text-muted)]" />
+        </button>
+        {picking && <FocusTargetPicker className="absolute left-1/2 -translate-x-1/2 top-full mt-2" tasks={tasks} habits={habits} target={target} onPick={onPickTarget} onClose={() => setPicking(false)} />}
+      </div>
+
+      <FocusDial mode={mode} seconds={seconds} plannedMinutes={plannedMinutes} active={hasSession} paused={hasSession && !running} busy={busy} size={isMobile ? 232 : 256} onChangeMinutes={onChangeMinutes} />
+
+      <LayoutGroup>
+        <motion.div layout={reduced ? false : 'position'} transition={spring} className="flex items-center justify-center gap-3 mt-8">
+          <motion.button layout={reduced ? false : true} type="button" disabled={busy} onClick={onToggleRun} transition={spring}
+            className="px-10 h-11 rounded-full bg-[color:var(--accent)] text-[color:var(--on-accent)] text-sm font-medium shadow-sm hover:opacity-95 active:scale-[0.97] whitespace-nowrap disabled:opacity-60">
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.span key={running ? 'pause' : hasSession ? 'resume' : 'start'} className="flex items-center gap-2"
+                initial={reduced ? false : { opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: reduced ? 0 : -5 }} transition={{ duration: reduced ? 0 : 0.18 }}>
+                {running ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 fill-current" />}
+                <span>{running ? '暂停' : hasSession ? '继续' : '开始'}</span>
+              </motion.span>
+            </AnimatePresence>
+          </motion.button>
+          <AnimatePresence initial={false}>
+            {hasSession && (
+              <motion.button layout={reduced ? false : 'position'} type="button" disabled={busy} onClick={onFinish} title="结束并记入专注记录"
+                initial={reduced ? false : { opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: reduced ? 1 : 0.92 }}
+                className="h-11 px-5 rounded-full border border-[color:var(--border-hairline)] bg-[color:var(--surface-inset)] text-[#2DBE60] hover:bg-[#2DBE60]/10 flex items-center gap-1.5 text-sm active:scale-[0.97] transition-all whitespace-nowrap">
+                <CheckCircle2 className="w-4 h-4" />结束
+              </motion.button>
+            )}
+          </AnimatePresence>
+        </motion.div>
+      </LayoutGroup>
+
+      {notice && <p role="status" className="mt-4 text-xs text-[color:var(--priority-high)]">{notice}</p>}
+      {toast && <p role="status" aria-live="polite" className="mt-4 rounded-full bg-[color:var(--surface-subtle)] border border-[color:var(--border-hairline)] px-3.5 py-1.5 text-xs text-[color:var(--text-secondary)] animate-fade-in">{toast}</p>}
+      </div>
+    </div>
+  );
+}

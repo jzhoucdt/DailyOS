@@ -1,0 +1,2 @@
+# From backend/, install the application and its test dependencies.
+-e .[dev]

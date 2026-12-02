@@ -1,0 +1,133 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: tar -C dist -czf "dailyos-web-${GITHUB_REF_NAME}.tar.gz" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dailyos-web
+          path: frontend/dailyos-web-*.tar.gz
+          if-no-files-found: error
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and archive Linux container images
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          api="dailyos-api:$version"
+          web="dailyos-web:$version"
+          docker build --tag "$api" ./backend
+          docker build --tag "$web" ./frontend
+          docker save "$api" "$web" | gzip > "dailyos-docker-${GITHUB_REF_NAME}-linux-amd64.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dailyos-docker
+          path: dailyos-docker-*.tar.gz
+          if-no-files-found: error
+
+  desktop:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            frontend/src-tauri/package-lock.json
+      - run: rustup update stable
+      - run: npm ci
+      - run: npm ci --prefix src-tauri
+      - run: npm --prefix src-tauri exec -- tauri build
+      - name: Collect Windows installers
+        run: |
+          New-Item -ItemType Directory -Path desktop-artifacts
+          Copy-Item src-tauri/target/release/bundle/msi/*.msi desktop-artifacts -ErrorAction Stop
+          Copy-Item src-tauri/target/release/bundle/nsis/*.exe desktop-artifacts -ErrorAction Stop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dailyos-desktop
+          path: frontend/desktop-artifacts/
+          if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap sync android
+      - name: Build the debug APK
+        working-directory: frontend/android
+        run: bash ./gradlew --no-daemon assembleDebug
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk "dailyos-android-${GITHUB_REF_NAME}-debug.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dailyos-android
+          path: frontend/dailyos-android-*-debug.apk
+          if-no-files-found: error
+
+  draft-release:
+    needs: [web, docker, desktop, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dailyos-*
+          merge-multiple: true
+          path: release-assets
+      - name: Upload assets to a draft GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git archive --format=tar.gz --prefix="dailyos-${GITHUB_REF_NAME}/" \
+            -o "release-assets/dailyos-source-${GITHUB_REF_NAME}.tar.gz" HEAD
+          if draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft); then
+            test "$draft" = true
+            gh release upload "$GITHUB_REF_NAME" release-assets/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" release-assets/* --verify-tag --draft --generate-notes
+          fi

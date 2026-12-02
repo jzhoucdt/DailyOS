@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "reminder-capability",
+  "description": "Access for the desktop reminder toast window",
+  "windows": ["desktop-reminder"],
+  "permissions": [
+    "core:default"
+  ]
+}

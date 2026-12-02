@@ -1,0 +1,42 @@
+@import "./index.css";
+@source "./";
+
+.task-workspace {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.task-workspace-docked {
+  grid-template-columns: minmax(0, 1fr) clamp(380px, calc(12.5vw + 220px), 420px);
+}
+
+.task-workspace-list {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (width >= 768px) {
+  .task-workspace-list {
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable;
+  }
+}
+
+@media (width > 1600px) {
+  .task-workspace-docked {
+    grid-template-columns: minmax(0, 1fr) clamp(440px, 26vw, 480px);
+  }
+
+  .task-workspace-list .task-list-content {
+    max-width: 880px;
+  }
+}
+
+.task-detail-overlay {
+  width: min(420px, 100vw);
+}

@@ -1,0 +1,330 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Font-size tokens: every step follows --ui-scale. Generates text-10, text-10-5 (10.5px), text-11 ... text-22. */
+@theme {
+  --text-10: calc(10px * var(--ui-scale));
+  --text-10-5: calc(10.5px * var(--ui-scale));
+  --text-11: calc(11px * var(--ui-scale));
+  --text-11-5: calc(11.5px * var(--ui-scale));
+  --text-12: calc(12px * var(--ui-scale));
+  --text-12-5: calc(12.5px * var(--ui-scale));
+  --text-13: calc(13px * var(--ui-scale));
+  --text-13-5: calc(13.5px * var(--ui-scale));
+  --text-14: calc(14px * var(--ui-scale));
+  --text-14-5: calc(14.5px * var(--ui-scale));
+  --text-15: calc(15px * var(--ui-scale));
+  --text-16: calc(16px * var(--ui-scale));
+  --text-17: calc(17px * var(--ui-scale));
+  --text-19: calc(19px * var(--ui-scale));
+  --text-20: calc(20px * var(--ui-scale));
+  --text-22: calc(22px * var(--ui-scale));
+  --text-52: calc(52px * var(--ui-scale));
+}
+
+@layer base {
+  :root {
+    --ui-scale: 1.1;
+    --u: calc(1px * var(--ui-scale));
+    --canvas: #FFFFFF;
+    --sidebar: #FAFAFA;
+    --surface: #FFFFFF;
+    --surface-subtle: #F6F6F8;
+    --border-hairline: #E6E7EB;
+    --text-primary: #16171A;
+    --text-secondary: #5B5F6B;
+    --text-muted: #8A8E9A;
+    --accent: #5A4FD8;
+    --accent-soft: rgba(90,79,216, 0.10);
+    --accent-strong: #4A3FC4;
+    --accent-hover: #4F45C2;
+    --accent-muted: rgba(90,79,216, 0.22);
+    --on-accent: #FFFFFF;
+    --surface-hover: #F5F6F8;
+    --surface-inset: #FAFAFA;
+    --radius-control: 8px;
+    --radius-card: 12px;
+    --border-strong: #D5D7DE;
+    --focus-ring: 0 0 0 2px var(--canvas), 0 0 0 4px rgba(90,79,216, 0.45);
+    --sage: #2DBE60;
+    --sage-soft: rgba(45,190,96, 0.12);
+    --priority-high: #E54D42;
+    --priority-medium: #F59E0B;
+    --priority-low: #5E8BC7;
+    --priority-none: #A9ADB6;
+    --card-shadow: 0 0 0 1px rgba(22,23,26, 0.04), 0 1px 2px rgba(22,23,26, 0.04), 0 4px 12px -6px rgba(22,23,26, 0.08);
+  }
+
+  .dark {
+    --canvas: #0F1012;
+    --sidebar: #121316;
+    --surface: #17181B;
+    --surface-subtle: #1D1E22;
+    --border-hairline: #26272C;
+    --text-primary: #ECEDEF;
+    --text-secondary: #A0A4AE;
+    --text-muted: #6C707B;
+    --accent: #8C84FF;
+    --accent-soft: rgba(140,132,255, 0.16);
+    --accent-strong: #A59EFF;
+    --accent-hover: #A39CFF;
+    --accent-muted: rgba(140,132,255, 0.32);
+    --on-accent: #FFFFFF;
+    --surface-hover: #212226;
+    --surface-inset: #0F1012;
+    --border-strong: #34363D;
+    --focus-ring: 0 0 0 2px var(--canvas), 0 0 0 4px rgba(140,132,255, 0.55);
+    --sage: #2DBE60;
+    --sage-soft: rgba(45,190,96, 0.16);
+    --priority-high: #F26B61;
+    --priority-medium: #FBBF24;
+    --priority-low: #6F9BD8;
+    --priority-none: #5D616C;
+    --card-shadow: 0 0 0 1px rgba(255,255,255, 0.04), 0 1px 2px rgba(0,0,0, 0.4), 0 6px 16px -8px rgba(0,0,0, 0.55);
+  }
+
+  html,
+  body {
+    font-family: "Plus Jakarta Sans", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--canvas);
+    color: var(--text-primary);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  .dark body {
+    letter-spacing: 0.005em;
+  }
+}
+
+/* Tabular numbers utility for timers, dates, counters */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Center the numeral glyphs by trimming the font space above caps and below the baseline. */
+.habit-day-number {
+  line-height: 1;
+  text-box: trim-both cap alphabetic;
+}
+
+.font-mono-num {
+  font-family: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  font-feature-settings: "zero", "ss01";
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ultra-thin hairline scrollbars (Chromium / WebView2 / WebKit) */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text-primary) 14%, transparent);
+  border-radius: 9999px;
+  transition: background 150ms ease;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-primary) 30%, transparent);
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text-primary) 16%, transparent);
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-primary) 32%, transparent);
+}
+
+/* Standard fallback (Firefox). Chromium 121+ would let these override the pseudo-element rules above, so they only apply where ::-webkit-scrollbar is unsupported. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(22, 23, 26, 0.18) transparent;
+  }
+
+  .dark * {
+    scrollbar-color: rgba(236, 237, 239, 0.2) transparent;
+  }
+}
+
+/* Mobile / Android: scale the whole UI to ~85% of the desktop-derived 1.1 (icons, controls, rem and text tokens all follow --ui-scale). */
+@media (max-width: 767px) {
+  :root {
+    --ui-scale: 0.94;
+  }
+}
+
+/* Desktop shell is locked to the viewport: the document itself never scrolls. */
+/* Comfortable type scale: every rem-based Tailwind size follows the root (base 16.5px / 17.5px x --ui-scale = 18.15px mobile / 19.25px desktop). */
+html {
+  font-size: calc(16.5px * var(--ui-scale));
+}
+
+@media (min-width: 768px) {
+  html {
+    font-size: calc(17.5px * var(--ui-scale));
+  }
+
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+  }
+}
+
+/* Tactile checkbox animation */
+@keyframes checkPop {
+  0% {
+    transform: scale(0.82);
+  }
+  50% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-check-pop {
+  animation: checkPop 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes subtleFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: subtleFadeIn 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Reminder card: two-layer shadow — a tight contact layer grounds the card, a softer ambient layer lifts it.
+   Blur ≤ 24px, negative spread tightens the edges, total alpha ≤ ~20%; dark mode uses lower alpha + wider negative spread. */
+.reminder-card-shadow {
+  box-shadow: 0 0 0 1px rgba(22,23,26, 0.05), 0 1px 2px rgba(22,23,26, 0.05), 0 10px 24px -12px rgba(22,23,26, 0.2);
+}
+
+.dark .reminder-card-shadow {
+  box-shadow: 0 0 0 1px rgba(255,255,255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 24px -12px rgba(0, 0, 0, 0.6);
+}
+
+/* Calendar period switch: new page slides in from the swipe direction. */
+@keyframes slideFromRight {
+  from { transform: translate3d(32%, 0, 0); opacity: 0.35; }
+  to { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+
+@keyframes slideFromLeft {
+  from { transform: translate3d(-32%, 0, 0); opacity: 0.35; }
+  to { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+
+.calendar-slide-from-right {
+  animation: slideFromRight 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.calendar-slide-from-left {
+  animation: slideFromLeft 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .calendar-slide-from-right,
+  .calendar-slide-from-left {
+    animation: none;
+  }
+}
+
+/* Custom DailyOS range slider */
+input[type="range"].morandi-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].morandi-slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--border-hairline);
+}
+
+input[type="range"].morandi-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: var(--accent);
+  border: 2.5px solid var(--surface);
+  box-shadow: 0 1px 3px rgba(22,23,26, 0.22);
+  margin-top: -6px;
+  transition: transform 150ms ease;
+}
+
+input[type="range"].morandi-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@keyframes theme-dissolve-out {
+  to { opacity: 0; }
+}
+
+@keyframes theme-dissolve-in {
+  from { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root.theme-view-transition::view-transition {
+    pointer-events: none;
+  }
+
+  :root.theme-view-transition::view-transition-image-pair(root) {
+    isolation: isolate;
+  }
+
+  :root.theme-view-transition::view-transition-old(root) {
+    mix-blend-mode: plus-lighter;
+    animation: theme-dissolve-out 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  :root.theme-view-transition::view-transition-new(root) {
+    mix-blend-mode: plus-lighter;
+    animation: theme-dissolve-in 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  :root.theme-color-transition,
+  :root.theme-color-transition * {
+    transition-property: background-color, border-color, color, fill, stroke, box-shadow;
+    transition-duration: 360ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+/* Global keyboard focus ring: hairline offset ring in the brand accent. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}

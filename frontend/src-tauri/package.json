@@ -1,0 +1,11 @@
+{
+  "name": "dailyos-desktop",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@tauri-apps/plugin-http": "2.9.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.0"
+  }
+}

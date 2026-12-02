@@ -1,0 +1,963 @@
+import { liveQuery } from 'dexie';
+import { Ban, BarChart3, Calendar, CalendarDays, Camera, Check, CheckCircle2, Filter, Inbox, Moon, MoreHorizontal, Pencil, PanelLeftClose, PanelLeftOpen, Plus, RotateCcw, Settings2, Sparkles, Sun, SunMedium, Timer, Trash2, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type FormEvent } from 'react';
+import { AnimatePresence } from 'motion/react';
+import { AddTagDialog } from './components/AddTagDialog';
+import { HalfSheet } from './components/HalfSheet';
+import { MobileNavDrawer } from './components/MobileNavDrawer';
+import { dispatchCloseTopOverlay, useCloseTopOverlay } from './lib/useCloseTopOverlay';
+import { fileToAvatarDataUrl, readLocalAvatar, writeLocalAvatar } from './lib/avatarImage';
+import { CalendarView } from './components/CalendarView';
+import type { DateTimeRangeValue } from './components/DateTimeRangeSheet';
+import { ProductionFocusView } from './components/FocusView';
+import { HabitsView } from './components/HabitsView';
+import { isScheduledOn } from './features/habits/habitSchedule';
+import { StatsView } from './components/StatsView';
+import { TaskDetailDrawer } from './components/TaskDetailDrawer';
+import { TaskWorkspaceLayout, useTaskWorkspaceViewport } from './components/TaskWorkspaceLayout';
+import { TasksView } from './components/TasksView';
+import { AuthView } from './features/auth/AuthView';
+import { FloatingFocusPill } from './features/focus/FloatingFocusPill';
+import { useFocusSession } from './features/focus/useFocusSession';
+import { SettingsView } from './features/settings/SettingsView';
+import { childProjectIds, matchSmartFilter, tagLabel } from './features/tasks/taskData';
+import { defaultNavPrefs, navLabels, pinnedInOrder, readLocalNavPrefs, resolveHome } from './features/navigation/navPrefs';
+import { useNavPrefs } from './features/navigation/useNavPrefs';
+import { applyOrder, moveId, readLocalTagOrder, writeLocalTagOrder } from './features/navigation/sidebarOrder';
+import { ProjectFormDialog } from './components/ProjectFormDialog';
+import { startTaskAttachmentUploads } from './features/tasks/taskFiles';
+import { taskRange } from './features/tasks/taskTiming';
+import { isTauri, sendNativeToast } from './native/tauriBridge';
+import { APP_VERSION, checkLatestRelease, compareSemver, detectUpdatePlatform, dismissUpdate, downloadAndInstallUpdate, isUpdateDismissed, type ReleaseInfo } from './lib/appUpdater';
+import { deliverWebTaskReminder } from './native/webNotifications';
+import { ReminderLayer } from './components/ReminderLayer';
+import { useFlipList } from './lib/useFlipList';
+import { apiClient, db, deleteEntity, refreshPreferences, refreshProfile, saveProfile, startNativeWorkspace, syncEngine, syncPendingPreferences, updatePreferences, useEntities, usePreferences, useUserId } from './runtime';
+import { ThemeProvider, useResolvedTheme } from './theme/ThemeProvider';
+import type { ListId, NavTab, Task } from './types';
+import { useWorkspaceData } from './useWorkspaceData';
+import { dayKey, formatDay, lunarDay, shiftDay, toFocusLogs } from './utils/viewData';
+
+const railItems: { id: NavTab; label: string; icon: ComponentType<{ className?: string }> }[] = [
+  { id: 'tasks', label: '任务清单', icon: CheckCircle2 },
+  { id: 'calendar', label: '日历视图', icon: Calendar },
+  { id: 'focus', label: '番茄专注', icon: Timer },
+  { id: 'habits', label: '习惯打卡', icon: Sparkles },
+  { id: 'stats', label: '统计报表', icon: BarChart3 },
+  { id: 'filters', label: '筛选器', icon: Filter },
+  { id: 'settings', label: '设置', icon: Settings2 },
+];
+declare global { interface Window { __dailyosHandleBack?: () => boolean } }
+
+const getActiveTab = () => railItems.find(({ id }) => id === window.location.hash.slice(2))?.id ?? resolveHome(readLocalNavPrefs() ?? defaultNavPrefs);
+function subscribeNavigation(callback: () => void) {
+  window.addEventListener('hashchange', callback);
+  return () => window.removeEventListener('hashchange', callback);
+}
+const subscribeSession = (callback: () => void) => apiClient.subscribeSession(callback);
+const getAuthenticated = () => apiClient.getWorkspaceKey();
+
+function useSyncStatus(userId: string) {
+  const [counts, setCounts] = useState({ pending: 0, conflicts: 0 });
+  const [online, setOnline] = useState(() => navigator.onLine);
+  useEffect(() => {
+    const subscription = liveQuery(() => db.outbox.toArray()).subscribe({ next: (entries) => setCounts({
+      pending: entries.filter((entry) => entry.status === 'pending').length,
+      conflicts: entries.filter((entry) => entry.status === 'conflict' || entry.status === 'failed').length,
+    }) });
+    return () => subscription.unsubscribe();
+  }, [userId]);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update); };
+  }, []);
+  return counts.conflicts ? `冲突提示 · ${counts.conflicts}` : !online || counts.pending ? `待同步 · ${counts.pending}` : '在线同步';
+}
+
+function getGreeting(hour: number, name: string) {
+  if (hour >= 5 && hour < 9) return { headline: `早安，${name}`, subtitle: '晨光正好，从容开启今天' };
+  if (hour >= 9 && hour < 12) return { headline: `上午好，${name}`, subtitle: '专注当下，慢慢推进' };
+  if (hour >= 12 && hour < 14) return { headline: `午安，${name}`, subtitle: '小憩片刻，留点余白' };
+  if (hour >= 14 && hour < 18) return { headline: `下午好，${name}`, subtitle: '不疾不徐，稳步收尾' };
+  if (hour >= 18 && hour < 23) return { headline: `晚上好，${name}`, subtitle: '卸下忙碌，轻声复盘' };
+  return { headline: `夜深了，${name}`, subtitle: '今日辛苦了，早点休息' };
+}
+
+function Workspace() {
+  const userId = useUserId();
+  const preferences = usePreferences();
+  const navPrefs = useNavPrefs();
+  const isDark = useResolvedTheme() === 'dark';
+  const taskViewport = useTaskWorkspaceViewport();
+  const isMobile = taskViewport === 'mobile';
+  const activeTab = useSyncExternalStore(subscribeNavigation, getActiveTab, () => 'tasks');
+  const isTaskWorkspace = activeTab === 'tasks' || activeTab === 'filters';
+  const [activeList, setActiveList] = useState<ListId>('today');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [focusTaskId, setFocusTaskId] = useState<string | null>(null);
+  const [quickAdd, setQuickAdd] = useState<{ request: number; schedule?: DateTimeRangeValue }>({ request: 0 });
+  const clearQuickAdd = useCallback(() => setQuickAdd({ request: 0 }), []);
+  const [now, setNow] = useState(() => new Date());
+  const [profile] = useEntities('userProfile');
+  const [avatar, setAvatar] = useState<{ fileId: string; url: string }>();
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [draftUserName, setDraftUserName] = useState('');
+  const [tagDialogOpen, setTagDialogOpen] = useState(false);
+  const [tagMenu, setTagMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [editingTagId, setEditingTagId] = useState<string | null>(null);
+  const [deletingTag, setDeletingTag] = useState<{ id: string; label: string; count: number } | null>(null);
+  const [projectDialog, setProjectDialog] = useState<{ id?: string } | null>(null);
+  const [projectMenu, setProjectMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [deletingProject, setDeletingProject] = useState<{ id: string; name: string; count: number } | null>(null);
+  const [drag, setDrag] = useState<{ kind: 'project' | 'tag'; id: string; live?: string[] } | null>(null);
+  const data = useWorkspaceData(now);
+  const { records, tasks, customLists, tagColors, filters, habits, report } = data;
+  const focus = useFocusSession();
+  const isFocusRunning = focus.active?.status === 'running';
+  const syncStatus = useSyncStatus(userId);
+  const userName = profile?.nickname?.trim() || '朋友';
+  const dataAvatar = preferences.avatarDataUrl || readLocalAvatar(userId) || undefined;
+  const serverAvatar = avatar && avatar.fileId === profile?.avatarFileId ? avatar.url : undefined;
+  const isCustomAvatar = Boolean(dataAvatar || serverAvatar);
+  const userAvatar = dataAvatar ?? serverAvatar ?? '/icons/dailyos-logo.svg';
+  const greeting = getGreeting(now.getHours(), userName);
+
+  useEffect(() => {
+    const tick = () => setNow(new Date());
+    const timer = window.setInterval(tick, 30_000);
+    document.addEventListener('visibilitychange', tick);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', tick); };
+  }, []);
+  useEffect(() => {
+    if (userId) void refreshProfile().catch(() => undefined);
+  }, [userId]);
+  useEffect(() => syncEngine.subscribeEvents((event) => {
+    if (event.type === 'preferences_updated') void refreshPreferences(userId).catch(() => undefined);
+  }), [userId]);
+  useEffect(() => {
+    if (!userId) return;
+    const flush = () => { void syncPendingPreferences(userId).catch(() => undefined); };
+    window.addEventListener('online', flush);
+    flush();
+    return () => window.removeEventListener('online', flush);
+  }, [userId]);
+  useEffect(() => startTaskAttachmentUploads(db, apiClient, syncEngine, userId), [userId]);
+  useEffect(() => {
+    const fileId = profile?.avatarFileId;
+    if (!fileId) return;
+    let cancelled = false;
+    let url: string | undefined;
+    void apiClient.requestBlob(`/files/${encodeURIComponent(fileId)}`).then((blob) => {
+      if (cancelled) return;
+      url = URL.createObjectURL(blob);
+      setAvatar({ fileId, url });
+    }).catch(() => undefined);
+    return () => { cancelled = true; if (url) URL.revokeObjectURL(url); };
+  }, [profile?.avatarFileId]);
+
+  const [update, setUpdate] = useState<ReleaseInfo | null>(null);
+  const [updateBusy, setUpdateBusy] = useState(false);
+  const [updateToast, setUpdateToast] = useState('');
+  useEffect(() => {
+    if (!updateToast) return;
+    const timer = window.setTimeout(() => setUpdateToast(''), 4200);
+    return () => window.clearTimeout(timer);
+  }, [updateToast]);
+  const installUpdate = async () => {
+    if (!update || updateBusy) return;
+    setUpdateBusy(true);
+    try {
+      const result = await downloadAndInstallUpdate(update);
+      setUpdateToast(result.message ?? (result.ok ? '已开始下载更新' : '下载失败，请稍后重试'));
+    } catch (error) {
+      setUpdateToast(`下载失败：${error instanceof Error ? error.message : '请稍后重试'}`);
+    } finally {
+      setUpdateBusy(false);
+    }
+  };
+  useEffect(() => {
+    const platform = detectUpdatePlatform();
+    if (!platform || sessionUpdateChecked) return;
+    sessionUpdateChecked = true;
+    void checkLatestRelease(apiClient.resolveUrl('').href, platform).then((latest) => {
+      if (!latest || compareSemver(latest.version, APP_VERSION) <= 0 || isUpdateDismissed(latest.version)) return;
+      setUpdate(latest);
+      const version = latest.version.replace(/^v/i, '');
+      const title = `DailyOS v${version} 已发布`;
+      const body = latest.notes ? latest.notes.slice(0, 120) : '点击应用内的更新卡片下载新版本。';
+      if (platform === 'windows') void sendNativeToast(title, body);
+      else void deliverWebTaskReminder('app-update', title, body).catch(() => false);
+    });
+  }, []);
+
+  const setActiveTab = (tab: NavTab) => {
+    setMobileMoreOpen(false);
+    setProfileMenuOpen(false);
+    if (tab !== activeTab && activeTab === 'calendar') setSelectedTaskId(null);
+    window.location.hash = `/${tab}`;
+  };
+  // Android Back: close the topmost overlay first, then fall back to the tasks tab, else let native handle exit.
+  const backState = useRef({ activeTab, setActiveTab });
+  backState.current = { activeTab, setActiveTab };
+  useEffect(() => {
+    window.__dailyosHandleBack = () => {
+      if (dispatchCloseTopOverlay()) return true;
+      const { activeTab: tab, setActiveTab: goTo } = backState.current;
+      if (tab !== 'tasks') { goTo('tasks'); return true; }
+      return false;
+    };
+    return () => { delete window.__dailyosHandleBack; };
+  }, []);
+  useCloseTopOverlay(isMobile && mobileMoreOpen, () => setMobileMoreOpen(false));
+  useCloseTopOverlay(Boolean(update), () => { if (update) dismissUpdate(update.version); setUpdate(null); });
+  const openTask = (id: string) => { setSelectedTaskId(id); };
+  const startFocus = (id: string) => { setFocusTaskId(id); setActiveTab('focus'); };
+  const requestTask = (schedule?: DateTimeRangeValue) => {
+    setSelectedTaskId(null);
+    setActiveTab('tasks');
+    setQuickAdd((previous) => ({ request: previous.request + 1, schedule }));
+  };
+  const toggleDark = () => { void updatePreferences({ theme: isDark ? 'light' : 'dark' }).catch(report); };
+  const handleAvatarUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const input = event.target;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    try {
+      const dataUrl = await fileToAvatarDataUrl(file);
+      writeLocalAvatar(userId, dataUrl);
+      await updatePreferences({ avatarDataUrl: dataUrl });
+      setProfileMenuOpen(false);
+    } catch (error) { report(error); }
+  };
+  const handleChangeAvatarFile = async (file: File) => {
+    const dataUrl = await fileToAvatarDataUrl(file);
+    writeLocalAvatar(userId, dataUrl);
+    await updatePreferences({ avatarDataUrl: dataUrl });
+  };
+  const handleResetAvatar = () => {
+    writeLocalAvatar(userId, null);
+    void updatePreferences({ avatarDataUrl: null }).catch(report);
+    if (profile?.avatarFileId) void saveProfile({ avatarFileId: null }).catch(report);
+  };
+  const handleSaveUserName = (event: FormEvent) => {
+    event.preventDefault();
+    void saveProfile({ nickname: draftUserName.trim() || null }).then(() => setProfileMenuOpen(false)).catch(report);
+  };
+  const handleAddTask = async (task: Omit<Task, 'id'>, schedule?: DateTimeRangeValue) => {
+    try {
+      const id = await data.addTask(task, schedule);
+      if (!isMobile && activeTab === 'tasks') setSelectedTaskId(id);
+    } catch (error) { report(error); throw error; }
+  };
+  const selectedTask = tasks.find((task) => task.id === selectedTaskId) ?? null;
+  const selectedRecord = records.find(({ id }) => id === selectedTaskId);
+  const today = dayKey(now);
+  const todayHabits = habits.filter((habit) => habit.schedule?.showInToday !== false && (!habit.schedule || isScheduledOn(habit.schedule, now)));
+  const nextWeek = dayKey(shiftDay(now, 6));
+  const liveTasks = tasks.filter((task) => task.status !== 'abandoned');
+  const openTasks = liveTasks.filter((task) => !task.completed);
+  const inboxCount = openTasks.filter((task) => task.listId === 'inbox').length;
+  const abandonedCount = tasks.filter((task) => task.status === 'abandoned').length;
+  const todayCount = openTasks.filter((task) => task.dueDate === today).length;
+  const next7Count = openTasks.filter((task) => task.dueDate >= today && task.dueDate <= nextWeek).length;
+  const activeFilter = filters.find(({ id }) => id === activeList);
+  const projectScope = data.projects.some(({ id }) => id === activeList) ? childProjectIds(data.projects, activeList) : null;
+  const visibleTasks = activeFilter ? tasks.filter((task) => {
+    const record = records.find(({ id }) => id === task.id);
+    return record && matchSmartFilter(record, activeFilter.query, today);
+  }) : tasks;
+
+  const tagLabels = data.tags.map(({ name }) => tagLabel(name));
+  const tagOrder = preferences.tagOrder ?? readLocalTagOrder(userId);
+  const tagItems = applyOrder(data.tags.map((tag) => ({
+    id: tag.id, label: tagLabel(tag.name), color: tag.colorHex,
+    count: openTasks.filter((task) => task.tags.includes(tagLabel(tag.name))).length,
+  })), tagOrder);
+  const editingProject = projectDialog?.id ? data.projects.find(({ id }) => id === projectDialog.id) : undefined;
+  const requestDeleteProject = (id: string) => {
+    const project = data.projects.find((item) => item.id === id);
+    if (project) setDeletingProject({ id, name: project.name, count: tasks.filter((task) => task.listId === id).length });
+  };
+  // Live reorder: the sidebar rows re-order on dragover (FLIP glide); the final order is committed once on drop/dragend.
+  const baseProjectIds = customLists.map(({ id }) => id);
+  const baseTagIds = tagItems.map(({ id }) => id);
+  const liveIds = drag?.live;
+  const shownProjects = drag?.kind === 'project' && liveIds ? applyOrder(customLists, liveIds) : customLists;
+  const shownTags = drag?.kind === 'tag' && liveIds ? applyOrder(tagItems, liveIds) : tagItems;
+  const sidebarFlip = useFlipList(`${shownProjects.map(({ id }) => id).join('|')}#${shownTags.map(({ id }) => id).join('|')}`);
+  const dragProps = (kind: 'project' | 'tag', id: string, ids: string[], commit: (order: string[]) => void) => {
+    const finish = () => {
+      const order = drag?.live;
+      setDrag(null);
+      if (order && order.join('|') !== ids.join('|')) commit(order);
+    };
+    return {
+      draggable: true,
+      onDragStart: (event: React.DragEvent) => {
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', id);
+        setDrag({ kind, id, live: [...ids] });
+      },
+      onDragOver: (event: React.DragEvent) => {
+        if (drag?.kind !== kind || !drag.live) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        if (drag.id === id) return;
+        const next = moveId(drag.live, drag.id, id);
+        if (next.join('|') === drag.live.join('|')) return;
+        sidebarFlip.snapshot();
+        setDrag({ ...drag, live: next });
+      },
+      onDrop: (event: React.DragEvent) => {
+        if (drag?.kind !== kind) return;
+        event.preventDefault();
+        finish();
+      },
+      onDragEnd: finish,
+    };
+  };
+  const dropHighlight = (kind: 'project' | 'tag', id: string) => drag?.kind === kind && drag.id === id
+    ? 'opacity-40 scale-[0.98] bg-[color:color-mix(in_srgb,var(--accent)_6%,transparent)] ring-1 ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)]' : '';
+  const commitProjectOrder = (order: string[]) => { void data.reorderProjects(order).catch(report); };
+  const commitTagOrder = (order: string[]) => {
+    writeLocalTagOrder(userId, order);
+    void updatePreferences({ tagOrder: order }).catch(report);
+  };
+  const activeTagLabel = activeList.startsWith('tag:') ? activeList.slice(4) : undefined;
+  const editingTag = data.tags.find(({ id }) => id === editingTagId);
+  const requestDeleteTag = (id: string) => {
+    const tag = tagItems.find((item) => item.id === id);
+    if (tag) setDeletingTag({ id, label: tag.label, count: tasks.filter((task) => task.tags.includes(tag.label)).length });
+  };
+  const selectList = (id: ListId) => {
+    setActiveList(id);
+    if (activeTab === 'filters') window.location.hash = '/tasks';
+  };
+
+  const taskDetail = (isTaskWorkspace || activeTab === 'calendar') && (
+    <TaskDetailDrawer task={selectedTask} onClose={() => setSelectedTaskId(null)}
+      customLists={customLists} onUpdateTask={data.updateTask} availableTags={tagItems} onUpsertTag={data.upsertTag}
+      schedule={selectedRecord ? taskRange(selectedRecord, true) : undefined}
+      blockSchedule={selectedRecord ? taskRange(selectedRecord) : undefined}
+      onDeleteTask={async (id) => { await deleteEntity('task', id); }}
+      onStartFocusWithTask={startFocus} onUploadAttachments={data.uploadAttachments} onOpenAttachment={data.openAttachment}
+      onRemoveAttachment={async (_taskId, id) => { await deleteEntity('attachment', id); }}
+      presentation={isTaskWorkspace ? taskViewport : 'mobile'} />
+  );
+
+  const workspaceView = (
+    <>
+      {isTaskWorkspace && <TaskWorkspaceLayout viewport={taskViewport} selectedTaskId={selectedTask?.id ?? null} detail={taskDetail}>
+        <TasksView tasks={activeTab === 'filters' ? tasks : visibleTasks} activeList={activeTab === 'filters' ? 'filter' : activeFilter ? 'filter' : activeList} selectedTaskId={selectedTaskId} onSelectTask={setSelectedTaskId}
+          onToggleTask={data.toggleTask} onAddTask={handleAddTask} onRescheduleTask={data.rescheduleTasks}
+          tagColors={tagColors} tagLabels={tagLabels} customLists={customLists} quickAddRequest={quickAdd.request} initialSchedule={quickAdd.schedule}
+          onQuickAddHandled={clearQuickAdd} scopedProjectIds={projectScope ?? undefined}
+          customFilters={filters} activeFilterId={activeTab === 'filters' ? undefined : activeFilter?.id} onSelectFilter={selectList}
+          onSelectList={selectList} isMobile={isMobile} onOpenMenu={() => setMobileDrawerOpen(true)}
+          activeTagLabel={activeTab === 'tasks' ? activeTagLabel : undefined} tagItems={tagItems} onAddTag={() => setTagDialogOpen(true)} onEditTag={setEditingTagId} onDeleteTag={requestDeleteTag}
+          todayHabits={todayHabits} onToggleHabit={(id) => { void data.toggleHabitDate(id, today).catch(report); }} />
+      </TaskWorkspaceLayout>}
+      {activeTab === 'calendar' && <>
+        <CalendarView isDark={isDark} isMobile={isMobile} onCreateTask={requestTask} onOpenTask={openTask} onRestoreTask={data.reopenTask} onToggleTask={data.toggleTask} customLists={customLists} onAddTask={handleAddTask} availableTags={tagItems} onUpsertTag={data.upsertTag} />
+        {taskDetail}
+      </>}
+      {activeTab === 'focus' && <ProductionFocusView controller={focus} tasks={liveTasks} habits={habits} initialTaskId={focusTaskId}
+        defaultPomodoroMinutes={preferences.defaultPomodoroMin} isMobile={isMobile} />}
+      {activeTab === 'habits' && <HabitsView habits={data.allHabits} days={data.habitDays} checkins={data.checkins} now={now}
+        onToggleDate={(id, date) => { void data.toggleHabitDate(id, date).catch(report); }}
+        onSaveHabit={async (input) => { await data.saveHabit(input); }}
+        onSetArchived={(id, archived) => { void data.setHabitArchived(id, archived).catch(report); }}
+        onDeleteHabit={(id) => { void data.removeHabit(id).catch(report); }} isMobile={isMobile} />}
+      {activeTab === 'stats' && <StatsView tasks={liveTasks} habits={habits} focusLogs={toFocusLogs(focus.sessions, records)}
+        customLists={customLists} checkins={data.checkins} now={now} isMobile={isMobile}
+        savedCanvas={preferences.statsCanvas} onSaveCanvas={(canvas) => { void updatePreferences({ statsCanvas: canvas }).catch(report); }} />}
+      {activeTab === 'settings' && <div className={`min-w-0 min-h-0 flex-1 h-full overflow-y-auto ${isMobile ? 'pb-[4.4rem]' : ''}`}><SettingsView avatarUrl={userAvatar} avatarCustom={isCustomAvatar} onChangeAvatar={handleChangeAvatarFile} /></div>}
+    </>
+  );
+
+  const navItem = (id: NavTab) => railItems.find((item) => item.id === id)!;
+  const mobileItems = pinnedInOrder(navPrefs).map((id) => ({ ...navItem(id), label: navLabels[id] }));
+  const moreItems = navPrefs.order.filter((id) => !navPrefs.pinned.includes(id)).map(navItem);
+  const railNav = navPrefs.order.map(navItem);
+  const openMore = () => setMobileMoreOpen(true);
+  const isMoreTabActive = mobileMoreOpen || !mobileItems.some((item) => item.id === activeTab);
+  const mobileView = (
+    <div className="flex-1 w-full flex flex-col min-h-0 relative overflow-hidden bg-[color:var(--canvas)]">
+      <main id="workspace" tabIndex={-1} className="flex flex-1 min-h-0 min-w-0 overflow-hidden pt-[env(safe-area-inset-top)]">
+        {mobileMoreOpen ? (
+          <div className="flex-1 overflow-y-auto px-4 pt-3 pb-24 space-y-5 animate-fade-in">
+            <button type="button" onClick={() => setActiveTab('settings')} className="flex items-center gap-3.5 text-left">
+              <div className="w-12 h-12 rounded-full overflow-hidden ring-1 ring-[color:var(--border-hairline)] shrink-0">
+                <img src={userAvatar} alt="" className={`w-full h-full object-cover ${isCustomAvatar ? '' : 'scale-[1.22] object-[42%_30%]'}`} />
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-19 font-semibold text-[color:var(--text-primary)] truncate">{greeting.headline}</h1>
+                <p className="text-xs text-[color:var(--text-secondary)] mt-0.5 truncate">{greeting.subtitle}</p>
+              </div>
+            </button>
+            <div className="rounded-2xl bg-[color:var(--surface)] border border-[color:var(--border-hairline)] divide-y divide-[color:var(--border-hairline)]">
+              <button type="button" onClick={toggleDark} className="w-full px-4 py-3.5 flex items-center justify-between text-sm text-[color:var(--text-primary)]">
+                <span className="flex items-center gap-3">{isDark ? <Sun className="w-4 h-4 text-[#F59E0B]" /> : <Moon className="w-4 h-4 text-[color:var(--accent)]" />}<span>{isDark ? '切换浅色模式' : '切换深色模式'}</span></span>
+                <span className="text-xs text-[color:var(--text-muted)]">{isDark ? '深色' : '浅色'}</span>
+              </button>
+            </div>
+            {customLists.length > 0 && <div className="rounded-2xl bg-[color:var(--surface)] border border-[color:var(--border-hairline)] p-4 space-y-2.5">
+              <div className="text-xs font-semibold text-[color:var(--text-secondary)]">自定义清单</div>
+              {customLists.map((list) => <button key={list.id} type="button" onClick={() => { setActiveList(list.id); setActiveTab('tasks'); }}
+                className="w-full py-2 flex items-center justify-between text-sm text-[color:var(--text-primary)]">
+                <span className="flex items-center gap-2.5"><span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: list.color }} />{list.name}</span>
+                <span className="text-xs text-[color:var(--text-muted)] tabular-nums">{tasks.filter((task) => task.listId === list.id && !task.completed).length}</span>
+              </button>)}
+            </div>}
+            <div className="rounded-2xl bg-[color:var(--surface)] border border-[color:var(--border-hairline)] divide-y divide-[color:var(--border-hairline)]">
+              {moreItems.map(({ id, label, icon: Icon }) => (
+                <button key={id} type="button" onClick={() => setActiveTab(id)} className="w-full px-4 py-3.5 flex items-center justify-between text-sm text-[color:var(--text-primary)]">
+                  <span className="flex items-center gap-3"><Icon className="w-4 h-4 text-[color:var(--accent)]" />{label}</span>
+                  {id === 'settings' && <span className="text-xs text-[color:var(--text-muted)]">{syncStatus}</span>}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : workspaceView}
+      </main>
+      <button type="button" onClick={() => requestTask()} aria-label="快速添加任务"
+        tabIndex={activeTab === 'tasks' || activeTab === 'filters' ? -1 : undefined}
+        className={`${activeTab === 'tasks' || activeTab === 'filters' ? 'invisible pointer-events-none ' : ''}absolute right-4 bottom-[calc(4.7rem+env(safe-area-inset-bottom))] z-20 w-11 h-11 rounded-2xl bg-[color:var(--accent)] text-[color:var(--on-accent)] shadow-lg flex items-center justify-center hover:scale-105 active:scale-95 transition-transform`}>
+        <Plus className="w-5 h-5" />
+      </button>
+      <nav aria-label="移动端底部导航" className="absolute bottom-0 left-0 right-0 h-[calc(3.75rem+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] z-20 bg-[color:color-mix(in_srgb,var(--surface)_92%,transparent)] backdrop-blur-md border-t border-[color:var(--border-hairline)] grid items-center px-1" style={{ gridTemplateColumns: `repeat(${mobileItems.length + 1}, minmax(0, 1fr))` }}>
+        {mobileItems.map(({ id, label, icon: Icon }) => {
+          const active = !mobileMoreOpen && activeTab === id;
+          return <button key={id} type="button" aria-current={active ? 'page' : undefined} onClick={() => setActiveTab(id)}
+            className={`flex flex-col items-center justify-center h-full gap-1 active:scale-[0.97] transition-all ${active ? 'text-[color:var(--accent)]' : 'text-[color:var(--text-muted)]'}`}>
+            <Icon className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]" /><span className="text-11 font-medium whitespace-nowrap">{label}</span>
+          </button>;
+        })}
+        <button type="button" onClick={openMore} aria-expanded={mobileMoreOpen} className={`flex flex-col items-center justify-center h-full gap-1 active:scale-[0.97] transition-all ${isMoreTabActive ? 'text-[color:var(--accent)]' : 'text-[color:var(--text-muted)]'}`}>
+          <MoreHorizontal className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]" /><span className="text-11 font-medium whitespace-nowrap">更多</span>
+        </button>
+      </nav>
+    </div>
+  );
+
+  const desktopView = (
+        <div className="flex-1 flex min-h-0 overflow-hidden">
+          {/* 1. Left Slim Icon Rail */}
+          <aside className="w-[62px] min-w-[62px] max-w-[62px] shrink-0 bg-[color:var(--sidebar)] border-r border-[color:var(--border-hairline)] flex flex-col items-center py-[18px] justify-between select-none">
+            <div className="flex flex-col items-center gap-[18px] w-full">
+              {/* User Profile Avatar with Quick Popover */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftUserName(userName);
+                    setProfileMenuOpen((v) => !v);
+                  }}
+                  title={`${userName} · 点击修改头像与昵称`}
+                  aria-label="打开个人资料设置"
+                  className="relative w-[40px] h-[40px] shrink-0 rounded-full overflow-hidden ring-1 ring-[#DDDEE3] dark:ring-[#2E3036] shadow-xs hover:ring-[color:var(--accent)] transition-all"
+                >
+                  <img
+                    src={userAvatar}
+                    alt={userName}
+                    className={`w-full h-full object-cover ${
+                      isCustomAvatar ? '' : 'scale-[1.22] object-[42%_30%]'
+                    }`}
+                  />
+                </button>
+
+                {profileMenuOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setProfileMenuOpen(false)}
+                    />
+                    <div className="absolute left-[52px] top-0 z-50 w-64 rounded-2xl bg-[color:var(--surface)] border border-[color:var(--border-hairline)] shadow-xl p-4 space-y-3.5 animate-fade-in">
+                      <div className="flex items-center gap-3">
+                        <div className="relative w-12 h-12 rounded-full overflow-hidden ring-1 ring-[color:var(--border-hairline)] shrink-0">
+                          <img
+                            src={userAvatar}
+                            alt={userName}
+                            className={`w-full h-full object-cover ${
+                              isCustomAvatar ? '' : 'scale-[1.22] object-[42%_30%]'
+                            }`}
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-semibold text-[color:var(--text-primary)] truncate">
+                            {greeting.headline}
+                          </div>
+                          <div className="text-11 text-[color:var(--text-secondary)] truncate mt-0.5">
+                            {greeting.subtitle}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <label className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[color:var(--surface-inset)] border border-[color:var(--border-hairline)] text-xs text-[#585C66] dark:text-[#B4B8C2] hover:border-[color:var(--accent)] cursor-pointer transition-colors">
+                          <Camera className="w-3.5 h-3.5" />
+                          <span>更换头像</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={handleAvatarUpload}
+                            className="hidden"
+                          />
+                        </label>
+                        {isCustomAvatar && (
+                          <button
+                            type="button"
+                            onClick={handleResetAvatar}
+                            title="恢复默认头像"
+                            className="px-2.5 py-1.5 rounded-xl border border-[color:var(--border-hairline)] text-xs text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)] transition-colors"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+
+                      <form onSubmit={handleSaveUserName} className="space-y-2 pt-1 border-t border-[color:var(--border-hairline)]">
+                        <label className="block text-11 text-[color:var(--text-secondary)]">
+                          称呼 / 用户名
+                        </label>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={draftUserName}
+                            onChange={(e) => setDraftUserName(e.target.value)}
+                            maxLength={12}
+                            placeholder="输入你的称呼"
+                            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-[color:var(--surface-inset)] border border-[color:var(--border-hairline)] text-xs text-[color:var(--text-primary)] focus:outline-none focus:border-[color:var(--accent)]"
+                          />
+                          <button
+                            type="submit"
+                            className="px-2.5 py-1.5 rounded-xl bg-[color:var(--accent)] text-[color:var(--on-accent)] text-xs font-medium inline-flex items-center gap-1 hover:opacity-95 shrink-0"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </form>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* Main Navigation Icons */}
+              <nav aria-label="主功能导航" className="flex flex-col items-center gap-[8px] w-full">
+                {railNav.map((item) => {
+                  const Icon = item.icon;
+                  const active = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setActiveTab(item.id)}
+                      title={item.label}
+                      aria-label={item.label}
+                      aria-current={active ? 'page' : undefined} className={`relative w-[44px] h-[44px] shrink-0 rounded-[12px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--accent)] active:scale-[0.97] transition-all ${
+                        active
+                          ? 'bg-[color:var(--surface)] text-[color:var(--accent)] shadow-xs'
+                          : 'text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)] hover:bg-[#F5F6F8]/60 dark:hover:bg-[#17181B]/60'
+                      }`}
+                    >
+                      <Icon className="w-[24px] h-[24px]" />
+                      {item.id === 'focus' && isFocusRunning && (
+                        <span className="absolute top-[6px] right-[6px] w-[7px] h-[7px] rounded-full bg-[#2DBE60]" />
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+
+            {/* Bottom Collapse Sidebar Toggle */}
+            <div className="flex flex-col items-center gap-[8px]">
+              {isTaskWorkspace && (<button
+                type="button"
+                onClick={() => setSidebarOpen((v) => !v)}
+                title={sidebarOpen ? '收起清单栏' : '展开清单栏'}
+                aria-label={sidebarOpen ? '收起清单栏' : '展开清单栏'}
+                className="relative w-[44px] h-[44px] shrink-0 rounded-[12px] flex items-center justify-center text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)] before:absolute before:inset-[3px] before:rounded-[10px] before:transition-colors hover:before:bg-[#F5F6F8]/60 dark:hover:before:bg-[#17181B]/60 [&>svg]:relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--accent)] active:scale-[0.97] transition-all"
+              >
+                {sidebarOpen ? (
+                  <PanelLeftClose className="w-[20px] h-[20px]" />
+                ) : (
+                  <PanelLeftOpen className="w-[20px] h-[20px]" />
+                )}
+              </button>)}
+            </div>
+          </aside>
+
+          {/* 2. Collapsible Lists / Filters Sidebar */}
+          {sidebarOpen && isTaskWorkspace && (
+            <aside aria-label="任务清单导航" className="w-[264px] max-lg:w-[204px] shrink-0 bg-[color:var(--sidebar)] border-r border-[color:var(--border-hairline)] flex flex-col justify-between py-4 px-3.5 select-none overflow-y-auto overflow-x-hidden overscroll-y-contain">
+              <div className="space-y-6">
+                {/* Sidebar Header with Time-Aware Greeting, Light/Dark Toggle & Sleep Mode Pill Button */}
+                <div className="space-y-3 px-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraftUserName(userName);
+                        setProfileMenuOpen(true);
+                      }}
+                      title="点击修改称呼"
+                      className="text-left min-w-0 group"
+                    >
+                      <div className="text-15 font-semibold tracking-tight text-[color:var(--text-primary)] truncate group-hover:text-[color:var(--accent)] transition-colors">
+                        {greeting.headline}
+                      </div>
+                      <div className="text-11 text-[#8C8880] dark:text-[#8E8A82] truncate mt-0.5">
+                        {greeting.subtitle}
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleDark()}
+                      title={isDark ? '切换浅色模式' : '切换深色模式'}
+                      aria-label={isDark ? '切换浅色模式' : '切换深色模式'}
+                      className="p-1.5 rounded-lg text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)] hover:bg-[color:var(--surface)] transition-colors shrink-0"
+                    >
+                      {isDark ? (
+                        <Sun className="w-4 h-4 text-[#F59E0B]" />
+                      ) : (
+                        <Moon className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>                </div>
+
+                {/* Smart Lists */}
+                <div className="space-y-0.5">
+                  <div className="px-2.5 pb-1.5 text-11 font-medium text-[color:var(--text-muted)]">
+                    智能清单
+                  </div>
+                  {(
+                    [
+                      {
+                        id: 'today' as const,
+                        label: '今天',
+                        icon: SunMedium,
+                        count: todayCount,
+                        subHint: undefined,
+                      },
+                      {
+                        id: 'next7' as const,
+                        label: '近 7 天',
+                        icon: CalendarDays,
+                        count: next7Count,
+                        subHint: undefined,
+                      },
+                      {
+                        id: 'inbox' as const,
+                        label: '收集箱',
+                        icon: Inbox,
+                        count: inboxCount,
+                        subHint: undefined,
+                      },
+                      {
+                        id: 'filter' as const,
+                        label: '筛选器',
+                        icon: Filter,
+                        count: openTasks.filter((t) => t.priority === 'high').length,
+                        subHint: undefined,
+                      },
+                      ...filters.map((filter) => ({
+                        id: filter.id, label: filter.name, icon: Filter,
+                        count: records.filter((record) => record.status === 'todo' && matchSmartFilter(record, filter.query, today)).length,
+                        subHint: undefined,
+                      })),
+                      { id: 'abandoned', label: '已放弃', icon: Ban, count: abandonedCount, subHint: undefined },
+                    ]
+                  ).map((item) => {
+                    const Icon = item.icon;
+                    const active = activeTab === 'tasks' && activeList === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveList(item.id);
+                          setActiveTab('tasks');
+                        }}
+                        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-13-5 outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] transition-colors ${
+                          active
+                            ? 'bg-[color:var(--surface)] text-[color:var(--text-primary)] font-medium shadow-xs'
+                            : 'text-[#585C66] dark:text-[#B4B0A8] hover:bg-[#ECEEF1]/70 dark:hover:bg-[#242320]'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <Icon
+                            className={`w-4 h-4 shrink-0 ${
+                              active
+                                ? 'text-[color:var(--accent)]'
+                                : 'text-[#8C8880] dark:text-[#7D7A73]'
+                            }`}
+                          />
+                          <span className="truncate">{item.label}</span>
+                          {item.subHint && (
+                            <span className="text-10-5 text-[color:var(--accent)] font-normal shrink-0">
+                              {item.subHint}
+                            </span>
+                          )}
+                        </span>
+                        <span className="text-xs text-[color:var(--text-muted)] tabular-nums ml-2 shrink-0">
+                          {item.count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Custom Lists with Morandi Color Dots */}
+                <div className="space-y-0.5">
+                  <div className="px-2.5 pb-1.5 flex items-center justify-between text-11 font-medium text-[color:var(--text-muted)]">
+                    <span>我的清单</span>
+                    <button type="button" onClick={() => setProjectDialog({})} title="添加清单" aria-label="添加清单"
+                      className="p-0.5 rounded-md hover:bg-[#ECEEF1]/70 dark:hover:bg-[#242320] hover:text-[color:var(--text-primary)] transition-colors">
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  {shownProjects.map((list) => {
+                    const count = openTasks.filter((t) => t.listId === list.id).length;
+                    const active = activeTab === 'tasks' && activeList === list.id;
+
+                    return (
+                      <div key={list.id} ref={sidebarFlip.ref(`p:${list.id}`)} className={`group relative rounded-xl transition-[opacity,scale,box-shadow,background-color] duration-150 ${dropHighlight('project', list.id)}`}
+                        {...dragProps('project', list.id, baseProjectIds, commitProjectOrder)}
+                        onContextMenu={(event) => { event.preventDefault(); setProjectMenu({ id: list.id, x: event.clientX, y: event.clientY }); }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveList(list.id);
+                          setActiveTab('tasks');
+                        }}
+                        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-13-5 outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] transition-colors ${
+                          active
+                            ? 'bg-[color:var(--surface)] text-[color:var(--text-primary)] font-medium shadow-xs'
+                            : 'text-[#585C66] dark:text-[#B4B0A8] hover:bg-[#ECEEF1]/70 dark:hover:bg-[#242320]'
+                        }`}
+                      >
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: list.color }}
+                          />
+                          <span className="truncate">{list.name}</span>
+                        </span>
+                        <span className="text-xs text-[color:var(--text-muted)] tabular-nums ml-2 shrink-0 group-hover:opacity-0 group-focus-within:opacity-0 transition-opacity">
+                          {count}
+                        </span>
+                      </button>
+                      <button type="button" aria-label={`管理清单 ${list.name}`} aria-haspopup="menu"
+                        onClick={(event) => { event.stopPropagation(); const rect = event.currentTarget.getBoundingClientRect(); setProjectMenu({ id: list.id, x: rect.left, y: rect.bottom + 4 }); }}
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-[color:var(--text-secondary)] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-[#ECEEF1] dark:hover:bg-[#212226] outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] transition-all">
+                        <MoreHorizontal className="w-4 h-4" />
+                      </button>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Tags */}
+                <div className="space-y-0.5">
+                  <div className="px-2.5 pb-1.5 flex items-center justify-between text-11 font-medium text-[color:var(--text-muted)]">
+                    <span>标签</span>
+                    <button type="button" onClick={() => setTagDialogOpen(true)} title="添加标签" aria-label="添加标签"
+                      className="p-0.5 rounded-md hover:bg-[#ECEEF1]/70 dark:hover:bg-[#242320] hover:text-[color:var(--text-primary)] transition-colors">
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  {shownTags.map((tag) => {
+                    const active = activeTab === 'tasks' && activeTagLabel === tag.label;
+                    return (
+                      <div key={tag.id} ref={sidebarFlip.ref(`t:${tag.id}`)} className={`group relative rounded-xl transition-[opacity,scale,box-shadow,background-color] duration-150 ${dropHighlight('tag', tag.id)}`}
+                        {...dragProps('tag', tag.id, baseTagIds, commitTagOrder)}
+                        onContextMenu={(event) => { event.preventDefault(); setTagMenu({ id: tag.id, x: event.clientX, y: event.clientY }); }}>
+                      <button
+                        type="button"
+                        onClick={() => { setActiveList(`tag:${tag.label}`); setActiveTab('tasks'); }}
+                        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-13-5 outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] transition-colors ${
+                          active
+                            ? 'bg-[color:var(--surface)] text-[color:var(--text-primary)] font-medium shadow-xs'
+                            : 'text-[#585C66] dark:text-[#B4B0A8] hover:bg-[#ECEEF1]/70 dark:hover:bg-[#242320]'
+                        }`}
+                      >
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: tag.color ?? '#8F959E' }} />
+                          <span className="truncate">{tag.label.replace(/^#/, '')}</span>
+                        </span>
+                        <span className="text-xs text-[color:var(--text-muted)] tabular-nums ml-2 shrink-0 group-hover:opacity-0 group-focus-within:opacity-0 transition-opacity">{tag.count}</span>
+                      </button>
+                      <button type="button" aria-label={`管理标签 ${tag.label.replace(/^#/, '')}`} aria-haspopup="menu"
+                        onClick={(event) => { event.stopPropagation(); const rect = event.currentTarget.getBoundingClientRect(); setTagMenu({ id: tag.id, x: rect.left, y: rect.bottom + 4 }); }}
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-[color:var(--text-secondary)] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-[#ECEEF1] dark:hover:bg-[#212226] outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] transition-all">
+                        <MoreHorizontal className="w-4 h-4" />
+                      </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Subtle Lunar Date Footer Card inside Sidebar */}
+              <div className="mt-6 pt-3.5 border-t border-[color:var(--border-hairline)] px-2 flex items-center justify-between text-11-5 text-[color:var(--text-secondary)]">
+                <div>
+                  <div className="font-medium text-[color:var(--text-primary)] dark:text-[#E2E0D8] tabular-nums">
+                    {formatDay(now)}
+                  </div>
+                  <div className="text-11 text-[color:var(--text-muted)] mt-0.5">
+                    {lunarDay(now)} · {syncStatus}
+                  </div>
+                </div>
+              </div>
+            </aside>
+          )}
+
+          <main id="workspace" tabIndex={-1} className="flex-1 flex min-w-0 min-h-0 h-full overflow-hidden">
+            {workspaceView}
+          </main>
+        </div>
+  );
+  return (
+    <div className="h-dvh md:h-screen w-full overflow-hidden flex flex-col bg-[color:var(--canvas)] text-[color:var(--text-primary)] transition-colors duration-200">
+      <a href="#workspace" onClick={(event) => { event.preventDefault(); document.getElementById('workspace')?.focus(); }}
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[80] focus:rounded-xl focus:bg-white focus:p-2 focus:text-[color:var(--text-primary)]">跳至主要内容</a>
+      {isMobile ? mobileView : desktopView}
+      {isMobile && <MobileNavDrawer open={mobileDrawerOpen} onClose={() => setMobileDrawerOpen(false)}
+        userName={userName} avatarUrl={userAvatar} avatarCustom={isCustomAvatar} onOpenSettings={() => setActiveTab('settings')}
+        smartItems={[
+          { id: 'today', label: '今天', icon: SunMedium, count: todayCount },
+          { id: 'next7', label: '近 7 天', icon: CalendarDays, count: next7Count },
+          { id: 'inbox', label: '收集箱', icon: Inbox, count: inboxCount },
+          { id: 'filter', label: '筛选器', icon: Filter, count: openTasks.filter((task) => task.priority === 'high').length },
+          ...filters.map((filter) => ({ id: filter.id, label: filter.name, icon: Filter,
+            count: records.filter((record) => record.status === 'todo' && matchSmartFilter(record, filter.query, today)).length })),
+        ]}
+        tags={tagItems}
+        projects={customLists.map((list) => ({ id: list.id, name: list.name, color: list.color, count: openTasks.filter((task) => task.listId === list.id).length }))}
+        abandonedCount={abandonedCount} activeList={activeList} activeTagLabel={activeTab === 'tasks' ? activeTagLabel : undefined}
+        onSelectList={(id) => { setActiveList(id); setActiveTab('tasks'); }}
+        onAddTag={() => setTagDialogOpen(true)} onAddProject={() => setProjectDialog({})} />}
+      <AddTagDialog open={tagDialogOpen} onClose={() => setTagDialogOpen(false)}
+        onSave={async (name, color) => { const id = await data.upsertTag(name, color); void id; }} />
+      <AddTagDialog open={Boolean(editingTag)} onClose={() => setEditingTagId(null)}
+        initial={editingTag ? { name: tagLabel(editingTag.name), color: editingTag.colorHex } : undefined}
+        onSave={async (name, color) => {
+          if (!editingTag) return;
+          await data.upsertTag(name, color, editingTag.id);
+          if (activeList === `tag:${tagLabel(editingTag.name)}`) setActiveList(`tag:${tagLabel(name)}`);
+        }} />
+      <ProjectFormDialog open={projectDialog !== null} key={projectDialog?.id ?? 'new'} onClose={() => setProjectDialog(null)}
+        initial={editingProject ? { name: editingProject.name, color: editingProject.colorHex } : undefined}
+        onSave={async (name, color) => {
+          const id = await data.upsertProject(name, color, editingProject?.id);
+          if (!editingProject) { setActiveList(id); setActiveTab('tasks'); }
+        }} />
+      {projectMenu && <>
+        <div className="fixed inset-0 z-[60]" aria-hidden="true" onClick={() => setProjectMenu(null)} onContextMenu={(event) => { event.preventDefault(); setProjectMenu(null); }} />
+        <div role="menu" className="fixed z-[61] min-w-[132px] rounded-xl border border-[color:var(--border-hairline)] bg-[color:var(--surface)] p-1 shadow-lg"
+          style={{ left: Math.max(8, Math.min(projectMenu.x, window.innerWidth - 148)), top: Math.max(8, Math.min(projectMenu.y, window.innerHeight - 96)) }}>
+          <button type="button" role="menuitem" onClick={() => { setProjectDialog({ id: projectMenu.id }); setProjectMenu(null); }}
+            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[color:var(--text-primary)] hover:bg-[color:var(--surface-hover)] outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] transition-colors">
+            <Pencil className="w-3.5 h-3.5" />编辑清单
+          </button>
+          <button type="button" role="menuitem" onClick={() => { requestDeleteProject(projectMenu.id); setProjectMenu(null); }}
+            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[color:var(--priority-high)] hover:bg-[color:var(--surface-hover)] outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] transition-colors">
+            <Trash2 className="w-3.5 h-3.5" />删除清单
+          </button>
+        </div>
+      </>}
+      <HalfSheet open={deletingProject !== null} onDismiss={() => setDeletingProject(null)} title="删除清单" placement="bottom">
+        {deletingProject && <div className="px-5 pt-2 pb-5 space-y-4">
+          <h2 className="text-sm font-semibold text-[color:var(--text-primary)]">删除清单</h2>
+          <p className="text-13 leading-relaxed text-[#585C66] dark:text-[#B4B0A8]">{`删除清单「${deletingProject.name}」后，其中的 ${deletingProject.count} 个任务不会被删除，将移至收集箱。`}</p>
+          <div className="flex justify-end gap-2">
+            <button type="button" data-sheet-autofocus onClick={() => setDeletingProject(null)}
+              className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-[color:var(--text-secondary)] hover:bg-[color:var(--surface-hover)] outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] transition-colors">取消</button>
+            <button type="button"
+              onClick={() => {
+                const target = deletingProject;
+                void data.deleteProject(target.id).then(() => {
+                  if (activeList === target.id) setActiveList('inbox');
+                  setDeletingProject(null);
+                }).catch(report);
+              }}
+              className="px-3.5 py-1.5 rounded-lg bg-[color:var(--priority-high)] text-white text-xs font-medium hover:opacity-90 outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--priority-high)_40%,transparent)] active:scale-[0.97] transition-all">确认删除</button>
+          </div>
+        </div>}
+      </HalfSheet>
+      {tagMenu && <>
+        <div className="fixed inset-0 z-[60]" aria-hidden="true" onClick={() => setTagMenu(null)} onContextMenu={(event) => { event.preventDefault(); setTagMenu(null); }} />
+        <div role="menu" className="fixed z-[61] min-w-[132px] rounded-xl border border-[color:var(--border-hairline)] bg-[color:var(--surface)] p-1 shadow-lg"
+          style={{ left: Math.max(8, Math.min(tagMenu.x, window.innerWidth - 148)), top: Math.max(8, Math.min(tagMenu.y, window.innerHeight - 96)) }}>
+          <button type="button" role="menuitem" onClick={() => { setEditingTagId(tagMenu.id); setTagMenu(null); }}
+            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[color:var(--text-primary)] hover:bg-[color:var(--surface-hover)] outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] transition-colors">
+            <Pencil className="w-3.5 h-3.5" />编辑标签
+          </button>
+          <button type="button" role="menuitem" onClick={() => { requestDeleteTag(tagMenu.id); setTagMenu(null); }}
+            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[color:var(--priority-high)] hover:bg-[color:var(--surface-hover)] outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] transition-colors">
+            <Trash2 className="w-3.5 h-3.5" />删除标签
+          </button>
+        </div>
+      </>}
+      <HalfSheet open={deletingTag !== null} onDismiss={() => setDeletingTag(null)} title="删除标签" placement="bottom">
+        {deletingTag && <div className="px-5 pt-2 pb-5 space-y-4">
+          <h2 className="text-sm font-semibold text-[color:var(--text-primary)]">删除标签</h2>
+          <p className="text-13 leading-relaxed text-[#585C66] dark:text-[#B4B0A8]">{`删除标签「${deletingTag.label.replace(/^#+/, '')}」后，关联的 ${deletingTag.count} 个任务不会被删除，仅移除此标签。`}</p>
+          <div className="flex justify-end gap-2">
+            <button type="button" data-sheet-autofocus onClick={() => setDeletingTag(null)}
+              className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-[color:var(--text-secondary)] hover:bg-[color:var(--surface-hover)] outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] transition-colors">取消</button>
+            <button type="button"
+              onClick={() => {
+                const target = deletingTag;
+                void data.deleteTag(target.id).then(() => {
+                  if (activeList === `tag:${target.label}`) setActiveList('today');
+                  setDeletingTag(null);
+                }).catch(report);
+              }}
+              className="px-3.5 py-1.5 rounded-lg bg-[color:var(--priority-high)] text-white text-xs font-medium hover:opacity-90 outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--priority-high)_40%,transparent)] active:scale-[0.97] transition-all">确认删除</button>
+          </div>
+        </div>}
+      </HalfSheet>
+      {data.notice && <div role="alert" className="fixed z-[75] top-3 right-4 max-w-[calc(100%-2rem)] rounded-xl border border-[color:var(--border-hairline)] bg-[color:var(--surface)] px-3 py-2 text-xs text-[color:var(--priority-high)] shadow-sm flex items-center gap-2">
+        <span className="min-w-0 break-words line-clamp-2">{data.notice}</span><button type="button" aria-label="关闭提示" className="shrink-0" onClick={() => data.setNotice('')}><X className="w-4 h-4" /></button>
+      </div>}
+      {updateToast && <div role="status" className={`fixed z-[75] right-4 max-w-[calc(100%-2rem)] rounded-xl border border-[color:var(--border-hairline)] bg-[color:var(--surface)] px-3.5 py-2 text-xs text-[color:var(--text-primary)] shadow-[var(--card-shadow)] animate-fade-in ${isMobile ? 'bottom-52' : 'bottom-44'}`}>{updateToast}</div>}
+      {update && <div role="dialog" aria-label="发现新版本" className={`fixed z-[70] right-4 w-[min(22rem,calc(100%-2rem))] rounded-2xl border border-[color:var(--border-hairline)] bg-[color:var(--surface)] p-4 shadow-[var(--card-shadow)] animate-fade-in ${isMobile ? 'bottom-20' : 'bottom-5'}`}>
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-[color:var(--text-primary)]">发现新版本 v{update.version.replace(/^v/i, '')}</div>
+            {update.notes && <p className="mt-1 text-xs leading-relaxed text-[color:var(--text-secondary)] whitespace-pre-line line-clamp-4">{update.notes}</p>}
+          </div>
+          <button type="button" aria-label="关闭" className="shrink-0 p-0.5 rounded-md text-[color:var(--text-muted)] hover:text-[color:var(--text-primary)] transition-colors" onClick={() => { dismissUpdate(update.version); setUpdate(null); }}><X className="w-4 h-4" /></button>
+        </div>
+        <div className="mt-3 flex items-center gap-2">
+          <button type="button" className="px-3.5 py-1.5 rounded-lg bg-[color:var(--accent)] text-[color:var(--on-accent)] text-xs font-medium hover:opacity-90 active:scale-[0.97] transition-all disabled:opacity-40 disabled:cursor-not-allowed" disabled={updateBusy} onClick={() => void installUpdate()}>{updateBusy ? '正在下载安装程序...' : '立即下载更新'}</button>
+          <button type="button" className="px-3.5 py-1.5 rounded-lg border border-[color:var(--border-hairline)] text-xs font-medium text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)] active:scale-[0.97] transition-all" onClick={() => { dismissUpdate(update.version); setUpdate(null); }}>稍后</button>
+        </div>
+      </div>}
+      <AnimatePresence>{focus.active && (activeTab !== 'focus' || mobileMoreOpen) && <FloatingFocusPill key={focus.active.id} session={focus.active} onReturn={() => setActiveTab('focus')} />}</AnimatePresence>
+      {!isTauri() && <ReminderLayer onFocus={(taskId) => {
+        startFocus(taskId);
+        if (!focus.active) focus.start('pomodoro', preferences.defaultPomodoroMin, taskId);
+      }} />}
+    </div>
+  );
+}
+
+export default function App() {
+  const authenticated = useSyncExternalStore(subscribeSession, getAuthenticated, () => '');
+  const userId = useUserId();
+  useEffect(() => startNativeWorkspace(userId), [authenticated, userId]);
+  return <ThemeProvider>{authenticated
+    ? <Workspace key={authenticated} />
+    : <AuthView />}</ThemeProvider>;
+}
+
+let sessionUpdateChecked = false;

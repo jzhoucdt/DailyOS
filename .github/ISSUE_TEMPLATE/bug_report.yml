@@ -1,0 +1,35 @@
+name: Bug report
+description: Report a reproducible problem in DailyOS.
+body:
+  - type: input
+    id: version
+    attributes:
+      label: DailyOS version
+      placeholder: v0.1.9
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Where did this happen?
+      options:
+        - Web
+        - Windows
+        - Android
+        - Self-hosted API or Docker
+        - MCP client
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the OS, browser or MCP client version when relevant. Use a sample workspace and replace real account data, tokens, and server addresses with placeholders.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true

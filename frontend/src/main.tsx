@@ -1,0 +1,53 @@
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import './workspace.css';
+import App from './App';
+import { apiClient } from './lib/apiClient';
+import { syncEngine } from './storage/syncEngine';
+import { startCustomThemeSync } from './theme/customThemeSync';
+
+const root = document.getElementById('root');
+if (!root) throw new Error('DailyOS root element is missing');
+
+if (!document.getElementById('dailyos-fonts')) {
+  const fonts = document.createElement('link');
+  fonts.id = 'dailyos-fonts';
+  fonts.rel = 'stylesheet';
+  fonts.href = 'https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap';
+  document.head.append(fonts);
+}
+
+createRoot(root).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);
+
+let stopThemeSync = () => {};
+const unsubscribe = apiClient.subscribeSession((authenticated) => {
+  stopThemeSync();
+  syncEngine.stop();
+  if (authenticated) {
+    const userId = apiClient.getUserId();
+    if (userId) {
+      const scope = JSON.stringify([apiClient.resolveUrl('').href, userId]);
+      stopThemeSync = startCustomThemeSync(apiClient, scope);
+    }
+    syncEngine.start();
+  }
+  void syncEngine.syncNativeOutbox();
+});
+
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    unsubscribe();
+    stopThemeSync();
+    syncEngine.stop();
+  });
+}
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch((error: unknown) => {
+    console.warn('DailyOS could not enable offline app loading.', error);
+  });
+}
