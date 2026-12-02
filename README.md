@@ -142,6 +142,13 @@ Pick an accent preset or tune the light and dark palettes separately, then impor
 
 ## Self-host with Docker
 
+### 🤖 1-Click AI Deployment: Paste this prompt to your AI coding agent (Claude Code / Codex / Cursor / WorkBuddy / Doubao / Trae)
+
+```text
+Please deploy DailyOS (https://github.com/jzhoucdt/DailyOS) for me.
+Clone the repo, read `docs/AI_AGENT_GUIDE.md` first, auto-detect my Docker & network environment, ask me about my preferred access mode and `ALLOW_SIGNUP` policy, generate strong random secrets, start the stack, and verify Web, MCP, and CLI access!
+```
+
 ```sh
 git clone https://github.com/jzhoucdt/DailyOS.git
 cd DailyOS

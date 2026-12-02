@@ -1,10 +1,10 @@
 # DailyOS Open-Source Guide for AI Agents
 
-Use this guide when helping a user deploy DailyOS or operate it through Model Context Protocol (MCP) in Cursor, Claude Code, Codex, Antigravity, or another agent environment.
+Use this guide when helping a user deploy DailyOS or connect an AI agent through Model Context Protocol (MCP) or the `dailyos` command-line client.
 
 ## Four Questions Before Deployment
 
-Ask the user all four questions and wait for their answers before deploying.
+Check Docker and Compose with `docker info` and `docker compose version`. Inspect the host's network using the remote access quick reference below. Use those results when asking the user the four deployment questions, and wait for their answers before deploying.
 
 1. **Who should be able to register?** For a personal server, start with `ALLOW_SIGNUP=true` on a private or local endpoint, register the first account, then set `ALLOW_SIGNUP=false` and restart the API before opening access. Existing accounts can still sign in. For a multi-user server that accepts new registrations, keep `ALLOW_SIGNUP=true`.
 2. **Where should clients connect from? (Zero-Barrier MCP Ladder)** Present these four tiers so the user knows they do **not** need a custom domain or cloud account just to get started:
@@ -29,7 +29,22 @@ python3 -c "import secrets; print(secrets.token_urlsafe(48))"
 & { $bytes = New-Object byte[] 32; $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create(); try { $rng.GetBytes($bytes); [BitConverter]::ToString($bytes).Replace('-', '').ToLowerInvariant() } finally { $rng.Dispose() } }
 ```
 
+### Remote Access Quick-Reference (4-in-1)
+
+Choose one of these four immediately usable remote-access setups based on what the user already has:
+
+| What the user has | Recommended setup | Notes |
+| --- | --- | --- |
+| Custom domain, no cloud server, no public IP | **Cloudflare Tunnel (`cloudflared`)** | Move the domain's DNS to free Cloudflare and run `cloudflared tunnel` on a home PC, laptop, NAS, or Raspberry Pi. Zero cloud-server cost, zero public IP, zero router port forwarding, automatic HTTPS, and full support for multi-device sync plus cloud Claude/Gemini MCP. |
+| No domain, no cloud server | **Tailscale Funnel** or **Cloudflare Quick Tunnel** | **Tailscale Funnel** provides a free, stable `https://<host>.ts.net` HTTPS URL for long-term use; **Cloudflare Quick Tunnel** (`*.trycloudflare.com`) gives a zero-account temporary HTTPS URL for quick trials. |
+| Home broadband with a dynamic public IP | **DDNS** (e.g., Oray/PeanutHull free 1 Mbps tier, ClouDNS) | Maps a changing public IP to a hostname. If the host does not have a true public IP, a tunnel/relay is still required; residential ISPs also commonly block inbound ports `80` and `443`. |
+| Cloud server + custom domain | **Caddy / Nginx** | Reverse proxy with automatic HTTPS fronting DailyOS and `/mcp/`. |
+
+> **Agent tip — probe before asking about public IPs:** Do not ask the user *"Do you have a public IP?"* first. Compare `curl -s https://api.ipify.org` against the host's local/WAN interface IP; if the interface only holds a private or carrier-grade NAT (CGNAT) address (`10.x.x.x`, `192.168.x.x`, `172.16.x.x–172.31.x.x`, or `100.64.x.x`), treat the host as lacking a direct public IP and guide the user straight to **Cloudflare Tunnel** (with a domain) or **Tailscale Funnel** (without a domain).
+
 ## Deploy and Verify
+
+For Docker, follow the public repository's [self-hosting guide](https://github.com/jzhoucdt/DailyOS/blob/main/docs/self-hosting.md). Generate separate random values for `POSTGRES_PASSWORD` and `JWT_SECRET`, set the agreed `ALLOW_SIGNUP` value in the Compose `.env`, and start the stack with `docker compose up -d --build --wait`. The default Compose Web origin is `http://localhost:8080`. Use that origin for local Web, MCP, and CLI verification, or use the configured public HTTPS origin for remote access.
 
 Use the chosen release's deployment instructions and environment examples. Set `DATABASE_URL`, `JWT_SECRET`, and `ALLOW_SIGNUP` in the backend service environment or `backend/.env` when running from source. Set `CORS_ORIGINS` to the exact allowed Web and native WebView origins when those clients use a separate origin.
 
@@ -56,11 +71,63 @@ For a persistent installation, use a durable database and back it up before upgr
 
 Verify `GET /api/v1/healthz` and confirm that `GET /api/v1/auth/config` reports the chosen `allow_signup` value. Sign in, create a clearly named test task, and confirm the same account can see it on a second device for a multi-device deployment. Check WebSocket connectivity and confirm that changes sync after a client reconnects.
 
-## Connect MCP Clients
+Verify MCP tool discovery and CLI authentication using `dailyos status --json` after configuring the connection below. Once the server is up and these checks pass, proactively offer to download the installers. Use the user's language.
 
-Configure the client's remote Streamable HTTP endpoint using the deployment's origin, for example `https://dailyos.example.com/mcp/` or `http://localhost:8000/mcp/`. Use the client's OAuth flow where supported. For clients that support a custom Bearer header, create a personal access token in DailyOS Settings under Security, grant the needed `read` or `write` scopes, and store it in the client's secret store. Use a distinct, expiring credential per client where possible. If the client accepts only stdio servers, use a compatible local MCP adapter that forwards Streamable HTTP and securely supplies authentication.
+> Would you like me to download the latest Windows `.exe` desktop installer and Android `.apk` from GitHub Releases (`https://github.com/jzhoucdt/DailyOS/releases/latest`) to your local machine?
 
-Initialize the connection, call `tools/list`, and check the returned schemas before generating arguments. The open-source registry exposes the 38 tools below. Start by calling `daily_get_today` with the user's time zone using a read-scoped connection. Keep tokens out of URLs, tool arguments, transcripts, and shared configuration.
+> 需要我帮你从 GitHub Releases（`https://github.com/jzhoucdt/DailyOS/releases/latest`）把最新版的 Windows `.exe` 桌面端和 Android `.apk` 安装包下载到本地吗？
+
+If the user agrees, download both assets to their chosen local folder or to Downloads. Use the actual folder path in place of `<DOWNLOAD_DIR>`.
+
+```sh
+gh release download --repo jzhoucdt/DailyOS --pattern '*.exe' --pattern '*.apk' --dir '<DOWNLOAD_DIR>'
+```
+
+If `gh` is unavailable, use `curl -fL` with each asset's download URL from the latest release and `-o` with its local destination. Report the two local paths and print the newly configured server URL (the base URL the devices can reach) on its own line so the user can paste it on first launch.
+
+## Connecting MCP & CLI to Mainstream AI Clients
+
+### MCP (38 `daily_*` tools)
+
+**Claude Desktop / Cursor / Windsurf / Cherry Studio.** For clients that accept a Streamable HTTP JSON configuration, add this entry to `mcpServers`. Replace `<SERVER_URL>` with the deployment's base URL (for example `https://dailyos.example.com` or `http://localhost:8000` for a local backend), and replace the placeholder with a PAT from DailyOS **Settings → MCP access tokens**. Grant `read` for queries and add `write` for changes.
+
+```json
+{
+  "mcpServers": {
+    "dailyos": {
+      "url": "<SERVER_URL>/mcp/",
+      "headers": { "Authorization": "Bearer dos_pat_..." }
+    }
+  }
+}
+```
+
+If the client has a remote server form, select Streamable HTTP and enter the same URL and header there. In Claude Desktop, use a custom connector when available. If a local client accepts only stdio servers, use a compatible local MCP adapter that forwards Streamable HTTP and securely supplies authentication. Store each client's token in its secret store where supported and use a distinct, expiring credential per client where possible.
+
+**Cloud Web Gemini / Claude.ai.** Where custom remote MCP connectors are available, enter the public HTTPS endpoint `https://<your-domain-or-ts.net>/mcp/`. Complete the DailyOS OAuth login with your username and password or paste a `dos_pat_...` token into the credential field.
+
+Initialize the connection, call `tools/list`, and check the returned schemas before generating arguments. Start by calling `daily_get_today` with the user's time zone using a read-scoped connection. Keep tokens out of URLs, tool arguments, transcripts, and shared configuration.
+
+### `dailyos` CLI + Skill
+
+**Claude Code / Codex CLI / Doubao CLI / WorkBuddy / Cursor / Antigravity.** The CLI adds zero resident token overhead from MCP tool schemas. The agent can inspect the live schemas with `dailyos tool --list --json` and call all 38 `daily_*` tools over the same MCP endpoint.
+
+1. From the repository root, install and log in using Python 3.11 or newer. Replace the server URL and token placeholders with your values.
+
+   ```sh
+   pip install ./cli
+   dailyos login --url '<SERVER_URL>' --token 'dos_pat_...'
+   dailyos status --json
+   ```
+
+   You can install with `uv tool install ./cli`. Omit `--token` to enter the PAT at a private prompt, or set `DAILYOS_URL` and `DAILYOS_TOKEN` from your environment to use the CLI without saving credentials.
+
+2. Copy `skills/dailyos-cli/SKILL.md` into the agent's skills or rules directory, keeping the `dailyos-cli` directory if the client discovers skills by folder. You can also reference the file directly in chat. The skill shows how to use `--json` for scriptable commands. [DailyOS CLI Agent Skill](../skills/dailyos-cli/SKILL.md)
+
+```sh
+dailyos tasks list --status todo --limit 10 --json
+dailyos tasks list --status todo --json | jq '.tasks[].title'
+```
 
 ## MCP Tool Reference
 
