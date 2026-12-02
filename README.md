@@ -145,7 +145,7 @@ Pick an accent preset or tune the light and dark palettes separately, then impor
 ### 🤖 1-Click AI Deployment: Paste this prompt to your AI coding agent (Claude Code / Codex / Cursor / WorkBuddy / Doubao / Trae)
 
 ```text
-Please deploy DailyOS (https://github.com/jzhoucdt/DailyOS) for me.
+Please deploy DailyOS (https://github.com/jzhoucdt/DailyOS ; if GitHub is unreachable from your network, clone the China mirror at https://gitee.com/jzhoucdt/DailyOS instead) for me.
 Clone the repo, read `docs/AI_AGENT_GUIDE.md` first, auto-detect my Docker & network environment, ask me about my preferred access mode and `ALLOW_SIGNUP` policy, generate strong random secrets, start the stack, and verify Web, MCP, and CLI access!
 ```
 
