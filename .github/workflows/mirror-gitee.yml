@@ -6,7 +6,15 @@ on:
       - main
     tags:
       - 'v*'
+  release:
+    types:
+      - published
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional GitHub release tag to mirror to Gitee Releases (e.g. v0.1.9)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -38,3 +46,81 @@ jobs:
             push --force https://gitee.com/jzhoucdt/DailyOS.git HEAD:refs/heads/main
           git -c "http.extraHeader=Authorization: Basic $AUTH" \
             push --force --tags https://gitee.com/jzhoucdt/DailyOS.git
+
+      - name: Mirror GitHub Release and assets to Gitee Releases
+        if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GITEE_TOKEN" ]; then
+            echo "GITEE_TOKEN secret is not configured; skipping Gitee release sync."
+            exit 0
+          fi
+
+          mkdir -p /tmp/release-assets
+          gh release view "$RELEASE_TAG" --repo jzhoucdt/DailyOS --json name,body,tagName > /tmp/release-meta.json
+          gh release download "$RELEASE_TAG" --repo jzhoucdt/DailyOS --dir /tmp/release-assets --clobber
+
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.parse, urllib.error, subprocess
+
+          token = os.environ["GITEE_TOKEN"]
+          tag = os.environ["RELEASE_TAG"]
+          meta = json.load(open("/tmp/release-meta.json", encoding="utf-8"))
+          name = meta.get("name") or f"DailyOS {tag}"
+          body = meta.get("body") or f"DailyOS {tag}"
+          base = "https://gitee.com/api/v5/repos/jzhoucdt/DailyOS/releases"
+
+          # Check if release for tag already exists on Gitee
+          rel_id = None
+          try:
+              url = f"{base}/tags/{urllib.parse.quote(tag)}?access_token={urllib.parse.quote(token)}"
+              with urllib.request.urlopen(url, timeout=30) as resp:
+                  rel_id = json.loads(resp.read().decode("utf-8")).get("id")
+          except urllib.error.HTTPError as exc:
+              if exc.code != 404:
+                  raise
+
+          if rel_id is None:
+              payload = urllib.parse.urlencode({
+                  "access_token": token,
+                  "tag_name": tag,
+                  "name": name,
+                  "body": body,
+                  "target_commitish": "main",
+              }).encode("utf-8")
+              req = urllib.request.Request(base, data=payload, method="POST")
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  rel_id = json.loads(resp.read().decode("utf-8"))["id"]
+              print(f"Created Gitee release {tag} (id={rel_id})")
+          else:
+              print(f"Found existing Gitee release {tag} (id={rel_id})")
+
+          # List existing attachment names so we do not duplicate
+          existing = set()
+          attach_url = f"{base}/{rel_id}/attach_files"
+          with urllib.request.urlopen(f"{attach_url}?access_token={urllib.parse.quote(token)}", timeout=30) as resp:
+              for item in json.loads(resp.read().decode("utf-8")):
+                  if isinstance(item, dict) and item.get("name"):
+                      existing.add(item["name"])
+
+          for fname in sorted(os.listdir("/tmp/release-assets")):
+              fpath = os.path.join("/tmp/release-assets", fname)
+              if not os.path.isfile(fpath) or fname in existing:
+                  print(f"Skipping existing/non-file asset: {fname}")
+                  continue
+              print(f"Uploading {fname} to Gitee release {rel_id}...")
+              subprocess.run(
+                  [
+                      "curl", "-fsS", "-X", "POST", attach_url,
+                      "-F", f"access_token={token}",
+                      "-F", f"file=@{fpath}",
+                  ],
+                  check=True,
+                  stdout=subprocess.DEVNULL,
+              )
+              print(f"Uploaded {fname}")
+          PY
