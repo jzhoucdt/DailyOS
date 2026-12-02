@@ -1,0 +1,40 @@
+name: Mirror to Gitee
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-gitee
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    if: github.repository == 'jzhoucdt/DailyOS'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Push main and tags to Gitee mirror
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: |
+          if [ -z "$GITEE_TOKEN" ]; then
+            echo "GITEE_TOKEN secret is not configured; skipping Gitee mirror."
+            exit 0
+          fi
+          AUTH=$(printf 'jzhoucdt:%s' "$GITEE_TOKEN" | base64 -w0)
+          git -c "http.extraHeader=Authorization: Basic $AUTH" \
+            push --force https://gitee.com/jzhoucdt/DailyOS.git HEAD:refs/heads/main
+          git -c "http.extraHeader=Authorization: Basic $AUTH" \
+            push --force --tags https://gitee.com/jzhoucdt/DailyOS.git
