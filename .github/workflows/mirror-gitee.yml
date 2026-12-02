@@ -79,7 +79,10 @@ jobs:
           try:
               url = f"{base}/tags/{urllib.parse.quote(tag)}?access_token={urllib.parse.quote(token)}"
               with urllib.request.urlopen(url, timeout=30) as resp:
-                  rel_id = json.loads(resp.read().decode("utf-8")).get("id")
+                  # A tag without a release can return HTTP 200 with JSON null.
+                  release = json.load(resp)
+                  if release is not None:
+                      rel_id = release.get("id")
           except urllib.error.HTTPError as exc:
               if exc.code != 404:
                   raise
