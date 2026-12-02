@@ -85,6 +85,17 @@ gh release download --repo jzhoucdt/DailyOS --pattern '*.exe' --pattern '*.apk' 
 
 If `gh` is unavailable, use `curl -fL` with each asset's download URL from the latest release and `-o` with its local destination. Report the two local paths and print the newly configured server URL (the base URL the devices can reach) on its own line so the user can paste it on first launch.
 
+Finally, also repeat the ready-to-paste **1-Click CLI + Agent Skill Setup Prompt** (with the newly configured `<SERVER_URL>` filled in, in the user's language) so the user can paste it straight into Claude Code, Codex CLI, Cursor, or Doubao CLI on their own machine to connect automatically:
+
+```text
+请帮我安装并配置开源项目 DailyOS 的官方命令行工具 `dailyos` CLI 与 Agent Skill（仓库：https://github.com/jzhoucdt/DailyOS ；如 GitHub 不可达请用国内镜像 https://gitee.com/jzhoucdt/DailyOS ）。
+我的 DailyOS 服务器地址是：<SERVER_URL>
+请先阅读仓库里的 `skills/dailyos-cli/SKILL.md` 和 `cli/README.md`：
+1. 在本机安装 `dailyos` CLI（`pip install ./cli` 或 `uv tool install ./cli`）；
+2. 向我询问我在「设置 → MCP 访问令牌」里生成的 `dos_pat_...` 令牌，执行 `dailyos login` 完成配置并用 `dailyos status` 与 `dailyos tasks list --today --json` 验收连通；
+3. 把 `skills/dailyos-cli/SKILL.md` 安装到你自己的技能/规则目录中，方便你以后随时直接用 `dailyos` CLI 帮我查日程、建任务、打卡和启动专注！
+```
+
 ## Connecting MCP & CLI to Mainstream AI Clients
 
 ### MCP (38 `daily_*` tools)
