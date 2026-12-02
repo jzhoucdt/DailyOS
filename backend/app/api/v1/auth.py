@@ -16,6 +16,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import APP_VERSION
 from app.api.deps import get_current_user
 from app.core.security import (
     create_access_token,
@@ -165,8 +166,12 @@ async def _new_login_session(
 
 
 @router.get("/config")
-@router.get("/captcha/config", include_in_schema=False)
 async def auth_config(request: Request) -> dict:
+    return {**await captcha_config(request), "version": APP_VERSION}
+
+
+@router.get("/captcha/config", include_in_schema=False)
+async def captcha_config(request: Request) -> dict:
     settings = request.app.state.settings
     return {
         "auth_mode": settings.auth_mode,

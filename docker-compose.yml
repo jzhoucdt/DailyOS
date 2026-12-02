@@ -1,5 +1,5 @@
 x-backend: &backend
-  image: dailyos-api:0.1.9
+  image: dailyos-api:0.1.10
   build: ./backend
   env_file: "${DAILYOS_ENV_FILE:-.env}"
   environment:

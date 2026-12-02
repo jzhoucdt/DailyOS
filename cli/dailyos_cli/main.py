@@ -77,7 +77,7 @@ def build_parser() -> argparse.ArgumentParser:
     login = add(commands, "login", "Save the instance URL and access token")
     login.add_argument("--no-verify", action="store_true", help="Save without connecting to the server")
     add(commands, "status", "Verify authentication and list server capabilities")
-    add(commands, "check-update", "Check GitHub Releases for a newer CLI version")
+    add(commands, "check-update", "Check GitHub or Gitee for a newer CLI version")
 
     tasks = add(commands, "tasks", "List and manage tasks").add_subparsers(dest="action", required=True)
     listing = add(tasks, "list", "List tasks with optional filters")
@@ -396,9 +396,11 @@ def main(argv: list[str] | None = None) -> int:
             if json_output:
                 print_result(result, json_output=True)
             elif result["update_available"]:
-                print(update_hint(result["latest_version"]))
+                print(update_hint(result["latest_version"], result["source"]))
             elif result["update_available"] is False:
-                print(f"DailyOS CLI {__version__} is up to date.")
+                print(f"DailyOS CLI {__version__} is up to date (source: {result['source']}).")
+            else:
+                print("Could not check for DailyOS CLI updates.")
             return 0
 
         path = config_path()
@@ -425,7 +427,7 @@ def main(argv: list[str] | None = None) -> int:
                 result, table = dispatch(client, args, config, path)
         update = check_update()
         if update["update_available"]:
-            print(update_hint(update["latest_version"]), file=sys.stderr)
+            print(update_hint(update["latest_version"], update["source"]), file=sys.stderr)
         print_result(result, json_output=json_output, table=table)
     except (DailyOSError, ConfigError) as error:
         message = str(error)

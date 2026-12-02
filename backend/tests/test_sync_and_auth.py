@@ -50,6 +50,10 @@ def test_captcha_config_disabled_and_enabled(tmp_path):
         assert response.json()["provider"] == "none"
         assert response.json()["allow_signup"] is False
 
+        config = client.get("/api/v1/auth/config")
+        assert config.status_code == 200
+        assert config.json() == {**response.json(), "version": "0.1.10"}
+
     with _client(
         tmp_path / "enabled",
         auth_mode="sms",

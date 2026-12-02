@@ -19,10 +19,13 @@ def test_health_routes_and_cors() -> None:
     )
 
     with TestClient(create_app(settings)) as client:
-        for route in ("/api/v1/healthz", "/healthz"):
+        for route, payload in (
+            ("/api/v1/healthz", {"status": "ok", "version": "0.1.10"}),
+            ("/healthz", {"status": "ok"}),
+        ):
             response = client.get(route, headers={"Origin": origin})
             assert response.status_code == 200
-            assert response.json() == {"status": "ok"}
+            assert response.json() == payload
             assert response.headers["access-control-allow-origin"] == origin
 
 

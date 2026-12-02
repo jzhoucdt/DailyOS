@@ -5,6 +5,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app import APP_VERSION
 from app.api.v1.auth import router as auth_router
 from app.api.v1.files import avatar_router, router as files_router
 from app.api.v1.focus import router as focus_router
@@ -54,8 +55,12 @@ for router in (
 
 
 @api_v1_router.get("/healthz", tags=["health"])
-@health_router.get("/healthz", include_in_schema=False)
 async def healthz() -> dict[str, str]:
+    return {"status": "ok", "version": APP_VERSION}
+
+
+@health_router.get("/healthz", include_in_schema=False)
+async def legacy_healthz() -> dict[str, str]:
     return {"status": "ok"}
 
 
@@ -79,7 +84,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             await engine.dispose()
 
-    application = FastAPI(title="DailyOS API", lifespan=lifespan)
+    application = FastAPI(title="DailyOS API", version=APP_VERSION, lifespan=lifespan)
     cors_origins = (
         settings.cors_origins if settings is not None else CorsSettings().cors_origins
     )

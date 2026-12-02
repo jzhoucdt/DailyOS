@@ -1,6 +1,6 @@
 # DailyOS CLI
 
-Use `dailyos` to manage a DailyOS v0.1.9 instance from Windows, macOS, or Linux. It connects to the instance's `/mcp/` endpoint and can call all 38 open-source DailyOS MCP tools.
+Use `dailyos` to manage a DailyOS v0.1.10 instance from Windows, macOS, or Linux. It connects to the instance's `/mcp/` endpoint and can call all 38 open-source DailyOS MCP tools.
 
 ## Install
 
@@ -24,7 +24,7 @@ The CLI uses `--url` and `--token` first, then `DAILYOS_URL` and `DAILYOS_TOKEN`
 
 ## Check for updates
 
-Run `dailyos check-update` or `dailyos check-update --json` to query the latest GitHub Release without a DailyOS login. In JSON, `update_available` is `null` when the check is disabled or the release version could not be retrieved.
+Run `dailyos check-update` or `dailyos check-update --json` to check the latest release without a DailyOS login. The CLI tries GitHub first and falls back to Gitee if the GitHub check fails. In JSON, `source` is `github` or `gitee` after a successful check. Both `source` and `update_available` are `null` when the check is disabled or neither source returns a release version.
 
 Successful commands check for updates using a 24-hour cache at `~/.config/dailyos/update_check.json`. Update hints go to stderr, so `--json` stdout stays machine-readable. Set `DAILYOS_NO_UPDATE_CHECK=1` to disable both checks.
 

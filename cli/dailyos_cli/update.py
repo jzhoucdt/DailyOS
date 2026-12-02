@@ -1,4 +1,4 @@
-"""Check GitHub Releases for newer stable CLI versions."""
+"""Check GitHub and Gitee releases for newer stable CLI versions."""
 
 import json
 import os
@@ -12,8 +12,14 @@ from . import __version__
 from .config import write_private_json
 
 
-RELEASE_API_URL = "https://api.github.com/repos/jzhoucdt/DailyOS/releases/latest"
-RELEASE_PAGE_URL = "https://github.com/jzhoucdt/DailyOS/releases/latest"
+RELEASE_API_URLS = {
+    "github": "https://api.github.com/repos/jzhoucdt/DailyOS/releases/latest",
+    "gitee": "https://gitee.com/api/v5/repos/jzhoucdt/DailyOS/releases/latest",
+}
+RELEASE_PAGE_URLS = {
+    "github": "https://github.com/jzhoucdt/DailyOS/releases/latest",
+    "gitee": "https://gitee.com/jzhoucdt/DailyOS/releases",
+}
 CACHE_TTL_SECONDS = 24 * 60 * 60
 RELEASE_VERSION = re.compile(r"v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 
@@ -32,7 +38,7 @@ def cache_path() -> Path:
     return Path.home() / ".config" / "dailyos" / "update_check.json"
 
 
-def read_cache(path: Path, now: float) -> dict | None:
+def read_cache(path: Path, now: float) -> tuple[str | None, str | None] | None:
     try:
         cached = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -43,26 +49,32 @@ def read_cache(path: Path, now: float) -> dict | None:
     if type(checked_at) not in (int, float) or not now - CACHE_TTL_SECONDS < checked_at <= now:
         return None
     latest = cached["latest_version"]
-    return cached if latest is None or version_parts(latest) is not None else None
-
-
-def fetch_latest_version() -> str | None:
-    try:
-        response = httpx.get(
-            RELEASE_API_URL,
-            headers={"Accept": "application/vnd.github+json", "User-Agent": f"dailyos-cli/{__version__}"},
-            timeout=2.5,
-        )
-        response.raise_for_status()
-        release = response.json()
-    except (httpx.HTTPError, OSError, ValueError):
+    if latest is None:
+        return None, None
+    source = cached.get("source", "github")  # Earlier releases only checked GitHub.
+    if version_parts(latest) is None or not isinstance(source, str) or source not in RELEASE_API_URLS:
         return None
-    tag = release.get("tag_name") if isinstance(release, dict) else None
-    return tag.removeprefix("v") if version_parts(tag) is not None else None
+    return latest.removeprefix("v"), source
+
+
+def fetch_latest_version(timeout: float) -> tuple[str | None, str | None]:
+    headers = {"Accept": "application/json", "User-Agent": f"dailyos-cli/{__version__}"}
+    for source, url in RELEASE_API_URLS.items():
+        try:
+            response = httpx.get(url, headers=headers, timeout=timeout)
+            if response.status_code != httpx.codes.OK:
+                continue
+            release = response.json()
+        except (httpx.HTTPError, OSError, ValueError):
+            continue
+        tag = release.get("tag_name") if isinstance(release, dict) else None
+        if version_parts(tag) is not None:
+            return tag.removeprefix("v"), source
+    return None, None
 
 
 def check_update(*, force: bool = False) -> dict:
-    result = {"current_version": __version__, "latest_version": None, "update_available": None}
+    result = {"current_version": __version__, "latest_version": None, "update_available": None, "source": None}
     if os.environ.get("DAILYOS_NO_UPDATE_CHECK") == "1":
         return result
 
@@ -76,21 +88,22 @@ def check_update(*, force: bool = False) -> dict:
     now = time.time()
     cached = read_cache(path, now) if path is not None and not force else None
     if cached is None:
-        latest = fetch_latest_version()
+        latest, source = fetch_latest_version(timeout=5.0 if force else 2.5)
         if path is not None:
             try:
                 # Cache failed attempts too so offline commands only retry once a day.
-                write_private_json(path, {"checked_at": now, "latest_version": latest})
+                write_private_json(path, {"checked_at": now, "latest_version": latest, "source": source})
             except OSError:
                 pass
     else:
-        latest = cached["latest_version"]
+        latest, source = cached
 
     if latest is not None:
-        result.update(latest_version=latest.removeprefix("v"),
+        result.update(latest_version=latest, source=source,
                       update_available=version_parts(latest) > version_parts(__version__))
     return result
 
 
-def update_hint(latest: str) -> str:
-    return f"DailyOS CLI {latest} is available (installed: {__version__}): {RELEASE_PAGE_URL}"
+def update_hint(latest: str, source: str) -> str:
+    return (f"DailyOS CLI {latest} is available (installed: {__version__}, source: {source}): "
+            f"{RELEASE_PAGE_URLS[source]}")

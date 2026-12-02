@@ -30,6 +30,7 @@ import { taskRange } from './features/tasks/taskTiming';
 import { isTauri, sendNativeToast } from './native/tauriBridge';
 import { APP_VERSION, checkLatestRelease, compareSemver, detectUpdatePlatform, dismissUpdate, downloadAndInstallUpdate, isUpdateDismissed, type ReleaseInfo } from './lib/appUpdater';
 import { deliverWebTaskReminder } from './native/webNotifications';
+import { VersionHintBanner } from './components/VersionHintBanner';
 import { ReminderLayer } from './components/ReminderLayer';
 import { useFlipList } from './lib/useFlipList';
 import { apiClient, db, deleteEntity, refreshPreferences, refreshProfile, saveProfile, startNativeWorkspace, syncEngine, syncPendingPreferences, updatePreferences, useEntities, usePreferences, useUserId } from './runtime';
@@ -942,6 +943,7 @@ function Workspace() {
           <button type="button" className="px-3.5 py-1.5 rounded-lg border border-[color:var(--border-hairline)] text-xs font-medium text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)] active:scale-[0.97] transition-all" onClick={() => { dismissUpdate(update.version); setUpdate(null); }}>稍后</button>
         </div>
       </div>}
+      <VersionHintBanner bottomClass={isMobile ? 'bottom-20' : 'bottom-5'} />
       <AnimatePresence>{focus.active && (activeTab !== 'focus' || mobileMoreOpen) && <FloatingFocusPill key={focus.active.id} session={focus.active} onReturn={() => setActiveTab('focus')} />}</AnimatePresence>
       {!isTauri() && <ReminderLayer onFocus={(taskId) => {
         startFocus(taskId);

@@ -7,7 +7,8 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import Icon
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.mcp_server import APP_VERSION, BRAND_ASSETS, SERVER_NAME
+from app import APP_VERSION
+from app.mcp_server import BRAND_ASSETS, SERVER_NAME
 from app.mcp_server.tools.daily import register_daily_tools
 
 ICON_DATA = b64encode((BRAND_ASSETS / "dailyos-logo.svg").read_bytes()).decode("ascii")
