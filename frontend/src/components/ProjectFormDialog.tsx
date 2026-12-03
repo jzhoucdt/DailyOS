@@ -3,28 +3,36 @@ import { useState, type FormEvent } from 'react';
 import { ColorPicker } from './ColorPicker';
 import { HalfSheet } from './HalfSheet';
 
+export interface ProjectPlacement {
+  isFolder: boolean;
+  parentId: string | null;
+}
+
 interface Props {
   open: boolean;
   /** When set, the dialog edits an existing list instead of creating one. */
-  initial?: { name: string; color: string | null };
-  onSave: (name: string, colorHex: string) => void | Promise<void>;
+  initial?: { name: string; color: string | null } & Partial<ProjectPlacement>;
+  folders?: { id: string; name: string }[];
+  onSave: (name: string, colorHex: string, placement?: ProjectPlacement) => void | Promise<void>;
   onClose: () => void;
 }
 
-export function ProjectFormDialog({ open, initial, onSave, onClose }: Props) {
+export function ProjectFormDialog({ open, initial, folders, onSave, onClose }: Props) {
   const { t } = useI18n();
   const title = initial ? t('tasks.editList') : t('tasks.addList');
   return (
     <HalfSheet open={open} onDismiss={onClose} title={title} placement='bottom'>
-      <ProjectForm title={title} initial={initial} onSave={onSave} onClose={onClose} />
+      <ProjectForm title={title} initial={initial} folders={folders} onSave={onSave} onClose={onClose} />
     </HalfSheet>
   );
 }
 
-function ProjectForm({ title, initial, onSave, onClose }: Omit<Props, 'open'> & { title: string }) {
-  const { t } = useI18n();
+function ProjectForm({ title, initial, folders, onSave, onClose }: Omit<Props, 'open'> & { title: string }) {
+  const { t, isZh } = useI18n();
   const [name, setName] = useState(initial?.name ?? '');
   const [color, setColor] = useState(initial?.color ?? '#5A4FD8');
+  const [isFolder, setIsFolder] = useState(initial?.isFolder ?? false);
+  const [parentId, setParentId] = useState(initial?.parentId ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -35,7 +43,8 @@ function ProjectForm({ title, initial, onSave, onClose }: Omit<Props, 'open'> & 
     setBusy(true);
     setError('');
     try {
-      await onSave(clean, color);
+      if (folders) await onSave(clean, color, { isFolder, parentId: parentId || null });
+      else await onSave(clean, color);
       onClose();
     } catch (caught) {
       setError(caught instanceof Error && caught.message ? caught.message : t('tasks.saveFailed'));
@@ -53,6 +62,19 @@ function ProjectForm({ title, initial, onSave, onClose }: Omit<Props, 'open'> & 
           placeholder={t('tasks.listNamePlaceholder')} aria-label={t('tasks.listName')}
           className='w-full rounded-xl bg-[color:var(--surface-inset)] border border-[color:var(--border-hairline)] px-3 py-2 text-13-5 text-[color:var(--text-primary)] placeholder:text-[color:var(--text-muted)] focus:outline-none focus:border-[color:var(--accent)] transition-colors' />
       </label>
+      {folders && <div className='grid gap-3 text-xs text-[color:var(--text-secondary)]'>
+        <label className='flex items-center gap-2'>
+          <input type='checkbox' checked={isFolder} onChange={(event) => setIsFolder(event.target.checked)} />
+          {isZh ? '文件夹' : 'Folder'}
+        </label>
+        <label className='grid gap-1.5'>
+          {isZh ? '上级文件夹' : 'Parent folder'}
+          <select className='w-full rounded-lg border border-[color:var(--border-hairline)] bg-[color:var(--surface-inset)] px-2.5 py-2' value={parentId} onChange={(event) => setParentId(event.target.value)}>
+            <option value=''>{isZh ? '无' : 'None'}</option>
+            {folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+          </select>
+        </label>
+      </div>}
       <div className='space-y-1.5'>
         <span className='text-xs text-[color:var(--text-secondary)]'>{t('tasks.color')}</span>
         <ColorPicker value={color} onChange={setColor} label={t('tasks.listColor')} />

@@ -1,6 +1,9 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { demoLocalKey } from '../demo/demoMode';
 import type { UserPreferences } from '../types/domain';
+
+export const appearanceStorageKey = demoLocalKey('dailyos-appearance');
 
 export type AppearancePreferences = Pick<UserPreferences, 'theme' | 'sleepModeEnabled'>;
 
@@ -16,7 +19,7 @@ export const useAppearanceStore = create<AppearanceStore>()(
       applyAppearancePreferences: (preferences) => set(preferences),
     }),
     {
-      name: 'dailyos-appearance',
+      name: appearanceStorageKey,
       partialize: ({ theme, sleepModeEnabled }) => ({ theme, sleepModeEnabled }),
       merge: (persisted, current) => {
         const saved = persisted as Partial<AppearancePreferences> | undefined;

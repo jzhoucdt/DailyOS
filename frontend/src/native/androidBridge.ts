@@ -37,10 +37,15 @@ export interface AndroidKeepAliveStatus {
   manufacturer: string;
 }
 
+type BackListener = { remove: () => void | Promise<void> };
+type AppPlugin = {
+  addListener?: (event: 'backButton', callback: () => void) => BackListener | Promise<BackListener>;
+};
+
 type CapacitorRuntime = {
   isNativePlatform?: () => boolean;
   getPlatform?: () => string;
-  Plugins?: Record<string, NativePlugin | undefined>;
+  Plugins?: Record<string, NativePlugin | undefined> & { App?: AppPlugin };
   registerPlugin?: <T>(name: string) => T;
 };
 
@@ -57,6 +62,20 @@ export function isAndroidCapacitor(): boolean {
   } catch {
     return false;
   }
+}
+
+export function subscribeAndroidBack(onBack: () => void) {
+  const app = isAndroidCapacitor() ? capacitor()?.Plugins?.App : undefined;
+  const addListener = app?.addListener;
+  if (typeof addListener !== 'function') return;
+  let active = true;
+  const listener = (async () => addListener.call(app, 'backButton', () => {
+    if (active) onBack();
+  }))().catch(() => undefined);
+  return () => {
+    active = false;
+    void listener.then((handle) => handle?.remove()).catch(() => undefined);
+  };
 }
 
 export async function getAndroidKeepAliveStatus() {

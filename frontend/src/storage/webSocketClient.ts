@@ -1,4 +1,5 @@
 import { apiClient, type ApiClient } from '../lib/apiClient';
+import { isDemoMode } from '../demo/demoMode';
 
 export interface SyncSocketEvent {
   type: 'sync_available' | 'focus_state_changed' | 'preferences_updated';
@@ -27,7 +28,7 @@ export class WebSocketClient {
   }
 
   start(): void {
-    if (this.running || typeof WebSocket === 'undefined') return;
+    if (isDemoMode() || this.running || typeof WebSocket === 'undefined') return;
     this.running = true;
     this.connect();
   }

@@ -1,8 +1,10 @@
+import { demoLocalKey } from '../../demo/demoMode';
+
 /**
  * The backend `focus_sessions` table only has `task_id`, so a habit link is kept locally
  * (session id -> habit id). Task links still sync through `taskId`.
  */
-const KEY = 'dailyos:focus-habit-links';
+const KEY = demoLocalKey('dailyos:focus-habit-links');
 
 function read(): Record<string, string> {
   try {

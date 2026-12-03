@@ -2,14 +2,16 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { currentDate } from './features/tasks/taskData';
-import { useI18nStore } from './i18n';
+import { useI18nStore, type ResolvedLocale } from './i18n';
 import type { Task } from './types/domain';
 
 const fixtures = vi.hoisted(() => ({ tasks: [] as Task[] }));
 
 vi.mock('./runtime', () => ({
   apiClient: {
+    getSessionId: () => undefined,
     getUserId: () => 'layout-user',
+    request: async () => [],
     resolveUrl: (path: string) => new URL(path, 'https://dailyos.test'),
     getWorkspaceKey: () => 'layout-user',
     subscribeSession: () => () => undefined,
@@ -38,12 +40,13 @@ const emptyTitle = '选择一条任务查看或编辑详情';
 const detailName = '任务详情';
 const sidebarName = '任务清单导航';
 
-function renderWorkspace(route: string, width: number) {
-  useI18nStore.getState().setLanguage('zh-CN');
+function renderWorkspace(route: string, width: number, locale: ResolvedLocale = 'zh-CN') {
+  useI18nStore.getState().setLanguage(locale);
   vi.stubGlobal('innerWidth', width);
   vi.stubGlobal('matchMedia', (media: string) => ({
     media,
     matches: media === '(width < 768px)' && width < 768
+      || media === '(min-width: 768px)' && width >= 768
       || media === '(width >= 1280px)' && width >= 1280,
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
@@ -165,4 +168,79 @@ it('filters tasks using the toolbar in the middle column', () => {
   fireEvent.click(within(toolbar).getByRole('button', { name: '高' }));
   expect(within(list).getByText(firstTitle)).toBeTruthy();
   expect(within(list).queryByText(secondTitle)).toBeNull();
+});
+
+it.each([
+  { locale: 'en-US', navigation: 'Mobile navigation', more: 'More', stats: 'Statistics', filters: 'Filters', settings: 'Settings' },
+  { locale: 'zh-CN', navigation: '移动端底部导航', more: '更多', stats: '统计报表', filters: '筛选器', settings: '设置' },
+] as const)('renders localized mobile More labels in $locale', ({ locale, navigation, more, stats, filters, settings }) => {
+  renderWorkspace('tasks', 767, locale);
+
+  const bottomBar = screen.getByRole('navigation', { name: navigation });
+  fireEvent.click(within(bottomBar).getByRole('button', { name: more }));
+
+  const moreView = within(screen.getByRole('main'));
+  expect(moreView.getByRole('button', { name: stats })).toBeTruthy();
+  expect(moreView.getByRole('button', { name: filters })).toBeTruthy();
+  expect(moreView.getByText(settings)).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/app\.nav\./);
+});
+
+it.each(['browser', 'Android overlay handler', 'Capacitor backButton', 'in-app'] as const)(
+  'returns from a mobile Settings detail to the list and More via %s back', async (method) => {
+    renderWorkspace('tasks', 767, 'en-US');
+
+    let hardwareBack: (() => void) | undefined;
+    if (method === 'Capacitor backButton') {
+      vi.stubGlobal('Capacitor', {
+        getPlatform: () => 'android',
+        Plugins: { App: { addListener: (event: string, callback: () => void) => {
+          expect(event).toBe('backButton');
+          hardwareBack = callback;
+          return { remove: () => { hardwareBack = undefined; } };
+        } } },
+      });
+    }
+
+    const bottomBar = within(screen.getByRole('navigation', { name: 'Mobile navigation' }));
+    const moreButton = bottomBar.getByRole('button', { name: 'More' });
+    const main = within(screen.getByRole('main'));
+    fireEvent.click(moreButton);
+    fireEvent.click(main.getByRole('button', { name: /^Settings/ }));
+    await main.findByRole('heading', { name: 'Settings', level: 1 });
+    fireEvent.click(main.getByRole('button', { name: /^Signed-in devices/ }));
+    await main.findByRole('heading', { name: 'Signed-in devices', level: 2 });
+
+    const back = (buttonName: string) => {
+      switch (method) {
+        case 'browser': window.history.back(); break;
+        case 'Android overlay handler': expect(window.__dailyosHandleBack?.()).toBe(true); break;
+        case 'Capacitor backButton': expect(hardwareBack).toBeDefined(); hardwareBack?.(); break;
+        case 'in-app': fireEvent.click(main.getByRole('button', { name: buttonName })); break;
+      }
+    };
+
+    back('Back to settings');
+    await main.findByRole('heading', { name: 'Settings', level: 1 });
+    expect(main.queryByRole('heading', { name: 'Signed-in devices', level: 2 })).toBeNull();
+
+    back('Back');
+    await main.findByRole('button', { name: /^Settings/ });
+    expect(main.queryByRole('heading', { name: 'Settings', level: 1 })).toBeNull();
+    expect(moreButton.getAttribute('aria-expanded')).toBe('true');
+  },
+);
+
+it('returns to the previous tab when mobile Settings is opened from the drawer', async () => {
+  renderWorkspace('filters', 767, 'en-US');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+  const drawer = within(screen.getByRole('dialog', { name: 'Navigation menu' }));
+  fireEvent.click(drawer.getByRole('button', { name: 'Settings' }));
+  await screen.findByRole('heading', { name: 'Settings', level: 1 });
+
+  expect(window.__dailyosHandleBack?.()).toBe(true);
+  await screen.findByRole('button', { name: 'Open navigation menu' });
+  expect(window.location.hash).toBe('#/filters');
+  expect(screen.queryByRole('dialog', { name: 'Navigation menu' })).toBeNull();
 });

@@ -1,4 +1,5 @@
 import type { ApiClient } from '../lib/apiClient';
+import { isDemoMode } from '../demo/demoMode';
 import { useI18nStore } from './index';
 import { isLanguagePreference } from './types';
 
@@ -28,7 +29,7 @@ export function startLanguageSync(api: Pick<ApiClient, 'request'>, scope: string
   store.getState().selectScope(scope);
 
   async function synchronize(): Promise<void> {
-    if (signal.aborted || debounce !== undefined || navigator.onLine === false || store.getState().scope !== scope) return;
+    if (signal.aborted || debounce !== undefined || (!isDemoMode() && navigator.onLine === false) || store.getState().scope !== scope) return;
     if (running) {
       runAgain = true;
       return;

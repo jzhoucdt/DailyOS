@@ -1,11 +1,12 @@
 import { getLocale, t, type ResolvedLocale } from '../../i18n';
+import { demoLocalKey } from '../../demo/demoMode';
 import { zhCN } from '../../i18n/zh-CN';
 import { enUS } from '../../i18n/en-US';
 import type { CustomList, FocusLog, Habit, Task } from '../../types';
 import type { HabitCheckin, StatsWidgetConfig, StatsWidgetType } from '../../types/domain';
 import { dayKey, recentDays } from '../../utils/viewData';
 
-export const STATS_CANVAS_KEY = 'dailyos-stats-canvas';
+export const STATS_CANVAS_KEY = demoLocalKey('dailyos-stats-canvas');
 
 export const PALETTE = [
   { labelKey: 'views.stats.green', hex: '#2DBE60' }, { labelKey: 'views.stats.indigo', hex: '#5A4FD8' },

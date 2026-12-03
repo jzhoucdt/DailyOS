@@ -1,9 +1,10 @@
 import { t } from '../../i18n';
+import { demoLocalKey } from '../../demo/demoMode';
 import { useSyncExternalStore } from 'react';
 import type { WheelDirection } from './wheelPaging';
 
 /** Per-device preference: a side-wheel mouse is hardware-specific, so this stays in localStorage and is not synced. */
-const key = 'dailyos:calendar-wheel-direction', eventName = 'dailyos:calendar-wheel-direction-pref';
+const key = demoLocalKey('dailyos:calendar-wheel-direction'), eventName = 'dailyos:calendar-wheel-direction-pref';
 let fallback: WheelDirection = 'default';
 
 export const wheelDirectionOptions: readonly { value: WheelDirection; label: string }[] = [

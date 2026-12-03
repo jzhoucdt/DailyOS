@@ -1,4 +1,5 @@
 import { useI18n, t } from '../i18n';
+import { demoLocalKey } from '../demo/demoMode';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Plus } from 'lucide-react';
@@ -13,7 +14,7 @@ export const COLOR_PALETTES: { name: string; colors: string[] }[] = [
   { get name() { return t('settings.colorPicker.memphis'); }, colors: ['#FF4F8B', '#FF8A00', '#FFD500', '#00D1A0', '#00B8FF', '#5B4BFF', '#B84DFF', '#16171A'] },
 ];
 
-const RECENT_KEY = 'dailyos:recent-colors';
+const RECENT_KEY = demoLocalKey('dailyos:recent-colors');
 const HEX = /^#[0-9a-f]{6}$/i;
 const known = new Set<string>([...QUICK_COLORS, ...COLOR_PALETTES.flatMap((palette) => palette.colors)].map((color) => color.toLowerCase()));
 const wheel = 'conic-gradient(from 0deg, #F86058, #FA983A, #FBCB2A, #DDE54A, #2DBE60, #5A4FD8, #7B75F5, #F86058)';

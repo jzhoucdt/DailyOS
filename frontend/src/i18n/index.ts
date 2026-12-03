@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { demoLocalKey, isDemoMode } from '../demo/demoMode';
 import { enUS } from './en-US';
 import { isLanguagePreference, type LanguagePreference, type ResolvedLocale } from './types';
 import { zhCN, type MessageKey } from './zh-CN';
@@ -6,7 +7,8 @@ import { zhCN, type MessageKey } from './zh-CN';
 export type { LanguagePreference, ResolvedLocale } from './types';
 export type { MessageKey } from './zh-CN';
 
-export const languageStorageKey = 'dailyos.language';
+const baseLanguageKey = 'dailyos.language';
+export const languageStorageKey = demoLocalKey(baseLanguageKey);
 const localRevisionKey = `${languageStorageKey}:local`;
 const accountRevisionKey = (scope: string) => `${languageStorageKey}:account:${scope}`;
 
@@ -35,6 +37,12 @@ function readPreference(): LanguagePreference {
   try {
     const value = globalThis.localStorage?.getItem(languageStorageKey);
     if (isLanguagePreference(value)) return value;
+    if (isDemoMode()) {
+      const defaultLocale = (globalThis as { __DAILYOS_DEMO_DEFAULT_LOCALE__?: unknown }).__DAILYOS_DEMO_DEFAULT_LOCALE__;
+      if (isLanguagePreference(defaultLocale) && defaultLocale !== 'system') return defaultLocale;
+      const existing = globalThis.localStorage?.getItem(baseLanguageKey);
+      if (isLanguagePreference(existing)) return existing;
+    }
   } catch { /* Use the browser language when storage is unavailable. */ }
   return 'system';
 }

@@ -23,11 +23,20 @@ const themeBoot = `<style>
     </script>`;
 
 export function inlineThemeBoot(): Plugin {
+  let demo = false;
   return {
     name: 'dailyos-theme-boot',
+    configResolved(config) {
+      demo = config.env.VITE_DEMO_MODE === 'true';
+    },
     transformIndexHtml: {
       order: 'pre',
-      handler: (html) => html.replace('<!-- dailyos-theme-boot -->', themeBoot),
+      handler: (html) => {
+        if (!demo) return html.replace('<!-- dailyos-theme-boot -->', themeBoot);
+        const localThemeBoot = themeBoot.replace(/'dailyos-(appearance|theme-vars)'/g, "'dailyos-demo:dailyos-$1'");
+        return html.replace('<!-- dailyos-theme-boot -->', localThemeBoot)
+          .replace(/^\s*<link (?:rel="preconnect" href="https:\/\/fonts\.(?:googleapis|gstatic)\.com"|id="dailyos-fonts")[^>]*>\r?\n/gm, '');
+      },
     },
   };
 }

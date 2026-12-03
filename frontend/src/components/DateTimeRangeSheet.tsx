@@ -1,4 +1,5 @@
 import { formatMonthYear, formatWeekday, t, useI18n, type MessageKey } from '../i18n';
+import { demoLocalKey } from '../demo/demoMode';
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react';
 import { Bell, Check, ChevronLeft, ChevronRight, Clock, Clock3, Keyboard, Repeat2, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
@@ -253,7 +254,7 @@ function RangeRow({ icon, label, value, expanded, onClick }: { icon: ReactNode; 
 
 type RangeTimes = { startTime: string; endTime: string };
 type PickerMode = 'dial' | 'wheel';
-const pickerModeKey = 'dailyos.timePickerMode';
+const pickerModeKey = demoLocalKey('dailyos.timePickerMode');
 function readPickerMode(): PickerMode {
   try { return window.localStorage.getItem(pickerModeKey) === 'wheel' ? 'wheel' : 'dial'; } catch { return 'dial'; }
 }

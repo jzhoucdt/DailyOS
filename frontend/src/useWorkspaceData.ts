@@ -6,6 +6,8 @@ import { emptyTaskRange, rescheduleTaskDay, timingPatch } from './features/tasks
 import { dayKey, habitCheckin, habitView, priorities, recentDays, toTaskView } from './utils/viewData';
 import { encodeSchedule, type HabitSchedule } from './features/habits/habitSchedule';
 import type { DateTimeRangeValue } from './components/DateTimeRangeSheet';
+import type { ProjectPlacement } from './components/ProjectFormDialog';
+import { isDemoMode } from './demo/demoMode';
 import type { Habit, Task } from './types';
 import type { SyncEntities, SyncEntityType, Task as TaskRecord } from './types/domain';
 
@@ -168,7 +170,7 @@ export function useWorkspaceData(now: Date) {
     await database.taskAttachmentUploads.bulkPut(files.map((file) => ({
       id: crypto.randomUUID(), userId, taskId, file, filename: file.name, createdAt: new Date().toISOString(),
     })));
-    if (navigator.onLine) void sync.refreshSnapshot().catch(() => undefined);
+    if (isDemoMode() || navigator.onLine) void sync.refreshSnapshot().catch(() => undefined);
   }
 
   async function openAttachment(_taskId: string, attachmentId: string) {
@@ -209,16 +211,16 @@ export function useWorkspaceData(now: Date) {
     await deleteEntity('tag', tagId);
   }
 
-  async function upsertProject(name: string, colorHex: string, projectId?: string) {
+  async function upsertProject(name: string, colorHex: string, projectId?: string, placement?: ProjectPlacement) {
     const clean = name.trim();
     if (!clean) throw new Error(t('workspace.listNameRequired'));
     if (projectId) {
       if (!projects.some((project) => project.id === projectId)) throw new Error(t('workspace.listMissing'));
-      await upsertEntity('project', projectId, { name: clean, colorHex });
+      await upsertEntity('project', projectId, { name: clean, colorHex, ...placement });
       return projectId;
     }
     const id = crypto.randomUUID();
-    await upsertEntity('project', id, { name: clean, parentId: null, colorHex, icon: null, sortOrder: nextSortOrder(projects), isFolder: false });
+    await upsertEntity('project', id, { name: clean, parentId: null, colorHex, icon: null, sortOrder: nextSortOrder(projects), isFolder: false, ...placement });
     return id;
   }
 

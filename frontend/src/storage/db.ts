@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import { isDemoMode } from '../demo/demoMode';
 import { apiClient } from '../lib/apiClient';
 import type {
   Attachment,
@@ -29,8 +30,9 @@ export interface OutboxEntry extends SyncMutation {
 }
 
 export interface SyncMeta {
-  id: 'sync';
+  id: 'sync' | 'demo';
   lastSeq: number;
+  demoGeneration?: string;
 }
 
 export interface TaskAttachmentUpload {
@@ -113,6 +115,7 @@ export class DailyOSDB extends Dexie {
 }
 
 export function workspaceDatabaseName(key: string): string {
+  if (isDemoMode()) return 'DailyOSDB:demo';
   return key ? 'DailyOSDB:' + encodeURIComponent(key) : 'DailyOSDB:signed-out';
 }
 

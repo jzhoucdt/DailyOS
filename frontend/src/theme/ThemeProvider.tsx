@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
-import { useAppearanceStore } from './appearanceStore';
+import { appearanceStorageKey, useAppearanceStore } from './appearanceStore';
 import { applyCustomTheme, sameOverrides, type ThemeOverrides } from './customTheme';
 import { useCustomThemeStore } from './customThemeStore';
 import { applyThemeWithTransition } from './themeTransition';
@@ -22,8 +22,6 @@ export function useResolvedTheme(): 'light' | 'dark' {
   const systemDark = useSyncExternalStore(subscribeToSystemTheme, getSystemDark);
   return theme === 'system' ? (systemDark ? 'dark' : 'light') : theme;
 }
-
-const appearanceStorageKey = 'dailyos-appearance';
 
 /** Other windows (e.g. the desktop reminder window) share this localStorage; re-read the persisted theme when one of them changes it. */
 function useCrossWindowThemeSync(): void {

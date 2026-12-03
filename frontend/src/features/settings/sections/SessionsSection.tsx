@@ -110,7 +110,7 @@ export function SessionsSection({ data, notify }: { data: SecurityData; notify: 
                   </span>
                   <small className={caption} title={session.last_active_at}>{t('settings.sessions.lastActive', { date: dateLabel(session.last_active_at) })}</small>
                 </span>
-                {!confirming && (
+                {!confirming && (!isDemoMode() || !current) && (
                   <button type='button' className={`${dangerButton} shrink-0`} disabled={Boolean(busyId)} onClick={() => { setRowError(null); confirm.ask(session.id); }}>
                     <LogOut size={14 * iconScale} aria-hidden />{t('settings.sessions.remove')}
                   </button>
@@ -128,3 +128,4 @@ export function SessionsSection({ data, notify }: { data: SecurityData; notify: 
     </SettingsCard>
   );
 }
+import { isDemoMode } from '../../../demo/demoMode';

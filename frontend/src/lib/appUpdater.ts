@@ -1,4 +1,5 @@
 import { t } from '../i18n';
+import { isDemoMode } from '../demo/demoMode';
 import { isAndroidCapacitor } from '../native/androidBridge';
 import { downloadAndRunInstaller, isTauri } from '../native/tauriBridge';
 
@@ -64,6 +65,7 @@ function parseReleaseInfo(value: unknown, platform: UpdatePlatform): ReleaseInfo
 
 /** Never throws: network errors, 404s and malformed bodies all resolve to null. */
 export async function checkLatestRelease(apiBaseUrl: string, platform: UpdatePlatform): Promise<ReleaseInfo | null> {
+  if (isDemoMode()) return null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
   try {

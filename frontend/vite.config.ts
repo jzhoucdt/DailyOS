@@ -4,6 +4,8 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { cloudflareAnalytics } from './vite.analytics.ts';
+import { demoHtmlMeta } from './vite.demoMeta.ts';
 import { inlineThemeBoot } from './vite.themeBoot.ts';
 
 function offlineShell(): Plugin {
@@ -38,6 +40,6 @@ function offlineShell(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), inlineThemeBoot(), offlineShell()],
+  plugins: [react(), tailwindcss(), inlineThemeBoot(), demoHtmlMeta(), cloudflareAnalytics(), offlineShell()],
   test: { environment: 'jsdom' },
 });

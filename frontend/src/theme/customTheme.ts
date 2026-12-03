@@ -1,10 +1,11 @@
 import { t } from '../i18n';
+import { demoLocalKey } from '../demo/demoMode';
 import { luminance, mix, normalizeHex, readableOn, rgba } from './colorMath';
 import { defaultColors, themeKeys, themeLabels, type ThemeColors, type ThemeKey, type ThemeMode } from './themeDefaults';
 
-export const customThemeStorageKey = 'dailyos-custom-theme';
+export const customThemeStorageKey = demoLocalKey('dailyos-custom-theme');
 /** Pre-computed CSS variables per mode, read by the inline boot script in index.html so the first paint is already themed. */
-export const themeVarsCacheKey = 'dailyos-theme-vars';
+export const themeVarsCacheKey = demoLocalKey('dailyos-theme-vars');
 
 export type ThemeOverrides = Partial<ThemeColors>;
 

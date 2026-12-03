@@ -1,4 +1,5 @@
 import { t, useI18nStore } from './i18n';
+import { demoLocalKey, isDemoMode } from './demo/demoMode';
 ﻿import { liveQuery, type Table } from 'dexie';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { apiClient } from './lib/apiClient';
@@ -27,7 +28,7 @@ const preferenceDefaults = {
   reminderStyle: 'card' as const,
 };
 const preferenceEvent = 'dailyos:preferences-updated';
-const pendingPreferencesKey = (workspace: string) => `dailyos-pending-preferences:${workspace}`;
+const pendingPreferencesKey = (workspace: string) => demoLocalKey(`dailyos-pending-preferences:${workspace}`);
 
 function publishPreferences(): void { globalThis.dispatchEvent?.(new Event(preferenceEvent)); }
 
@@ -39,7 +40,7 @@ function readPendingPreferences(workspace: string): Record<string, unknown> {
 }
 
 export async function syncPendingPreferences(userId = apiClient.getUserId()): Promise<void> {
-  if (!userId || userId !== apiClient.getUserId() || !navigator.onLine) return;
+  if (!userId || userId !== apiClient.getUserId() || (!isDemoMode() && !navigator.onLine)) return;
   const workspace = apiClient.getWorkspaceKey();
   const pending = readPendingPreferences(workspace);
   if (!Object.keys(pending).length) return;

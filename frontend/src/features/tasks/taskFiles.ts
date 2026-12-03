@@ -1,4 +1,5 @@
 import { t } from '../../i18n';
+import { isDemoMode } from '../../demo/demoMode';
 import type { ApiClient } from '../../lib/apiClient';
 import type { DailyOSDB } from '../../storage/db';
 import type { SyncEngine } from '../../storage/syncEngine';
@@ -34,12 +35,12 @@ export function startTaskAttachmentUploads(db: DailyOSDB, api: ApiClient, sync: 
   let active = false;
   let stopped = false;
   const pump = async () => {
-    if (active || stopped || !navigator.onLine) return;
+    if (active || stopped || (!isDemoMode() && !navigator.onLine)) return;
     active = true;
     try {
       const entries = await db.taskAttachmentUploads.where('userId').equals(userId).sortBy('createdAt');
       for (const entry of entries) {
-        if (stopped || !navigator.onLine) break;
+        if (stopped || (!isDemoMode() && !navigator.onLine)) break;
         const task = await db.tasks.get(entry.taskId);
         if (!task || task.userId !== userId || task.deletedAt) {
           await db.taskAttachmentUploads.delete(entry.id);

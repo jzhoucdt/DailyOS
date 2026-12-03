@@ -5,21 +5,23 @@ import { isTauri } from '../../native/tauriBridge';
 import { webTaskReminderPermission } from '../../native/webNotifications';
 import { refreshProfile } from '../../runtime';
 import { SettingFeedback } from './components/SettingFeedback';
+import { SettingsBackButton } from './components/SettingsDetailHeader';
 import { SettingsDetailPanel } from './components/SettingsDetailPanel';
 import { SettingsList } from './components/SettingsList';
 import { SettingsMenu } from './components/SettingsMenu';
 import { SlideIn } from './components/SlideIn';
 import { getVisibleSections, groupSections } from './nav/settingsNav';
-import { useSettingsNav } from './nav/useSettingsNav';
+import { useSettingsNav, type SettingsNavigation } from './nav/useSettingsNav';
 import { useSecurityData } from './security/useSecurityData';
 import { useKeepAliveStatus } from './sections/keepAlive';
 import type { SettingsEnv } from './sections';
 import { useSummaries } from './summary/useSummaries';
 
-export function SettingsView({ avatarUrl, avatarCustom, onChangeAvatar }: {
+export function SettingsView({ avatarUrl, avatarCustom, onChangeAvatar, navigation }: {
   avatarUrl: string;
   avatarCustom: boolean;
   onChangeAvatar: (file: File) => Promise<void>;
+  navigation?: SettingsNavigation;
 }) {
   const { t } = useI18n();
   const [feedback, setFeedback] = useState<string>();
@@ -33,7 +35,7 @@ export function SettingsView({ avatarUrl, avatarCustom, onChangeAvatar }: {
   const groups = groupSections(visible);
   const ids = useMemo(() => visible.map((section) => section.id), [visible]);
 
-  const nav = useSettingsNav(visible);
+  const nav = useSettingsNav(visible, navigation);
   const security = useSecurityData();
   const keepAlive = useKeepAliveStatus(isAndroid, setFeedback);
   const summaries = useSummaries(ids, env, security, keepAlive.status, updateVersion);
@@ -44,7 +46,12 @@ export function SettingsView({ avatarUrl, avatarCustom, onChangeAvatar }: {
       avatarUrl={avatarUrl} avatarCustom={avatarCustom} onChangeAvatar={onChangeAvatar}
       onBack={nav.back} onUpdateFound={setUpdateVersion} />
   );
-  const title = <header className='mb-5 shrink-0'><h1 className='text-22 font-semibold tracking-tight text-[color:var(--text-primary)]'>{t('settings.title')}</h1></header>;
+  const title = (
+    <header className='mb-5 flex shrink-0 items-center gap-1'>
+      {!nav.isWide && navigation?.backToPrevious && <SettingsBackButton label={t('app.nav.back')} onBack={navigation.backToPrevious} />}
+      <h1 className='text-22 font-semibold tracking-tight text-[color:var(--text-primary)]'>{t('settings.title')}</h1>
+    </header>
+  );
   const wide = nav.isWide && nav.selected;
 
   return (

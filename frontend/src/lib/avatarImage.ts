@@ -1,7 +1,8 @@
 import { t } from '../i18n';
+import { demoLocalKey } from '../demo/demoMode';
 const SIZE = 256;
 const MAX_BYTES = 40 * 1024;
-const storageKey = (userId: string) => `dailyos-avatar:${userId}`;
+const storageKey = (userId: string) => demoLocalKey(`dailyos-avatar:${userId}`);
 
 export function readLocalAvatar(userId: string): string | undefined {
   try { return globalThis.localStorage?.getItem(storageKey(userId)) || undefined; } catch { return undefined; }

@@ -1,3 +1,4 @@
+import { isDemoMode } from '../demo/demoMode';
 import { checkLatestReleaseFromHosts, type LatestRelease, type ReleaseCheckOptions } from './releaseCheck';
 import { classifyVersions, fetchServerInfo, normalizeVersion, type VersionRequest, type VersionState } from './versionStatus';
 
@@ -21,6 +22,7 @@ export interface VersionCheckInput extends ReleaseCheckOptions {
 
 /** Never throws. Server version and latest release are fetched in parallel, then classified server-first. */
 export async function runVersionCheck({ client, request, serverOnly = false, ...release }: VersionCheckInput): Promise<VersionCheckResult> {
+  if (isDemoMode()) return { state: 'up-to-date', client, server: client, legacy: false, latest: null, offline: false };
   const [info, checked] = await Promise.all([
     fetchServerInfo(request),
     serverOnly ? Promise.resolve({ release: null, fromCache: false }) : checkLatestReleaseFromHosts(release),

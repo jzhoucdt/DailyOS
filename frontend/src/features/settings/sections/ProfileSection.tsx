@@ -1,4 +1,5 @@
 import { useI18n } from '../../../i18n';
+import { isDemoMode } from '../../../demo/demoMode';
 import { Check, LoaderCircle, LogOut, Upload } from 'lucide-react';
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { messageFor, type SettingsResult } from '../common';
@@ -87,7 +88,7 @@ export function ProfileSection({ notify, avatarUrl, avatarCustom, onChangeAvatar
           onChange={(event) => setBio(event.target.value)} placeholder={t('settings.profile.bioPlaceholder')} /></label>
         <button className={primaryButton} type='submit' disabled={saving}>{saving ? <LoaderCircle className='animate-spin' size={15 * iconScale} /> : <Check size={15 * iconScale} />}{t('settings.profile.save')}</button>
       </form>
-      <div className={subsection}>
+      {!isDemoMode() && <div className={subsection}>
         {confirmLogout ? (
           <InlineConfirm message={t('settings.profile.confirmLogout')} confirmLabel={t('settings.profile.confirmLogoutButton')} busyLabel={t('settings.profile.loggingOut')} busy={loggingOut}
             onConfirm={() => void logout()} onCancel={() => { setConfirmLogout(false); setLogoutError(''); }} />
@@ -97,7 +98,7 @@ export function ProfileSection({ notify, avatarUrl, avatarCustom, onChangeAvatar
           </button>
         )}
         {logoutError && <p className='text-xs text-[color:var(--priority-high)]' role='alert'>{logoutError}</p>}
-      </div>
+      </div>}
     </SettingsCard>
   );
 }

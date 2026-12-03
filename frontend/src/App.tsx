@@ -18,9 +18,11 @@ import { TaskDetailDrawer } from './components/TaskDetailDrawer';
 import { TaskWorkspaceLayout, useTaskWorkspaceViewport } from './components/TaskWorkspaceLayout';
 import { TasksView } from './components/TasksView';
 import { AuthView } from './features/auth/AuthView';
+import { isDemoMode } from './demo/demoMode';
 import { FloatingFocusPill } from './features/focus/FloatingFocusPill';
 import { useFocusSession } from './features/focus/useFocusSession';
 import { SettingsView } from './features/settings/SettingsView';
+import { getMobileHistory, pushMobileHistory, subscribeNavigation } from './features/navigation/mobileHistory';
 import { childProjectIds, matchSmartFilter, tagLabel } from './features/tasks/taskData';
 import { defaultNavPrefs, navLabels, pinnedInOrder, readLocalNavPrefs, resolveHome } from './features/navigation/navPrefs';
 import { useNavPrefs } from './features/navigation/useNavPrefs';
@@ -28,6 +30,7 @@ import { applyOrder, moveId, readLocalTagOrder, writeLocalTagOrder } from './fea
 import { ProjectFormDialog } from './components/ProjectFormDialog';
 import { startTaskAttachmentUploads } from './features/tasks/taskFiles';
 import { taskRange } from './features/tasks/taskTiming';
+import { subscribeAndroidBack } from './native/androidBridge';
 import { isTauri, sendNativeToast } from './native/tauriBridge';
 import { APP_VERSION, checkLatestRelease, compareSemver, detectUpdatePlatform, dismissUpdate, downloadAndInstallUpdate, isUpdateDismissed, type ReleaseInfo } from './lib/appUpdater';
 import { deliverWebTaskReminder } from './native/webNotifications';
@@ -40,22 +43,19 @@ import type { ListId, NavTab, Task } from './types';
 import { useWorkspaceData } from './useWorkspaceData';
 import { dayKey, formatDay, lunarDay, shiftDay, toFocusLogs } from './utils/viewData';
 
-const railItems: { id: NavTab; label: MessageKey; icon: ComponentType<{ className?: string }> }[] = [
-  { id: 'tasks', label: 'app.nav.tasks', icon: CheckCircle2 },
-  { id: 'calendar', label: 'app.nav.calendar', icon: Calendar },
-  { id: 'focus', label: 'app.nav.focus', icon: Timer },
-  { id: 'habits', label: 'app.nav.habits', icon: Sparkles },
-  { id: 'stats', label: 'app.nav.stats', icon: BarChart3 },
-  { id: 'filters', label: 'app.nav.filters', icon: Filter },
-  { id: 'settings', label: 'app.nav.settings', icon: Settings2 },
+const railItems: { id: NavTab; labelKey: MessageKey; icon: ComponentType<{ className?: string }> }[] = [
+  { id: 'tasks', labelKey: 'app.nav.tasks', icon: CheckCircle2 },
+  { id: 'calendar', labelKey: 'app.nav.calendar', icon: Calendar },
+  { id: 'focus', labelKey: 'app.nav.focus', icon: Timer },
+  { id: 'habits', labelKey: 'app.nav.habits', icon: Sparkles },
+  { id: 'stats', labelKey: 'app.nav.stats', icon: BarChart3 },
+  { id: 'filters', labelKey: 'app.nav.filters', icon: Filter },
+  { id: 'settings', labelKey: 'app.nav.settings', icon: Settings2 },
 ];
 declare global { interface Window { __dailyosHandleBack?: () => boolean } }
 
 const getActiveTab = () => railItems.find(({ id }) => id === window.location.hash.slice(2))?.id ?? resolveHome(readLocalNavPrefs() ?? defaultNavPrefs);
-function subscribeNavigation(callback: () => void) {
-  window.addEventListener('hashchange', callback);
-  return () => window.removeEventListener('hashchange', callback);
-}
+const backInHistory = () => window.history.back();
 const subscribeSession = (callback: () => void) => apiClient.subscribeSession(callback);
 const getAuthenticated = () => apiClient.getWorkspaceKey();
 
@@ -75,6 +75,9 @@ function useSyncStatus(userId: string) {
     window.addEventListener('offline', update);
     return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update); };
   }, []);
+  if (isDemoMode() && !counts.conflicts && !counts.pending) {
+    return t('app.sync.local');
+  }
   return counts.conflicts ? t('app.sync.conflicts', { count: counts.conflicts }) : !online || counts.pending ? t('app.sync.pending', { count: counts.pending }) : t('app.sync.online');
 }
 
@@ -87,7 +90,7 @@ function getGreeting(hour: number, name: string) {
   return { headline: t('app.greeting.late', { name }), subtitle: t('app.greeting.lateNote') };
 }
 
-function Workspace() {
+function Workspace({ inDemoShell }: { inDemoShell: boolean }) {
   const { t } = useI18n();
   const userId = useUserId();
   const preferences = usePreferences();
@@ -96,10 +99,14 @@ function Workspace() {
   const taskViewport = useTaskWorkspaceViewport();
   const isMobile = taskViewport === 'mobile';
   const activeTab = useSyncExternalStore(subscribeNavigation, getActiveTab, () => 'tasks');
+  const mobileHistory = useSyncExternalStore(subscribeNavigation, getMobileHistory, () => null);
+  const mobileMoreOpen = isMobile && mobileHistory?.page === 'more';
+  const mobileSettings = isMobile && activeTab === 'settings' && !mobileMoreOpen;
+  const settingsHasPreviousView = mobileHistory?.page === 'settings';
+  const settingsSection = mobileHistory?.page === 'settings-detail' ? mobileHistory.section : null;
   const isTaskWorkspace = activeTab === 'tasks' || activeTab === 'filters';
   const [activeList, setActiveList] = useState<ListId>('today');
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [focusTaskId, setFocusTaskId] = useState<string | null>(null);
@@ -127,7 +134,7 @@ function Workspace() {
   const dataAvatar = preferences.avatarDataUrl || readLocalAvatar(userId) || undefined;
   const serverAvatar = avatar && avatar.fileId === profile?.avatarFileId ? avatar.url : undefined;
   const isCustomAvatar = Boolean(dataAvatar || serverAvatar);
-  const userAvatar = dataAvatar ?? serverAvatar ?? '/icons/dailyos-logo.svg';
+  const userAvatar = dataAvatar ?? serverAvatar ?? `${isDemoMode() ? import.meta.env.BASE_URL : '/'}icons/dailyos-logo.svg`;
   const greeting = getGreeting(now.getHours(), userName);
 
   useEffect(() => {
@@ -199,24 +206,35 @@ function Workspace() {
   }, []);
 
   const setActiveTab = (tab: NavTab) => {
-    setMobileMoreOpen(false);
     setProfileMenuOpen(false);
     if (tab !== activeTab && activeTab === 'calendar') setSelectedTaskId(null);
-    window.location.hash = `/${tab}`;
+    if (isMobile && tab === 'settings' && (tab !== activeTab || mobileMoreOpen)) {
+      pushMobileHistory({ page: 'settings' }, '#/settings');
+    } else if (mobileMoreOpen && tab === activeTab) {
+      backInHistory();
+    } else {
+      window.location.hash = `/${tab}`;
+    }
   };
-  // Android Back: close the topmost overlay first, then fall back to the tasks tab, else let native handle exit.
-  const backState = useRef({ activeTab, setActiveTab });
-  backState.current = { activeTab, setActiveTab };
+  const backState = useRef<() => boolean>(() => false);
+  backState.current = () => {
+    if (dispatchCloseTopOverlay()) return true;
+    if (mobileMoreOpen || (mobileSettings && (settingsSection || settingsHasPreviousView))) {
+      backInHistory();
+      return true;
+    }
+    if (activeTab === 'tasks') return false;
+    setActiveTab('tasks');
+    return true;
+  };
   useEffect(() => {
-    window.__dailyosHandleBack = () => {
-      if (dispatchCloseTopOverlay()) return true;
-      const { activeTab: tab, setActiveTab: goTo } = backState.current;
-      if (tab !== 'tasks') { goTo('tasks'); return true; }
-      return false;
-    };
+    window.__dailyosHandleBack = () => backState.current();
     return () => { delete window.__dailyosHandleBack; };
   }, []);
-  useCloseTopOverlay(isMobile && mobileMoreOpen, () => setMobileMoreOpen(false));
+  const handlesAndroidBack = mobileMoreOpen || mobileSettings;
+  useEffect(() => {
+    if (handlesAndroidBack) return subscribeAndroidBack(() => backState.current());
+  }, [handlesAndroidBack]);
   useCloseTopOverlay(Boolean(update), () => { if (update) dismissUpdate(update.version); setUpdate(null); });
   const openTask = (id: string) => { setSelectedTaskId(id); };
   const startFocus = (id: string) => { setFocusTaskId(id); setActiveTab('focus'); };
@@ -283,6 +301,7 @@ function Workspace() {
     count: openTasks.filter((task) => task.tags.includes(tagLabel(tag.name))).length,
   })), tagOrder);
   const editingProject = projectDialog?.id ? data.projects.find(({ id }) => id === projectDialog.id) : undefined;
+  const excludedFolderIds = isDemoMode() && editingProject ? childProjectIds(data.projects, editingProject.id) : undefined;
   const requestDeleteProject = (id: string) => {
     const project = data.projects.find((item) => item.id === id);
     if (project) setDeletingProject({ id, name: project.name, count: tasks.filter((task) => task.listId === id).length });
@@ -380,7 +399,15 @@ function Workspace() {
       {activeTab === 'stats' && <StatsView tasks={liveTasks} habits={habits} focusLogs={toFocusLogs(focus.sessions, records)}
         customLists={customLists} checkins={data.checkins} now={now} isMobile={isMobile}
         savedCanvas={preferences.statsCanvas} onSaveCanvas={(canvas) => { void updatePreferences({ statsCanvas: canvas }).catch(report); }} />}
-      {activeTab === 'settings' && <div className={`min-w-0 min-h-0 flex-1 h-full overflow-y-auto ${isMobile ? 'pb-[4.4rem]' : ''}`}><SettingsView avatarUrl={userAvatar} avatarCustom={isCustomAvatar} onChangeAvatar={handleChangeAvatarFile} /></div>}
+      {activeTab === 'settings' && <div className={`min-w-0 min-h-0 flex-1 h-full overflow-y-auto ${isMobile ? 'pb-[4.4rem]' : ''}`}>
+        <SettingsView avatarUrl={userAvatar} avatarCustom={isCustomAvatar} onChangeAvatar={handleChangeAvatarFile}
+          navigation={{
+            selected: settingsSection,
+            open: (section) => pushMobileHistory({ page: 'settings-detail', section }),
+            back: backInHistory,
+            backToPrevious: settingsHasPreviousView ? backInHistory : undefined,
+          }} />
+      </div>}
     </>
   );
 
@@ -388,11 +415,11 @@ function Workspace() {
   const mobileItems = pinnedInOrder(navPrefs).map((id) => ({ ...navItem(id), label: navLabels[id] }));
   const moreItems = navPrefs.order.filter((id) => !navPrefs.pinned.includes(id)).map(navItem);
   const railNav = navPrefs.order.map(navItem);
-  const openMore = () => setMobileMoreOpen(true);
+  const openMore = () => { if (!mobileMoreOpen) pushMobileHistory({ page: 'more' }); };
   const isMoreTabActive = mobileMoreOpen || !mobileItems.some((item) => item.id === activeTab);
   const mobileView = (
     <div className="flex-1 w-full flex flex-col min-h-0 relative overflow-hidden bg-[color:var(--canvas)]">
-      <main id="workspace" tabIndex={-1} className="flex flex-1 min-h-0 min-w-0 overflow-hidden pt-[env(safe-area-inset-top)]">
+      <main id="workspace" tabIndex={-1} className={`flex flex-1 min-h-0 min-w-0 overflow-hidden ${inDemoShell ? '' : 'pt-[env(safe-area-inset-top)]'}`}>
         {mobileMoreOpen ? (
           <div className="flex-1 overflow-y-auto px-4 pt-3 pb-24 space-y-5 animate-fade-in">
             <button type="button" onClick={() => setActiveTab('settings')} className="flex items-center gap-3.5 text-left">
@@ -419,9 +446,9 @@ function Workspace() {
               </button>)}
             </div>}
             <div className="rounded-2xl bg-[color:var(--surface)] border border-[color:var(--border-hairline)] divide-y divide-[color:var(--border-hairline)]">
-              {moreItems.map(({ id, label, icon: Icon }) => (
+              {moreItems.map(({ id, labelKey, icon: Icon }) => (
                 <button key={id} type="button" onClick={() => setActiveTab(id)} className="w-full px-4 py-3.5 flex items-center justify-between text-sm text-[color:var(--text-primary)]">
-                  <span className="flex items-center gap-3"><Icon className="w-4 h-4 text-[color:var(--accent)]" />{label}</span>
+                  <span className="flex items-center gap-3"><Icon className="w-4 h-4 text-[color:var(--accent)]" />{t(labelKey)}</span>
                   {id === 'settings' && <span className="text-xs text-[color:var(--text-muted)]">{syncStatus}</span>}
                 </button>
               ))}
@@ -561,8 +588,8 @@ function Workspace() {
                       key={item.id}
                       type="button"
                       onClick={() => setActiveTab(item.id)}
-                      title={t(item.label)}
-                      aria-label={t(item.label)}
+                      title={t(item.labelKey)}
+                      aria-label={t(item.labelKey)}
                       aria-current={active ? 'page' : undefined} className={`relative w-[44px] h-[44px] shrink-0 rounded-[12px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--accent)] active:scale-[0.97] transition-all ${
                         active
                           ? 'bg-[color:var(--surface)] text-[color:var(--accent)] shadow-xs'
@@ -828,7 +855,7 @@ function Workspace() {
         </div>
   );
   return (
-    <div className="h-dvh md:h-screen w-full overflow-hidden flex flex-col bg-[color:var(--canvas)] text-[color:var(--text-primary)] transition-colors duration-200">
+    <div className={`${inDemoShell ? 'min-h-0 flex-1' : 'h-dvh md:h-screen'} w-full overflow-hidden flex flex-col bg-[color:var(--canvas)] text-[color:var(--text-primary)] transition-colors duration-200`}>
       <a href="#workspace" onClick={(event) => { event.preventDefault(); document.getElementById('workspace')?.focus(); }}
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[80] focus:rounded-xl focus:bg-white focus:p-2 focus:text-[color:var(--text-primary)]">{t('app.nav.skip')}</a>
       {isMobile ? mobileView : desktopView}
@@ -857,9 +884,10 @@ function Workspace() {
           if (activeList === `tag:${tagLabel(editingTag.name)}`) setActiveList(`tag:${tagLabel(name)}`);
         }} />
       <ProjectFormDialog open={projectDialog !== null} key={projectDialog?.id ?? 'new'} onClose={() => setProjectDialog(null)}
-        initial={editingProject ? { name: editingProject.name, color: editingProject.colorHex } : undefined}
-        onSave={async (name, color) => {
-          const id = await data.upsertProject(name, color, editingProject?.id);
+        initial={editingProject ? { ...editingProject, color: editingProject.colorHex } : undefined}
+        folders={isDemoMode() ? data.projects.filter((project) => project.isFolder && !excludedFolderIds?.has(project.id)) : undefined}
+        onSave={async (name, color, placement) => {
+          const id = await data.upsertProject(name, color, editingProject?.id, placement);
           if (!editingProject) { setActiveList(id); setActiveTab('tasks'); }
         }} />
       {projectMenu && <>
@@ -955,13 +983,12 @@ function Workspace() {
   );
 }
 
-export default function App() {
+export default function App({ inDemoShell = false }: { inDemoShell?: boolean }) {
   const authenticated = useSyncExternalStore(subscribeSession, getAuthenticated, () => '');
   const userId = useUserId();
   useEffect(() => startNativeWorkspace(userId), [authenticated, userId]);
-  return <ThemeProvider>{authenticated
-    ? <Workspace key={authenticated} />
-    : <AuthView />}</ThemeProvider>;
+  const content = authenticated ? <Workspace key={authenticated} inDemoShell={inDemoShell} /> : <AuthView />;
+  return inDemoShell ? content : <ThemeProvider>{content}</ThemeProvider>;
 }
 
 let sessionUpdateChecked = false;

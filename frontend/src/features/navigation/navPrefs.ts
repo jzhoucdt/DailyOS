@@ -1,4 +1,5 @@
 import { t } from '../../i18n';
+import { demoLocalKey } from '../../demo/demoMode';
 import type { NavTab } from '../../types';
 
 export type PrimaryNav = Extract<NavTab, 'tasks' | 'calendar' | 'focus' | 'habits' | 'stats' | 'filters' | 'settings'>;
@@ -76,7 +77,7 @@ export function pinnedInOrder(prefs: NavPrefs): PrimaryNav[] {
   return prefs.order.filter((id) => prefs.pinned.includes(id));
 }
 
-const storageKey = 'dailyos-nav-prefs';
+const storageKey = demoLocalKey('dailyos-nav-prefs');
 
 export function readLocalNavPrefs(): NavPrefs | undefined {
   try {

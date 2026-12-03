@@ -1,4 +1,6 @@
 import { t } from '../i18n';
+import { demoFetch, demoTokens } from '../demo/demoApi';
+import { isDemoMode } from '../demo/demoMode';
 import { getNativeSession, isAndroidCapacitor } from '../native/androidBridge';
 import { abortable, withRequestTimeout } from './requestTimeout';
 
@@ -339,4 +341,6 @@ export class ApiClient {
   };
 }
 
-export const apiClient = new ApiClient({ persistSession: true });
+export const apiClient = new ApiClient(isDemoMode()
+  ? { baseUrl: '', fetch: demoFetch, tokens: demoTokens }
+  : { persistSession: true });

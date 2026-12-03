@@ -1,3 +1,5 @@
+import { demoLocalKey } from '../../demo/demoMode';
+
 /** Helpers for drag-and-drop ordering of sidebar rows (projects and tags). */
 
 /** Sorts `items` by the position of their id in `order`; unknown ids keep their relative order at the end. */
@@ -20,7 +22,7 @@ export function moveId(ids: readonly string[], dragId: string, targetId: string)
   return next;
 }
 
-const tagOrderKey = (userId: string) => `dailyos-tag-order:${userId}`;
+const tagOrderKey = (userId: string) => demoLocalKey(`dailyos-tag-order:${userId}`);
 
 export function readLocalTagOrder(userId: string): string[] | undefined {
   try {

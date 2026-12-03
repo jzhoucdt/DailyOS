@@ -1,4 +1,5 @@
 import type { ApiClient } from '../lib/apiClient';
+import { isDemoMode } from '../demo/demoMode';
 import { sanitizeOverrides, type ThemeOverrides } from './customTheme';
 import { useCustomThemeStore } from './customThemeStore';
 
@@ -36,7 +37,7 @@ export function startCustomThemeSync(api: Pick<ApiClient, 'request'>, scope: str
   }
 
   async function synchronize(): Promise<void> {
-    if (signal.aborted || debounce !== undefined || navigator.onLine === false || store.getState().scope !== scope) return;
+    if (signal.aborted || debounce !== undefined || (!isDemoMode() && navigator.onLine === false) || store.getState().scope !== scope) return;
     if (running) {
       runAgain = true;
       return;
