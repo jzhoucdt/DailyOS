@@ -1,5 +1,6 @@
 import { t, useI18n } from '../i18n';
-import React, { useEffect, useRef, useState, type ReactNode } from 'react';
+import React, { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { DockedDetailExitContext } from './TaskWorkspaceLayout';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useFlipList } from '../lib/useFlipList';
 import {
@@ -77,10 +78,12 @@ export function TaskDetailDrawer({ task, presentation, ...props }: TaskDetailDra
 
 function DockedDetail({ children }: { children: ReactNode }) {
   const reducedMotion = useReducedMotion();
+  const onExitComplete = useContext(DockedDetailExitContext);
   const panelClass = 'relative h-full w-full overflow-hidden bg-[color:var(--surface-inset)]';
   if (reducedMotion) return children && <div className={panelClass}>{children}</div>;
-  // The workspace grid owns the column width. AnimatePresence retains the last task during exit.
-  return <AnimatePresence initial={false}>
+  // The workspace grid owns the column width. The column mounts with the first selected task, so the panel
+  // slides in on mount; AnimatePresence retains the last task during exit before the column collapses.
+  return <AnimatePresence onExitComplete={onExitComplete}>
     {children && <motion.div key="task-detail"
       initial={{ opacity: 0, x: 28 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 28 }}
       transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}

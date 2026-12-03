@@ -39,7 +39,9 @@ function buildMetaTags(meta: typeof EN_META): HtmlTagDescriptor[] {
   ];
 }
 
-function buildZhIndexHtml(enHtml: string): string {
+export const DEMO_DEFAULT_LOCALE_SCRIPT = "window.__DAILYOS_DEMO_DEFAULT_LOCALE__='en-US';";
+
+export function buildZhIndexHtml(enHtml: string): string {
   return enHtml
     .replace(/<html\s+lang="[^"]*"/i, `<html lang="${ZH_META.lang}"`)
     .replace(/<title>[^<]*<\/title>/i, `<title>${ZH_META.title}</title>`)
@@ -75,10 +77,8 @@ function buildZhIndexHtml(enHtml: string): string {
       /<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/i,
       `<meta name="twitter:image" content="${escapeAttr(ZH_META.image)}">`,
     )
-    .replace(
-      '</head>',
-      `  <script>window.__DAILYOS_DEMO_DEFAULT_LOCALE__='zh-CN';</script>\n  </head>`,
-    );
+    // The English entry already carries the default-locale script; flip it in place instead of adding a second one.
+    .replace("__DAILYOS_DEMO_DEFAULT_LOCALE__='en-US'", "__DAILYOS_DEMO_DEFAULT_LOCALE__='zh-CN'");
 }
 
 export function demoHtmlMeta(): Plugin {
@@ -96,7 +96,13 @@ export function demoHtmlMeta(): Plugin {
         .replace(/<html\s+lang="[^"]*"/i, `<html lang="${EN_META.lang}"`)
         .replace(/<title>[^<]*<\/title>/i, `<title>${EN_META.title}</title>`);
 
-      return { html: updatedHtml, tags: buildMetaTags(EN_META) };
+      return {
+        html: updatedHtml,
+        tags: [
+          { tag: 'script', children: DEMO_DEFAULT_LOCALE_SCRIPT, injectTo: 'head-prepend' },
+          ...buildMetaTags(EN_META),
+        ],
+      };
     },
     generateBundle: {
       order: 'post',

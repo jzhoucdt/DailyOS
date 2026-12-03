@@ -115,6 +115,28 @@ describe('demo API', () => {
     expect(initializeDemoState('zh-CN', new Date(2026, 6, 8))).toMatchObject({ seedDay: '2026-07-08', mutated: false });
   });
 
+  it('re-seeds a pristine workspace in the entry language but preserves edited data', async () => {
+    const projectNames = () => readDemoState().entities.project.map((row) => row.name);
+    resetDemoState('zh-CN', day);
+    expect(projectNames()).toContain('工作室');
+
+    // Visiting / after /zh/ with untouched data shows English sample data.
+    const english = initializeDemoState('en-US', day);
+    expect(english).toMatchObject({ seedLocale: 'en-US', mutated: false });
+    expect(projectNames()).toContain('Studio');
+    // Same entry and day keeps the same workspace.
+    expect(initializeDemoState('en-US', day).cacheGeneration).toBe(english.cacheGeneration);
+
+    // Language preference writes alone do not count as edits.
+    await request('/api/v1/preferences', 'PATCH', { prefs_json: { language: 'en-US', language_updated_at: day.toISOString() } });
+    expect(initializeDemoState('zh-CN', day)).toMatchObject({ seedLocale: 'zh-CN', mutated: false });
+
+    await mutate({ client_mutation_id: 'mine', entity_type: 'project', entity_id: 'mine', op: 'upsert', payload: { name: 'My edit' } });
+    const edited = readDemoState().cacheGeneration;
+    expect(initializeDemoState('en-US', day)).toMatchObject({ cacheGeneration: edited, seedLocale: 'zh-CN', mutated: true });
+    expect(projectNames()).toEqual(expect.arrayContaining(['工作室', 'My edit']));
+  });
+
   it('persists and downloads attachment data without a network request', async () => {
     const task = readDemoState().entities.task[0]!;
     const form = new FormData();

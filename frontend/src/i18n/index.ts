@@ -33,16 +33,35 @@ export function resolveLocale(preference: LanguagePreference, systemLanguage = g
   return systemLanguage?.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en-US';
 }
 
+/**
+ * The language a demo entry boots in: `/` is English and `/zh/` is Chinese, regardless of the browser language.
+ * The build injects `window.__DAILYOS_DEMO_DEFAULT_LOCALE__`; the path is a fallback for the dev server.
+ */
+export function getDemoEntryLocale(): ResolvedLocale {
+  const injected = (globalThis as { __DAILYOS_DEMO_DEFAULT_LOCALE__?: unknown }).__DAILYOS_DEMO_DEFAULT_LOCALE__;
+  if (injected === 'zh-CN' || injected === 'en-US') return injected;
+  return /^\/zh(\/|$)/.test(globalThis.location?.pathname ?? '') ? 'zh-CN' : 'en-US';
+}
+
+/** Session-scoped key for an explicit language choice made on one demo entry. Same-tab iframes share it. */
+export const demoLanguageOverrideKey = (entryLocale: ResolvedLocale = getDemoEntryLocale()) => `dailyos.demo.langOverride:${entryLocale}`;
+
+function readDemoOverride(): LanguageRevision | undefined {
+  try {
+    const value = globalThis.sessionStorage?.getItem(demoLanguageOverrideKey());
+    if (!value) return undefined;
+    const { preference, updatedAt } = JSON.parse(value) as LanguageRevision;
+    if (isLanguagePreference(preference)) return { preference, updatedAt: Number.isFinite(updatedAt) ? updatedAt : null };
+  } catch { /* Fall back to the entry language. */ }
+  return undefined;
+}
+
 function readPreference(): LanguagePreference {
+  // Demo entries ignore the browser language and any cross-entry localStorage cache.
+  if (isDemoMode()) return readDemoOverride()?.preference ?? getDemoEntryLocale();
   try {
     const value = globalThis.localStorage?.getItem(languageStorageKey);
     if (isLanguagePreference(value)) return value;
-    if (isDemoMode()) {
-      const defaultLocale = (globalThis as { __DAILYOS_DEMO_DEFAULT_LOCALE__?: unknown }).__DAILYOS_DEMO_DEFAULT_LOCALE__;
-      if (isLanguagePreference(defaultLocale) && defaultLocale !== 'system') return defaultLocale;
-      const existing = globalThis.localStorage?.getItem(baseLanguageKey);
-      if (isLanguagePreference(existing)) return existing;
-    }
   } catch { /* Use the browser language when storage is unavailable. */ }
   return 'system';
 }
@@ -58,6 +77,12 @@ function readRevision(key: string): LanguageRevision | undefined {
 }
 
 function saveRevision(scope: string | null, revision: LanguageRevision): void {
+  if (isDemoMode()) {
+    try {
+      globalThis.sessionStorage?.setItem(demoLanguageOverrideKey(), JSON.stringify(revision));
+    } catch { /* The selection still works in memory. */ }
+    return;
+  }
   try {
     globalThis.localStorage?.setItem(scope === null ? localRevisionKey : accountRevisionKey(scope), JSON.stringify(revision));
     globalThis.localStorage?.setItem(languageStorageKey, revision.preference);
@@ -78,7 +103,7 @@ const translators = {
 
 export const useI18nStore = create<LanguageStore>()((set, get) => {
   const preference = readPreference();
-  const local = readRevision(localRevisionKey);
+  const local = isDemoMode() ? readDemoOverride() : readRevision(localRevisionKey);
 
   function apply(revision: LanguageRevision, scope: string | null, editCount = get().editCount) {
     saveRevision(scope, revision);
@@ -100,6 +125,11 @@ export const useI18nStore = create<LanguageStore>()((set, get) => {
     selectScope: (scope) => {
       const current = get();
       if (scope === current.scope) return;
+      if (isDemoMode()) {
+        // The demo account is local to this browser; keep the entry (or explicitly chosen) language.
+        set({ scope });
+        return;
+      }
       if (scope === null) {
         // Keep the sign-in screen in the current language without carrying an account's revision into another account.
         apply({ preference: current.preference, updatedAt: null }, null);
@@ -114,6 +144,8 @@ export const useI18nStore = create<LanguageStore>()((set, get) => {
     },
     acceptCloudLanguage: (scope, revision) => {
       const current = get();
+      // Demo preferences are shared by both entries, so they must not override the entry language.
+      if (isDemoMode()) return;
       if (current.scope !== scope || (current.updatedAt !== null && (revision.updatedAt === null || revision.updatedAt < current.updatedAt))) return;
       if (current.updatedAt === revision.updatedAt && current.preference === revision.preference) return;
       apply(revision, scope);
@@ -149,6 +181,7 @@ export function initializeI18n(title: MessageKey = 'app.title'): () => void {
     if (locale !== state.locale) useI18nStore.setState({ locale });
   };
   const updateFromStorage = (event: StorageEvent) => {
+    if (isDemoMode()) return;
     const { scope, preference } = useI18nStore.getState();
     if (scope !== null) {
       if (event.key !== accountRevisionKey(scope)) return;

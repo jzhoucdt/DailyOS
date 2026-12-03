@@ -79,18 +79,25 @@ afterEach(() => {
 });
 
 describe.each(['tasks', 'filters'])('#/%s responsive layout', (route) => {
-  it.each([1280, 1920])('keeps the docked panel and list mounted at %ipx', (width) => {
+  it.each([1280, 1920])('gives the list the full width until a task is selected at %ipx', (width) => {
     renderWorkspace(route, width);
 
     const list = taskList();
+    const workspace = list.parentElement!;
     const sidebar = screen.getByLabelText(sidebarName);
-    const panel = screen.getByRole('complementary', { name: detailName });
-    expect(within(panel).getByText(emptyTitle)).toBeTruthy();
+    const expectCollapsed = () => {
+      expect(panelQuery()).toBeNull();
+      expect(screen.queryByText(emptyTitle)).toBeNull();
+      expect(workspace.classList.contains('task-workspace-docked')).toBe(false);
+      expect(workspace.children).toHaveLength(1);
+    };
+    expectCollapsed();
 
     fireEvent.click(within(list).getByText(firstTitle));
-    expect(panelQuery()).toBe(panel);
+    const panel = screen.getByRole('complementary', { name: detailName });
+    expect(workspace.classList.contains('task-workspace-docked')).toBe(true);
     expect(within(panel).getByDisplayValue(firstTitle)).toBeTruthy();
-    expect(within(panel).queryByText(emptyTitle)).toBeNull();
+    expect(within(panel).getByTitle('关闭详情')).toBeTruthy();
 
     fireEvent.click(within(list).getByText(secondTitle));
     expect(panelQuery()).toBe(panel);
@@ -98,8 +105,13 @@ describe.each(['tasks', 'filters'])('#/%s responsive layout', (route) => {
     expect(within(panel).queryByDisplayValue(firstTitle)).toBeNull();
 
     fireEvent.click(within(panel).getByTitle('关闭详情'));
-    expect(panelQuery()).toBe(panel);
-    expect(within(panel).getByText(emptyTitle)).toBeTruthy();
+    expectCollapsed();
+
+    fireEvent.click(within(list).getByText(firstTitle));
+    expect(within(screen.getByRole('complementary', { name: detailName })).getByDisplayValue(firstTitle)).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expectCollapsed();
+
     expect(taskList()).toBe(list);
     expect(screen.getByLabelText(sidebarName)).toBe(sidebar);
     expect(drawerQuery()).toBeNull();

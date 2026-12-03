@@ -70,10 +70,30 @@ describe('docked task detail panel', () => {
     expect(titleValue()).toBe('任务 B');
   });
 
-  it('keeps the last task visible while the panel animates out', async () => {
+  it('does not render an empty column when no task is selected', async () => {
+    await render(null);
+    expect(aside()).toBeNull();
+    expect(container.querySelector('.task-workspace')?.classList.contains('task-workspace-docked')).toBe(false);
+  });
+
+  it('keeps the last task visible while the panel animates out, then collapses the column', async () => {
     await render(makeTask('a', '任务 A'));
     await render(null);
+    expect(aside()).not.toBeNull();
     expect(titleValue()).toBe('任务 A');
+    await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
+    expect(aside()).toBeNull();
+    expect(container.querySelector('.task-workspace')?.classList.contains('task-workspace-docked')).toBe(false);
+  });
+
+  it('reopens the column with the newly selected task after it collapsed', async () => {
+    await render(makeTask('a', '任务 A'));
+    await render(null);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
+    expect(aside()).toBeNull();
+    await render(makeTask('b', '任务 B'));
+    expect(aside()).not.toBeNull();
+    expect(titleValue()).toBe('任务 B');
   });
 
   it('closes on Escape', async () => {
