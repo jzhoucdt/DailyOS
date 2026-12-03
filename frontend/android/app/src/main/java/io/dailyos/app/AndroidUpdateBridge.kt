@@ -15,7 +15,7 @@ import java.io.File
 import java.security.MessageDigest
 
 @CapacitorPlugin(name = "ApkUpdater")
-class ApkUpdaterPlugin : Plugin() {
+class AndroidUpdateBridge : Plugin() {
     @PluginMethod
     fun checkAndroidApkUpdate(call: PluginCall) {
         val prefs = DailyOSStore.prefs(context)

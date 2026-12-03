@@ -64,6 +64,15 @@ dailyos focus stats --from 2030-04-01 --to 2030-04-07 --json
 
 `focus list` reads completed sessions. `focus start --duration` takes minutes. `focus stop` can reuse the last session started by the CLI with the same connection and config. Pass the session ID explicitly for a session started elsewhere.
 
+## Abandon or delete a task
+
+| Action | When to use it | Effect |
+| --- | --- | --- |
+| Abandon (`wont_do`) | Work was planned and went unfinished during execution or was missed. Examples include procrastination, low energy, or a last-minute failure to get it done. | Set `abandoned` with `dailyos tasks update TASK_ID --status abandoned --json`. The task stays in the history used for daily and weekly reviews and completion-rate statistics. |
+| Delete (`delete`) | The plan was canceled or superseded in advance, or the entry was mistaken or duplicated. Examples include a class moved ahead of time or a meeting canceled in advance. | Run `dailyos tasks delete TASK_ID --json`. The task disappears from task history, reviews, and completion-rate statistics. |
+
+Base the decision on what happened to the plan. If a meeting was canceled before it was due to happen, delete its entry even if you only clean it up later. If work went unfinished, keep that outcome with `abandoned` even if you plan another attempt. `wont_do` is the name for this outcome. The CLI and MCP status value is `abandoned`.
+
 ## Discover and call MCP tools
 
 `dailyos tool --list --json` discovers all 38 `daily_*` tools and their live input schemas. Read the target schema before sending raw arguments. Pass a JSON object with `--args` or save it in a UTF-8 file and pass `--args-file` to avoid shell quoting differences. Inspect the returned JSON for tool-specific errors and partial failures.

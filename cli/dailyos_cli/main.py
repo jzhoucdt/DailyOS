@@ -90,15 +90,19 @@ def build_parser() -> argparse.ArgumentParser:
     listing.add_argument("--status", choices=STATUSES)
     listing.add_argument("--query")
     listing.add_argument("--limit", type=positive_int, metavar="N", help="Maximum tasks (default: 100, maximum: 500)")
-    for name, help_text in (("get", "Get a task"), ("done", "Complete a task"),
-                            ("reopen", "Reopen a task"), ("delete", "Delete a task")):
+    for name, help_text in (("get", "Get a task"), ("done", "Complete a task"), ("reopen", "Reopen a task")):
         add(tasks, name, help_text).add_argument("id", metavar="ID")
+    delete = add(tasks, "delete", "Permanently remove a task entry for an advance plan change, a mistake, or a "
+                                  "duplicate. Use 'tasks update ID --status abandoned' for unfinished work.")
+    delete.add_argument("id", metavar="ID")
     create = add(tasks, "add", "Create a task")
     create.add_argument("title")
     update = add(tasks, "update", "Update a task")
     update.add_argument("id", metavar="ID")
     update.add_argument("--title")
-    update.add_argument("--status", choices=STATUSES)
+    update.add_argument("--status", choices=STATUSES,
+                        help="Use abandoned for work that went unfinished. It stays in reviews and completion-rate "
+                             "statistics. Use 'tasks delete' for advance plan changes or mistaken or duplicate entries.")
     for command in (create, update):
         command.add_argument("--start", dest="start_at", metavar="ISO_TIMESTAMP")
         command.add_argument("--due", dest="due_at", metavar="ISO_TIMESTAMP")

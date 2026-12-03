@@ -70,6 +70,12 @@ REMINDER_OFFSETS_UPDATE_DESCRIPTION = (
     "Omit or pass null to keep the existing reminders. Pass [] to clear them; a non-empty list "
     "replaces them, sorted ascending with duplicates removed."
 )
+TASK_STATUS_UPDATE_DESCRIPTION = (
+    "Use `todo` to reopen a task and `completed` for work actually done. Use `abandoned` (wont_do) "
+    "when planned work went unfinished during execution, for example due to procrastination or low energy. "
+    "This keeps the task for daily and weekly reviews and completion-rate statistics. Use `daily_delete_task` "
+    "for a plan canceled or superseded before execution, or a mistaken or duplicate entry."
+)
 PROJECT_FIELDS = ("id", "parent_id", "name", "color_hex", "icon", "sort_order", "is_folder", "version")
 TAG_FIELDS = ("id", "name", "color_hex", "opacity", "sort_order", "version")
 COMMENT_FIELDS = ("id", "task_id", "content", "kind", "version", "created_at")
@@ -260,7 +266,7 @@ class BatchUpdateItem(BaseModel):
     start_at: OptionalTimestamp | None = None
     end_at: OptionalTimestamp | None = None
     tag_ids: Annotated[list[UUID] | None, Field(description=TAG_IDS_DESCRIPTION)] = None
-    status: TaskStatus | None = None
+    status: Annotated[TaskStatus | None, Field(description=TASK_STATUS_UPDATE_DESCRIPTION)] = None
     reminder_offsets: Annotated[list[StrictInt] | None, Field(description=REMINDER_OFFSETS_UPDATE_DESCRIPTION)] = None
     is_all_day: bool | None = None
     rrule_json: Annotated[dict[str, Any] | None, BeforeValidator(_validate_rrule)] = None
@@ -529,13 +535,17 @@ def register_daily_tools(mcp: FastMCP, session_factory: async_sessionmaker) -> N
         project_id: OptionalUUID | None = None, priority: Priority | None = None, due_at: OptionalTimestamp | None = None,
         start_at: OptionalTimestamp | None = None, end_at: OptionalTimestamp | None = None,
         tag_ids: Annotated[list[UUID] | None, Field(description=TAG_IDS_DESCRIPTION)] = None,
-        status: TaskStatus | None = None,
+        status: Annotated[TaskStatus | None, Field(description=TASK_STATUS_UPDATE_DESCRIPTION)] = None,
         reminder_offsets: Annotated[list[StrictInt] | None, Field(description=REMINDER_OFFSETS_UPDATE_DESCRIPTION)] = None,
         is_all_day: bool | None = None,
         rrule_json: Annotated[dict[str, Any] | None, BeforeValidator(_validate_rrule)] = None,
         timezone: str | None = None,
     ) -> dict[str, Any] | None:
         """Update task fields that are provided.
+
+        Set `status` to `abandoned` (wont_do) for planned work that went unfinished during execution,
+        keeping it in daily and weekly reviews and completion-rate statistics. Use `daily_delete_task`
+        for plans canceled or superseded before execution and for mistaken or duplicate entries.
 
         Tag order is preserved and meaningful: `tag_ids[0]` (the first tag) determines the task's primary display color
         in Calendar and Task views. Place the primary domain/color tag first (e.g. content tag before metadata tags
@@ -563,10 +573,19 @@ def register_daily_tools(mcp: FastMCP, session_factory: async_sessionmaker) -> N
 
     @mcp.tool()
     async def daily_batch_update_tasks(
-        items: Annotated[list[BatchUpdateItem], Field(min_length=1, max_length=50)],
+        items: Annotated[list[BatchUpdateItem], Field(
+            min_length=1, max_length=50,
+            description="Partial updates. Use `status: abandoned` (wont_do) to retain unfinished work for reviews "
+                        "and completion-rate statistics. Use `daily_delete_task` for pre-execution cancellations, "
+                        "superseded plans, and mistaken or duplicate entries.",
+        )],
         idempotency_key: BatchIdempotencyKey,
     ) -> dict[str, Any]:
         """Apply partial task updates in one transaction and report missing or invalid items.
+
+        Use `abandoned` (wont_do) for planned work that went unfinished during execution, keeping it in
+        daily and weekly reviews and completion-rate statistics. Call `daily_delete_task` separately
+        for plans canceled or superseded before execution and for mistaken or duplicate entries.
 
         Reuse the same idempotency key for retries. Replay tracking is caller-side.
         """
@@ -624,23 +643,56 @@ def register_daily_tools(mcp: FastMCP, session_factory: async_sessionmaker) -> N
             return _entity_dict(task, ("id", "title", "status", "completed_at", "version"))
 
     @mcp.tool()
-    async def daily_complete_task(task_id: UUID) -> dict[str, Any] | None:
-        """Mark a task completed."""
+    async def daily_complete_task(
+        task_id: Annotated[UUID, Field(description="ID of the task whose work was actually completed.")],
+    ) -> dict[str, Any] | None:
+        """Mark work that was actually done as completed.
+
+        Use `daily_abandon_task` for work that went unfinished during execution to keep its review history.
+        Use `daily_delete_task` for plans canceled or superseded before execution and for mistaken or duplicate entries.
+        """
         return await set_task_status(task_id, "completed")
 
     @mcp.tool()
-    async def daily_abandon_task(task_id: str) -> dict[str, Any] | None:
-        """Mark a task abandoned (won't do) without generating a repeat occurrence."""
+    async def daily_abandon_task(
+        task_id: Annotated[str, Field(description=(
+            "UUID of planned work that went unfinished during execution. "
+            "Keeps the task for reviews and completion-rate statistics."
+        ))],
+    ) -> dict[str, Any] | None:
+        """Mark planned work that went unfinished during execution as `abandoned` (wont_do).
+
+        Use this for procrastination, low energy, or other failure to get the work done. The task stays in
+        daily and weekly reviews and completion-rate statistics, without generating a repeat occurrence.
+        Use `daily_delete_task` for plans canceled or superseded before execution and for mistaken or duplicate entries.
+        """
         return await set_task_status(task_id, "abandoned")
 
     @mcp.tool()
-    async def daily_reopen_task(task_id: UUID) -> dict[str, Any] | None:
-        """Reopen a completed or abandoned task by setting it back to todo."""
+    async def daily_reopen_task(
+        task_id: Annotated[UUID, Field(description="ID of the completed or abandoned task to return to `todo`.")],
+    ) -> dict[str, Any] | None:
+        """Return a completed or abandoned task to `todo` when the same task should be open again.
+
+        Keep a genuine missed attempt `abandoned` (wont_do) and create a new task for a separate attempt.
+        Use `daily_delete_task` for plans canceled or superseded before execution and for mistaken or duplicate entries.
+        """
         return await set_task_status(task_id, "todo")
 
     @mcp.tool()
-    async def daily_delete_task(task_id: UUID) -> bool:
-        """Soft-delete a task and emit its sync tombstone."""
+    async def daily_delete_task(
+        task_id: Annotated[UUID, Field(description=(
+            "ID of the canceled or superseded plan, or the mistaken or duplicate entry, "
+            "to remove from plans and review statistics."
+        ))],
+    ) -> bool:
+        """Remove a task from plans, review history, and completion-rate statistics.
+
+        Use for a plan canceled or superseded before execution (for example a canceled meeting or the old
+        entry for a rescheduled class), or a mistaken or duplicate entry. Deletion emits a sync tombstone.
+        Use `daily_abandon_task` or `status=abandoned` (wont_do) for planned work that went unfinished
+        during execution, so its outcome stays in the review history.
+        """
         principal = _principal("write")
         async with session_factory() as session:
             await acquire_user_sync_lock(session, principal.user_id)
@@ -1132,7 +1184,12 @@ def register_daily_tools(mcp: FastMCP, session_factory: async_sessionmaker) -> N
     async def daily_get_execution_summary(
         start_date: date | None = None, end_date: date | None = None, timezone: str = "Asia/Shanghai",
     ) -> dict[str, Any]:
-        """Summarize task execution and focus. Default to 30 local days ending today or use a supplied date as one end."""
+        """Summarize task execution and focus. Default to 30 local days ending today.
+
+        Supply both dates for a custom range, or one date to anchor the 30-day window.
+        Completion rate divides in-range completions by in-range completed and abandoned tasks plus
+        open tasks. Deleted tasks are excluded from the summary.
+        """
         user_id = _principal().user_id
         zone = _time_zone(timezone)
         today = datetime.now(zone).date()
@@ -1157,7 +1214,7 @@ def register_daily_tools(mcp: FastMCP, session_factory: async_sessionmaker) -> N
                 for task in completed
             ]
         completed_count = len(completed_tasks)
-        denominator = completed_count + open_todo_count
+        denominator = completed_count + abandoned_count + open_todo_count
         return {
             "completed_count": completed_count,
             "abandoned_count": abandoned_count,

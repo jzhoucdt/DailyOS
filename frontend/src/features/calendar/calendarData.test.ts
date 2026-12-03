@@ -111,4 +111,30 @@ describe('classifyCalendarBlocks', () => {
     const abandoned = classify([task({ id: 'x', status: 'abandoned', ...base })]).abandonedByDay;
     expect(strip(abandoned)).toEqual(strip(active));
   });
+
+  it('provides all blocks (active + abandoned) for combined rendering without hiding either', () => {
+    const { byDay, abandonedByDay } = classify([
+      task({ id: 'active', status: 'todo', startAt: at(12, 1, 10), endAt: at(12, 1, 11) }),
+      task({ id: 'abandoned', status: 'abandoned', startAt: at(12, 1, 10), endAt: at(12, 1, 11) }),
+    ]);
+    const activeBlocks = byDay.get(dayOf(12, 1)) ?? [];
+    const abandonedBlocks = abandonedByDay.get(dayOf(12, 1)) ?? [];
+    expect(activeBlocks).toHaveLength(1);
+    expect(abandonedBlocks).toHaveLength(1);
+    expect(activeBlocks[0]!.task.id).toBe('active');
+    expect(abandonedBlocks[0]!.task.id).toBe('abandoned');
+    // Both blocks have identical geometry — their ranges fully overlap — so a combined
+    // layout would assign them to separate lanes instead of hiding one.
+    expect(activeBlocks[0]!.range).toEqual(abandonedBlocks[0]!.range);
+  });
+
+  it('keeps abandoned blocks out of byDay even when they overlap with active tasks on the same day', () => {
+    const { byDay, abandonedByDay } = classify([
+      task({ id: 'a1', status: 'todo', startAt: at(12, 1, 9), endAt: at(12, 1, 10) }),
+      task({ id: 'a2', status: 'abandoned', startAt: at(12, 1, 9, 15), endAt: at(12, 1, 10, 15) }),
+      task({ id: 'a3', status: 'abandoned', startAt: at(12, 1, 11), endAt: at(12, 1, 12) }),
+    ]);
+    expect(ids(byDay)).toEqual(['a1']);
+    expect(ids(abandonedByDay)).toEqual(['a2', 'a3']);
+  });
 });

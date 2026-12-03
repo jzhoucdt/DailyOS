@@ -120,8 +120,8 @@ describe('runVersionCheck + describeVersion', () => {
     expect(describeVersion(stale)?.linkUrl).toBe(GITHUB_RELEASES_PAGE);
     const fresh = await runVersionCheck({ client: '0.1.9', request: serverAt('0.1.11'), fetcher: fetcherFor('v0.1.11'), force: true });
     expect(describeVersion(fresh)?.linkUrl).toBe('https://github.com/jzhoucdt/DailyOS/releases/tag/v0.1.11');
-    const newer = await runVersionCheck({ client: '0.1.9', request: serverAt('0.1.11'), fetcher: fetcherFor('v0.1.12'), force: true });
-    expect(describeVersion(newer)?.linkUrl).toBe('https://github.com/jzhoucdt/DailyOS/releases/tag/v0.1.12');
+    const newer = await runVersionCheck({ client: '0.1.9', request: serverAt('0.1.11'), fetcher: fetcherFor('v0.1.13'), force: true });
+    expect(describeVersion(newer)?.linkUrl).toBe('https://github.com/jzhoucdt/DailyOS/releases/tag/v0.1.13');
   });
 
   it('client-upgrade fallback uses the Gitee Releases index when the stale release came from Gitee', async () => {
@@ -137,11 +137,11 @@ describe('runVersionCheck + describeVersion', () => {
   it('force bypasses the 24h cache; automatic checks reuse it', async () => {
     const first = fetcherFor('v0.1.11');
     await runVersionCheck({ client: '0.1.9', request: serverAt('0.1.9'), fetcher: first });
-    const cached = fetcherFor('v0.1.12');
+    const cached = fetcherFor('v0.1.13');
     const auto = await runVersionCheck({ client: '0.1.9', request: serverAt('0.1.9'), fetcher: cached });
     expect(auto.latest?.version).toBe('0.1.11');
     expect(cached).not.toHaveBeenCalled();
     const manual = await runVersionCheck({ client: '0.1.9', request: serverAt('0.1.9'), fetcher: cached, force: true });
-    expect(manual.latest?.version).toBe('0.1.12');
+    expect(manual.latest?.version).toBe('0.1.13');
   });
 });

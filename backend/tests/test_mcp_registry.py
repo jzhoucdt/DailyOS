@@ -127,6 +127,26 @@ def test_daily_reminder_schema_describes_start_as_the_anchor(name, item_schema):
         assert "minutes before `start_at`, or `due_at` when `start_at` is unset" in tool.description
 
 
+@pytest.mark.parametrize(("name", "parameter", "parameter_text", "tool_text"), [
+    ("daily_update_task", "status", "went unfinished during execution", "`daily_delete_task`"),
+    ("daily_batch_update_tasks", "items", "`daily_delete_task`", "`abandoned` (wont_do)"),
+    ("daily_complete_task", "task_id", "actually completed", "`daily_abandon_task`"),
+    ("daily_abandon_task", "task_id", "Keeps the task for reviews", "`daily_delete_task`"),
+    ("daily_reopen_task", "task_id", "return to `todo`", "missed attempt `abandoned`"),
+    ("daily_delete_task", "task_id", "mistaken or duplicate entry", "`daily_abandon_task`"),
+])
+def test_daily_task_mutation_guidance(name, parameter, parameter_text, tool_text):
+    server = create_mcp_server(None, Settings(_env_file=None, database_url="sqlite+aiosqlite:///:memory:", jwt_secret="test"))
+    tool = server._tool_manager.get_tool(name)
+    assert tool_text in tool.description
+    assert parameter_text in tool.parameters["properties"][parameter]["description"]
+
+    if name == "daily_batch_update_tasks":
+        status = tool.parameters["$defs"]["BatchUpdateItem"]["properties"]["status"]
+        assert "`abandoned` (wont_do)" in status["description"]
+        assert "`daily_delete_task`" in status["description"]
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("name", "scope", "arguments"), TOOLS, ids=[name for name, _, _ in TOOLS])
 async def test_mcp_tool_requires_expected_scope(name, scope, arguments):

@@ -1,6 +1,6 @@
 # DailyOS CLI
 
-Use `dailyos` to manage a DailyOS v0.1.12 instance from Windows, macOS, or Linux. It connects to the instance's `/mcp/` endpoint and can call all 38 open-source DailyOS MCP tools.
+Use `dailyos` to manage a DailyOS v0.1.13 instance from Windows, macOS, or Linux. It connects to the instance's `/mcp/` endpoint and can call all 38 open-source DailyOS MCP tools.
 
 ## Install
 

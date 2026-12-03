@@ -64,10 +64,10 @@ describe('checkLatestReleaseFromHosts', () => {
 
   it('refetches once the cache is 24h old', async () => {
     await checkLatestReleaseFromHosts({ fetcher: router({ [GITHUB_LATEST_API]: async () => json(github) }), now: () => 1_000 });
-    const next = router({ [GITHUB_LATEST_API]: async () => json({ ...github, tag_name: 'v0.1.12' }) });
+    const next = router({ [GITHUB_LATEST_API]: async () => json({ ...github, tag_name: 'v0.1.13' }) });
     const { release, fromCache } = await checkLatestReleaseFromHosts({ fetcher: next, now: () => 1_000 + RELEASE_CACHE_TTL_MS });
     expect(fromCache).toBe(false);
-    expect(release?.version).toBe('0.1.12');
+    expect(release?.version).toBe('0.1.13');
   });
 
   it('manual force bypasses a fresh cache and refreshes it', async () => {

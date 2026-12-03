@@ -208,6 +208,20 @@ def test_task_update_preserves_omissions_and_false(server, capsys):
                                                    "status": "abandoned"})]
 
 
+@pytest.mark.parametrize(("action", "guidance"), [
+    ("delete", ("Permanently remove", "advance plan change", "--status abandoned' for unfinished work")),
+    ("update", ("abandoned for work that went unfinished", "reviews and completion-rate statistics", "'tasks delete'")),
+])
+def test_task_help_explains_abandon_and_delete(action, guidance, capsys):
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["tasks", action, "--help"])
+
+    assert exc.value.code == 0
+    output = " ".join(capsys.readouterr().out.split())
+    for phrase in guidance:
+        assert phrase in output
+
+
 @pytest.mark.parametrize(("scope", "start", "end", "flags", "status"), [
     ("--today", DAY, DAY, [], "todo"),
     ("--week", "2030-04-01", "2030-04-07", ["--status", "completed"], "completed"),

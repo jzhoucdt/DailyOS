@@ -30,7 +30,6 @@ import { CALENDAR_COLOR_THEMES } from '../features/calendar/calendarPalettes';
 import { clockTime, foldBarHeight, layoutDenseBlocks, snapStep, ZERO_DURATION_MIN_HEIGHT } from '../features/calendar/timeline';
 import { checkButtonShape, createCompletionUndo, undoRemainingMs, type CompletionUndo } from '../features/calendar/completionToggle';
 import { haptics } from '../lib/haptics';
-import { GHOST_MIN_HEIGHT, ghostChipText, layoutGhostDay, type GhostDayLayout } from '../features/calendar/abandonedGhosts';
 import { createWheelPageState, wheelPageStep } from '../features/calendar/wheelPaging';
 import { getCalendarWheelDirection } from '../features/calendar/wheelDirection';
 import {
@@ -96,10 +95,7 @@ function CompletionUndoSnackbar({ notice, onUndo }: { notice: CompletionUndoStat
 /** 已放弃幽灵块的静态斜纹：纯 background-image，不用 filter/backdrop-filter（Android WebView 掉帧）。 */
 const GHOST_STRIPES = 'repeating-linear-gradient(135deg, transparent 0 6px, rgba(143,149,158,0.10) 6px 7px)';
 
-type GhostPop =
-  | { kind: 'task'; id: string; title: string; x: number; y: number }
-  | { kind: 'list'; items: CalendarBlock[]; x: number; y: number }
-  | { kind: 'dense-list'; items: CalendarBlock[]; x: number; y: number };
+type GhostPop = { kind: 'dense-list'; items: CalendarBlock[]; x: number; y: number };
 
 /** Single exit path for page-slide state: cancel running Web Animations and drop inline transform/transition so nothing stale overrides the next animation. */
 const resetSlide = (el: HTMLElement | null) => {
@@ -412,65 +408,32 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
     start: column === dragPreview.range.day ? dragPreview.range.start : 0,
     end: column === (dragPreview.range.endDay ?? dragPreview.range.day) ? dragPreview.range.end : 1440,
   } : { start: 0, end: 0 };
-  const hasAllDay = visibleDays.some((day) => byDay.get(day.dayIndex)?.some((block) => block.allDay));
-  // 幽灵层只读 abandonedByDay + 活跃侧的 folds/tasks 结果做分流，不反向写入折叠占用、车道或拖拽候选。
-  const ghostLayouts = new Map<number, GhostDayLayout<CalendarBlock>>();
-  if (isTimelineView) visibleDays.forEach((day, index) => ghostLayouts.set(day.dayIndex, layoutGhostDay(abandonedByDay.get(day.dayIndex) ?? [], folds, hasAllDay, (tasks[index] ?? []).map((block) => block.range))));
-  const hasGhostChip = [...ghostLayouts.values()].some((layout) => layout.chip.length > 0);
-  const openGhostTask = (event: React.MouseEvent<HTMLElement>, block: CalendarBlock) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    setGhostPop({ kind: 'task', id: block.task.id, title: block.task.title, x: rect.left, y: rect.bottom + 4 });
-  };
-  const openGhostList = (event: React.MouseEvent<HTMLElement>, items: CalendarBlock[]) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    setGhostPop({ kind: 'list', items, x: rect.left, y: rect.bottom + 4 });
-  };
+  const hasAllDay = visibleDays.some(({ dayIndex }) =>
+    byDay.get(dayIndex)?.some((block) => block.allDay)
+    || abandonedByDay.get(dayIndex)?.some((block) => block.allDay),
+  );
   const openDenseList = (event: React.MouseEvent<HTMLElement>, items: CalendarBlock[]) => {
     const rect = event.currentTarget.getBoundingClientRect();
     setGhostPop({ kind: 'dense-list', items, x: rect.left, y: rect.bottom + 4 });
   };
   const renderGhostPopover = () => {
     if (!ghostPop) return null;
-    const width = ghostPop.kind === 'list' || ghostPop.kind === 'dense-list' ? 248 : 168;
-    const left = Math.max(8, Math.min(ghostPop.x, window.innerWidth - width - 8));
-    const top = Math.max(8, Math.min(ghostPop.y, window.innerHeight - (ghostPop.kind === 'list' ? 280 : 130)));
-    const restore = (id: string) => { setGhostPop(null); onRestoreTask?.(id); };
+    const left = Math.max(8, Math.min(ghostPop.x, window.innerWidth - 256));
+    const top = Math.max(8, Math.min(ghostPop.y, window.innerHeight - 130));
     const detail = (id: string) => { setGhostPop(null); onOpenTask(id); };
-    const item = 'block w-full rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-[color:var(--text-primary)] hover:bg-[#F5F6F7] dark:text-[color:var(--text-primary)] dark:hover:bg-[#2A2926]';
     return createPortal(
-      <div ref={ghostPopRef} role="menu" className="fixed z-50 rounded-xl border border-[#E6E7EB] bg-[#FFFFFF] p-1 shadow-lg dark:border-[#26272C] dark:bg-[#17181B]" style={{ left, top, width }}>
-        {ghostPop.kind === 'task' ? (
-          <>
-            <div className="flex items-center gap-1 truncate px-2.5 py-1 text-11 text-[color:var(--text-muted)] line-through dark:text-[#7A808A]"><Ban className="size-3 shrink-0" aria-hidden="true" />{ghostPop.title}</div>
-            <button type="button" role="menuitem" onClick={() => restore(ghostPop.id)} className={item}>{t('tasks.restore')}</button>
-            <button type="button" role="menuitem" onClick={() => detail(ghostPop.id)} className={item}>{t('tasks.viewDetails')}</button>
-          </>
-        ) : ghostPop.kind === 'dense-list' ? (
-          <div className="max-h-60 overflow-y-auto">
-            <div className="px-2.5 py-1 text-11 text-[color:var(--text-muted)] dark:text-[#7A808A]">{t('calendar.moreTasksCount', { count: ghostPop.items.length })}</div>
-            {ghostPop.items.map((block) => (
-              <div key={`${block.task.id}-${block.range.start}`} className="flex items-center gap-1.5 rounded-lg px-1.5 py-1 hover:bg-[#F5F6F7] dark:hover:bg-[#2A2926]">
-                <button type="button" onClick={() => detail(block.task.id)} className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
-                  <span className="shrink-0 whitespace-nowrap text-10-5 tabular-nums text-[#A8ADB5] dark:text-[color:var(--text-muted)]">{block.allDay ? t('calendar.allDay') : clockTime(block.range.start)}</span>
-                  <span className="min-w-0 flex-1 truncate text-xs text-[color:var(--text-primary)]">{block.task.title}</span>
-                </button>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="max-h-60 overflow-y-auto">
-            <div className="px-2.5 py-1 text-11 text-[color:var(--text-muted)] dark:text-[#7A808A]">{t('tasks.abandoned')} {ghostPop.items.length}</div>
-            {ghostPop.items.map((block) => (
-              <div key={`${block.task.id}-${block.range.start}`} className="flex items-center gap-1.5 rounded-lg px-1.5 py-1 hover:bg-[#F5F6F7] dark:hover:bg-[#2A2926]">
-                <button type="button" onClick={() => detail(block.task.id)} className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
-                  <span className="shrink-0 whitespace-nowrap text-10-5 tabular-nums text-[#A8ADB5] dark:text-[color:var(--text-muted)]">{block.allDay ? t('calendar.allDay') : clockTime(block.range.start)}</span>
-                  <span className="min-w-0 flex-1 truncate text-xs text-[color:var(--text-muted)] line-through dark:text-[#7A808A]">{block.task.title}</span>
-                </button>
-                <button type="button" onClick={() => restore(block.task.id)} className="shrink-0 rounded-md border border-[#E6E7EB] px-1.5 py-0.5 text-11 font-medium text-[color:var(--accent)] hover:border-[color:var(--accent)] dark:border-[#26272C] dark:text-[color:var(--accent)]">{t('tasks.restore')}</button>
-              </div>
-            ))}
-          </div>
-        )}
+      <div ref={ghostPopRef} role="menu" className="fixed z-50 w-60 rounded-xl border border-[#E6E7EB] bg-[#FFFFFF] p-1 shadow-lg dark:border-[#26272C] dark:bg-[#17181B]" style={{ left, top }}>
+        <div className="max-h-60 overflow-y-auto">
+          <div className="px-2.5 py-1 text-11 text-[color:var(--text-muted)] dark:text-[#7A808A]">{t('calendar.moreTasksCount', { count: ghostPop.items.length })}</div>
+          {ghostPop.items.map((block) => (
+            <div key={`${block.task.id}-${block.range.start}`} className="flex items-center gap-1.5 rounded-lg px-1.5 py-1 hover:bg-[#F5F6F7] dark:hover:bg-[#2A2926]">
+              <button type="button" onClick={() => detail(block.task.id)} className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
+                <span className="shrink-0 whitespace-nowrap text-10-5 tabular-nums text-[#A8ADB5] dark:text-[color:var(--text-muted)]">{block.allDay ? t('calendar.allDay') : clockTime(block.range.start)}</span>
+                <span className="min-w-0 flex-1 truncate text-xs text-[color:var(--text-primary)]">{block.task.title}</span>
+              </button>
+            </div>
+          ))}
+        </div>
       </div>,
       document.body,
     );
@@ -1463,31 +1426,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
             ))}
           </div>
 
-          {hasGhostChip && (
-            <div
-              className="grid shrink-0 border-b border-[color:var(--border-hairline)] bg-[color:var(--sidebar)]"
-              style={{ gridTemplateColumns: `${isMobile ? '28px' : '54px'} repeat(${visibleDays.length}, minmax(0, 1fr))` }}
-            >
-              <div />
-              {visibleDays.map((day) => {
-                const layout = ghostLayouts.get(day.dayIndex);
-                return (
-                  <div key={day.dayIndex} className="flex min-w-0 justify-center border-l border-[#EFEFEC] px-px py-0.5 dark:border-[#26272C]">
-                    {layout && layout.chip.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={(event) => openGhostList(event, abandonedByDay.get(day.dayIndex) ?? [])}
-                        className="inline-flex max-w-full items-center gap-0.5 truncate whitespace-nowrap rounded-full border border-dashed border-[#D6D9DE] px-1.5 py-0.5 text-10 leading-none text-[color:var(--text-muted)] hover:border-[color:var(--accent)] hover:text-[color:var(--accent)] dark:border-[#3A3D44] dark:text-[#7A808A]"
-                      >
-                        {!isMobile && <Ban className="size-2.5 shrink-0" aria-hidden="true" />}
-                        {ghostChipText(layout.chip.length, layout.inPlace.length)}
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
 
           {hasAllDay && (
             <div
@@ -1513,15 +1451,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                       </button>
                     );
                   })}
-                  {(ghostLayouts.get(day.dayIndex)?.allDay ?? []).map((block) => (
+                  {(abandonedByDay.get(day.dayIndex) ?? []).filter((block) => block.allDay).map((block) => (
                     <button
-                      key={`ghost-${block.task.id}`}
+                      key={`abandoned-allday-${block.task.id}`}
                       type="button"
-                      onClick={(event) => openGhostTask(event, block)}
-                      className="block w-full truncate rounded border border-dashed border-[#D6D9DE] px-0.5 sm:px-1 py-0.5 text-left text-10 sm:text-10-5 leading-tight font-medium text-[color:var(--text-muted)] line-through dark:border-[#3A3D44] dark:text-[#7A808A]"
+                      onClick={() => onOpenTask(block.task.id)}
+                      className="block w-full truncate rounded border border-dashed border-[#D6D9DE] px-0.5 sm:px-1 py-0.5 text-left text-10 sm:text-10-5 leading-tight font-medium text-[color:var(--text-muted)] line-through opacity-72 hover:opacity-100 transition-opacity dark:border-[#3A3D44] dark:text-[#7A808A]"
                       style={{ borderLeftStyle: 'solid', borderLeftWidth: 2, borderLeftColor: block.color }}
                     >
-                      <Ban className="mr-0.5 inline-block h-2.5 w-2.5" aria-label={t('tasks.abandoned')} />
+                      <Ban className="mr-0.5 inline-block h-2.5 w-2.5" aria-hidden="true" aria-label={t('tasks.abandoned')} />
                       {block.task.title}
                     </button>
                   ))}
@@ -1576,10 +1514,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                 }}
               >
                 {visibleDays.map((col, columnIndex) => {
-                  const dense = layoutDenseBlocks(tasks[columnIndex] ?? []);
+                  const activeTimedBlocks = tasks[columnIndex] ?? [];
+                  const abandonedTimedBlocks = (abandonedByDay.get(col.dayIndex) ?? []).filter((block) => !block.allDay);
+                  const dense = layoutDenseBlocks([...activeTimedBlocks, ...abandonedTimedBlocks]);
                   const positionedBlocks = dense.blocks.filter((block) => !block.overflow);
                   const overflowBlocks = dense.blocks.filter((block) => block.overflow).map((block) => block.item);
-                  const ghost = ghostLayouts.get(col.dayIndex);
                   const isDenseCol =
                     (isMobile && visibleDays.length >= 4) ||
                     (!isMobile && visibleDays.length >= 9);
@@ -1654,55 +1593,81 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                           }}
                         />
                       )}
-                      {/* Abandoned ghost layer: below active blocks (z-10), no lanes, no data-task-id, body is click-through; only the badge takes pointer events. */}
-                      {ghost && ghost.inPlace.length > 0 && (
-                        <div data-ghost-layer className="absolute inset-0 z-[1] pointer-events-none">
-                          {ghost.inPlace.map((gb) => {
-                            const gTop = yFor(gb.range.start) + 1;
-                            const gHeight = Math.max(yFor(gb.range.end) - yFor(gb.range.start) - 2, GHOST_MIN_HEIGHT);
-                            const gGutter = isMobile ? 1 : 2;
-                            return (
-                              <div
-                                key={`${gb.task.id}-${gb.range.start}`}
-                                className="absolute overflow-hidden rounded-[calc(6*var(--u))] border border-dashed pointer-events-none"
-                                style={{ top: gTop, height: gHeight, left: gGutter, right: gGutter, borderColor: hexToRgba(gb.color, 0.5), borderLeftStyle: 'solid', borderLeftWidth: 3, borderLeftColor: gb.color, backgroundImage: GHOST_STRIPES }}
-                              >
-                                <span className={`block truncate pl-1 pr-5 leading-tight text-[color:var(--text-muted)] line-through dark:text-[#7A808A] ${isDenseCol ? 'text-10' : 'text-11'}`}>{gb.task.title}</span>
-                                {!isDenseCol && !isMobile && gHeight >= 34 && <span className="block pl-1 text-10 text-[#A8ADB5] dark:text-[color:var(--text-muted)]">{t('tasks.abandoned')}</span>}
-                                <button
-                                  type="button"
-                                  aria-label={t('calendar.abandonedTaskAction', { title: gb.task.title })}
-                                  onPointerDown={(event) => event.stopPropagation()}
-                                  onClick={(event) => openGhostTask(event, gb)}
-                                  className="pointer-events-auto absolute right-0 top-0 grid size-5 place-items-center text-[color:var(--text-muted)] hover:text-[color:var(--accent)] dark:text-[#7A808A]"
-                                >
-                                  <Ban className="size-3" aria-hidden="true" />
-                                </button>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
                       {/* Positioned Timeblocks (High-density mobile style + Overlap Side-by-Side) */}
                       {positionedBlocks.map(
                         ({ item: tb, lane: colIndex, lanes: colCount, zeroDuration }) => {
+                          const isAbandoned = tb.task.status === 'abandoned';
                           const hasOverlap = colCount > 1;
-                          const isBeingDragged = Boolean(flight && flight.item.task.id === tb.task.id && flight.phase !== 'drop');
-                          const completed = tb.task.status === 'completed';
                           const topPx = yFor(tb.range.start) + 1;
                           const heightPx = zeroDuration
                             ? ZERO_DURATION_MIN_HEIGHT
                             : Math.max(yFor(tb.range.end) - yFor(tb.range.start) - 2, 24);
                           const baseHex = tb.color;
+                          const widthPct = zeroDuration ? 100 : 100 / colCount;
+                          const leftPct = colIndex * widthPct;
+                          const gutter = isMobile ? 1 : 2;
+
+                          if (isAbandoned) {
+                            return (
+                              <div
+                                key={`${tb.task.id}-${tb.range.start}`}
+                                data-abandoned-block
+                                role="button"
+                                tabIndex={0}
+                                aria-label={t('calendar.abandonedTaskAction', { title: tb.task.title })}
+                                onKeyDown={(event) => {
+                                  if (event.key !== 'Enter' && event.key !== ' ') return;
+                                  event.preventDefault();
+                                  onOpenTask(tb.task.id);
+                                }}
+                                onClick={() => onOpenTask(tb.task.id)}
+                                className={`group absolute z-10 overflow-hidden select-none cursor-pointer opacity-70 hover:opacity-95 focus-visible:opacity-100 transition-opacity border border-dashed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent)] ${
+                                  isDenseCol
+                                    ? 'rounded-[calc(6*var(--u))] px-1 py-0.5'
+                                    : hasOverlap
+                                    ? 'rounded-[calc(8*var(--u))] px-1.5 py-1'
+                                    : 'rounded-[calc(8*var(--u))] px-1.5 py-1'
+                                } ${hasOverlap ? 'ring-1 ring-[#FFFFFF] dark:ring-[#0F1012]' : ''}`}
+                                style={{
+                                  top: `${topPx}px`,
+                                  height: `${heightPx}px`,
+                                  left: `calc(${leftPct}% + ${gutter}px)`,
+                                  width: `calc(${widthPct}% - ${gutter * 2}px)`,
+                                  borderColor: hexToRgba(baseHex, 0.45),
+                                  borderLeftStyle: 'solid',
+                                  borderLeftWidth: isDenseCol ? '2.5px' : '3px',
+                                  borderLeftColor: baseHex,
+                                  backgroundImage: GHOST_STRIPES,
+                                  backgroundColor: hexToRgba(baseHex, 0.07),
+                                  ...(tb.continuesAfter ? { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 } : {}),
+                                  ...(tb.continuesBefore ? { borderTopLeftRadius: 0, borderTopRightRadius: 0 } : {}),
+                                }}
+                              >
+                                <div className="flex items-start justify-between gap-0.5 min-w-0">
+                                  <span
+                                    className={`min-w-0 flex-1 truncate font-semibold text-[color:var(--text-muted)] line-through dark:text-[#7A808A] ${
+                                      isDenseCol ? 'text-10 leading-[1.2]' : hasOverlap ? 'text-10-5 leading-tight' : 'text-11 leading-tight'
+                                    }`}
+                                  >
+                                    {tb.task.title}
+                                  </span>
+                                  <Ban className="shrink-0 mt-0.5 text-[color:var(--text-muted)] dark:text-[#7A808A] size-3" aria-hidden="true" />
+                                </div>
+                                {!isDenseCol && heightPx >= 36 && (
+                                  <span className="block text-10 text-[color:var(--text-muted)] dark:text-[color:var(--text-muted)] opacity-80">{t('tasks.abandoned')}</span>
+                                )}
+                              </div>
+                            );
+                          }
+
+                          const isBeingDragged = Boolean(flight && flight.item.task.id === tb.task.id && flight.phase !== 'drop');
+                          const completed = tb.task.status === 'completed';
                           const alpha = currentBlockOpacity(tb.opacity);
                           const textColors = getBlockTextColors(
                             baseHex,
                             alpha,
                             isDark
                           );
-                          const widthPct = zeroDuration ? 100 : 100 / colCount;
-                          const leftPct = colIndex * widthPct;
-                          const gutter = isMobile ? 1 : 2;
 
                           return (
                             <div

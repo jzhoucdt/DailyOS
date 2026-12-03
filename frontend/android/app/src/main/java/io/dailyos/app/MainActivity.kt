@@ -29,7 +29,7 @@ class MainActivity : BridgeActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         registerPlugin(DailyNotificationPlugin::class.java)
-        registerPlugin(ApkUpdaterPlugin::class.java)
+        registerPlugin(AndroidUpdateBridge::class.java)
         registerPlugin(HapticsPlugin::class.java)
         super.onCreate(savedInstanceState)
 

@@ -315,7 +315,8 @@ describe('SyncEngine', () => {
     ]);
   });
 
-  it('resets the cursor on a fresh session and pulls even when the initial push fails', async () => {
+  it('resets the cursor and pulls after a failed initial push without navigator', async () => {
+    vi.stubGlobal('navigator', undefined);
     await db.syncMeta.put({ id: 'sync', lastSeq: 82 });
     const clientMutationId = 'login-mutation';
     await db.tags.put({ ...tagRecord('tag-login'), version: 0 });

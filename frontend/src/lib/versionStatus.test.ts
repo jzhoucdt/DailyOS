@@ -109,6 +109,6 @@ describe('per-version dismissal', () => {
     expect(isHintDismissed(id)).toBe(false);
     dismissHint(id);
     expect(isHintDismissed(id)).toBe(true);
-    expect(isHintDismissed(hintId('server-upgrade', '0.1.12'))).toBe(false);
+    expect(isHintDismissed(hintId('server-upgrade', '0.1.13'))).toBe(false);
   });
 });

@@ -164,6 +164,7 @@ async def test_daily_task_crud_and_status_tools(daily_mcp):
     assert abandoned["status"] == "abandoned"
     assert abandoned["completed_at"] is None
     assert abandoned["version"] == completed["version"] + 1
+    assert (await call("daily_get_task", task_id=task_id))["status"] == "abandoned"
     reopened = await call("daily_reopen_task", task_id=task_id)
     assert reopened["status"] == "todo"
     assert reopened["completed_at"] is None
@@ -1049,6 +1050,8 @@ async def test_daily_get_execution_summary_localizes_and_orders_completed_tasks(
             Task(user_id=user_id, title="Unscheduled todo"),
             Task(user_id=user_id, title="Future todo", due_at=datetime(2099, 1, 1, tzinfo=UTC)),
             Task(user_id=user_id, title="Deleted todo", due_at=before, deleted_at=second_day),
+            Task(user_id=user_id, title="Deleted abandoned task", status="abandoned", updated_at=second_day,
+                 deleted_at=second_day),
             FocusSession(user_id=user_id, mode="stopwatch", status="completed", started_at=first_day, actual_seconds=120),
             FocusSession(user_id=user_id, mode="stopwatch", status="completed", started_at=after, actual_seconds=60),
             FocusSession(user_id=user_id, mode="stopwatch", status="running", started_at=second_day, actual_seconds=20),
@@ -1066,7 +1069,7 @@ async def test_daily_get_execution_summary_localizes_and_orders_completed_tasks(
         "completed_count": 2,
         "abandoned_count": 1,
         "open_todo_count": 3,
-        "completion_rate": 0.4,
+        "completion_rate": 0.3333,
         "focus": {"sessions": 1, "total_seconds": 120},
         "completed_tasks": [
             {

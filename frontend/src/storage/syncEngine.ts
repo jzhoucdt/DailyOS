@@ -131,15 +131,15 @@ export class SyncEngine {
     if (this.lifecycle || !this.api.getAccessToken()) return;
     this.lifecycle = new AbortController();
     this.initialPull = true;
-    globalThis.addEventListener('online', this.handleOnline);
-    globalThis.addEventListener('offline', this.socket.stop);
-    globalThis.addEventListener('focus', this.syncNow);
+    globalThis.addEventListener?.('online', this.handleOnline);
+    globalThis.addEventListener?.('offline', this.socket.stop);
+    globalThis.addEventListener?.('focus', this.syncNow);
     globalThis.document?.addEventListener('visibilitychange', this.handleVisibilityChange);
     this.periodicSync = setInterval(() => {
       if (globalThis.document?.visibilityState === 'visible' && this.api.getAccessToken()) this.syncNow();
     }, 30_000);
     void this.prepareAtStartup();
-    if (navigator.onLine !== false) {
+    if (globalThis.navigator?.onLine !== false) {
       this.socket.start();
     }
   }
@@ -153,9 +153,9 @@ export class SyncEngine {
     this.periodicSync = undefined;
     this.runAgain = false;
     this.retryCount = 0;
-    globalThis.removeEventListener('online', this.handleOnline);
-    globalThis.removeEventListener('offline', this.socket.stop);
-    globalThis.removeEventListener('focus', this.syncNow);
+    globalThis.removeEventListener?.('online', this.handleOnline);
+    globalThis.removeEventListener?.('offline', this.socket.stop);
+    globalThis.removeEventListener?.('focus', this.syncNow);
     globalThis.document?.removeEventListener('visibilitychange', this.handleVisibilityChange);
     this.socket.stop();
   }
@@ -301,9 +301,10 @@ export class SyncEngine {
       signal?.throwIfAborted();
       return action(signal);
     };
-    const operation = this.work.then(() => navigator.locks
-      ? navigator.locks.request(`dailyos-sync:${this.db.name}`, { signal }, run)
-      : run());
+    const operation = this.work.then(() => {
+      const locks = globalThis.navigator?.locks;
+      return locks ? locks.request(`dailyos-sync:${this.db.name}`, { signal }, run) : run();
+    });
     this.work = operation.catch(() => undefined);
     return operation;
   }
@@ -469,10 +470,10 @@ export class SyncEngine {
     try {
       await this.purgeDirtyTags();
       if (await this.purgeLegacyOutbox()) await this.pullDelta();
-      if (this.lifecycle && (isDemoMode() || navigator.onLine !== false)) this.schedule(0);
+      if (this.lifecycle && (isDemoMode() || globalThis.navigator?.onLine !== false)) this.schedule(0);
     } catch (error) {
       this.onError?.(error);
-      if (this.lifecycle && (isDemoMode() || navigator.onLine !== false)) this.schedule(0);
+      if (this.lifecycle && (isDemoMode() || globalThis.navigator?.onLine !== false)) this.schedule(0);
     }
   }
 
@@ -582,7 +583,7 @@ export class SyncEngine {
   }
 
   private handleOnline = (): void => {
-    if (navigator.onLine === false || !this.api.getAccessToken()) return;
+    if (globalThis.navigator?.onLine === false || !this.api.getAccessToken()) return;
     this.socket.start();
     this.syncNow();
   };
@@ -642,7 +643,7 @@ export class SyncEngine {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       this.timer = undefined;
-      if ((!isDemoMode() && navigator.onLine === false) || !this.api.getAccessToken()) return;
+      if ((!isDemoMode() && globalThis.navigator?.onLine === false) || !this.api.getAccessToken()) return;
       if (this.backgroundRun) {
         this.runAgain = true;
         return;

@@ -89,6 +89,19 @@ describe('calendar time-block gestures', () => {
     expect(layout.map(({ lane, lanes }) => [lane, lanes])).toEqual([[0, 2], [1, 2], [0, 2]]);
   });
 
+  it('assigns separate lanes to two blocks at the same time (models active + abandoned coexistence)', () => {
+    const layout = layoutDenseBlocks([
+      { range: { start: 600, end: 660 } },
+      { range: { start: 600, end: 660 } },
+    ]);
+    expect(layout.blocks).toHaveLength(2);
+    expect(layout.overflowCount).toBe(0);
+    const lanes = layout.blocks.map((b) => b.lane).sort();
+    expect(lanes).toEqual([0, 1]);
+    expect(layout.blocks.every((b) => b.lanes === 2)).toBe(true);
+    expect(layout.blocks.every((b) => !b.overflow)).toBe(true);
+  });
+
   it('caps dense normal overlaps at MAX_OVERLAP_LANES and folds the rest into an overflow count', () => {
     const sameWindow = Array.from({ length: 12 }, (_, index) => ({ range: { start: 970, end: 1000 }, id: index }));
     const { blocks, overflowCount } = layoutDenseBlocks(sameWindow);

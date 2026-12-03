@@ -154,8 +154,8 @@ describe('demo API', () => {
     expect((await demoFetch(`/files/${file.id}`)).status).toBe(404);
   });
 
-  it('round-trips versioned calendar changes through the existing Dexie outbox', async () => {
-    vi.stubGlobal('removeEventListener', () => undefined);
+  it('round-trips versioned calendar changes through the Dexie outbox without navigator', async () => {
+    vi.stubGlobal('navigator', undefined);
     const api = new ApiClient({ baseUrl: 'http://localhost', tokens: demoTokens, fetch: demoFetch });
     const database = new DailyOSDB(`DemoApiTest:${crypto.randomUUID()}`);
     const syncEngine = new SyncEngine({ api, db: database });
