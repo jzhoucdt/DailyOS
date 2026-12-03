@@ -11,7 +11,8 @@ LOGIN = ["login", "--url", "https://dailyos.example.com", "--token", "dos_pat_yo
          "--no-verify", "--json"]
 GITHUB_API = "https://api.github.com/repos/jzhoucdt/DailyOS/releases/latest"
 GITEE_API = "https://gitee.com/api/v5/repos/jzhoucdt/DailyOS/releases/latest"
-NEWER_VERSION = "0.1.12"
+major, minor, patch = map(int, __version__.split("."))
+NEWER_VERSION = f"{major}.{minor}.{patch + 1}"
 
 
 @pytest.fixture
