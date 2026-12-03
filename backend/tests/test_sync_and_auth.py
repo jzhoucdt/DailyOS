@@ -52,7 +52,7 @@ def test_captcha_config_disabled_and_enabled(tmp_path):
 
         config = client.get("/api/v1/auth/config")
         assert config.status_code == 200
-        assert config.json() == {**response.json(), "version": "0.1.13"}
+        assert config.json() == {**response.json(), "version": "0.1.14"}
 
     with _client(
         tmp_path / "enabled",

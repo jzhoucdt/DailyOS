@@ -1620,6 +1620,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                                   event.preventDefault();
                                   onOpenTask(tb.task.id);
                                 }}
+                                onPointerDown={(event) => event.stopPropagation()}
                                 onClick={() => onOpenTask(tb.task.id)}
                                 className={`group absolute z-10 overflow-hidden select-none cursor-pointer opacity-70 hover:opacity-95 focus-visible:opacity-100 transition-opacity border border-dashed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent)] ${
                                   isDenseCol
