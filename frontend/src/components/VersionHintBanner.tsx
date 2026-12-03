@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import { Check, Copy, X } from 'lucide-react';
 import { useState } from 'react';
 import { openDownloadUrl } from '../lib/appUpdater';
@@ -10,6 +11,7 @@ import { copyText, dismissHint, isHintDismissed, type VersionState } from '../li
  * (the private edition keeps its own auto-updater dialog for the upgrade states).
  */
 export function VersionHintBanner({ only, serverOnly = false, bottomClass = 'bottom-5' }: { only?: readonly VersionState[]; serverOnly?: boolean; bottomClass?: string }) {
+  const { t } = useI18n();
   const { result } = useVersionCheck(true, serverOnly);
   const [hidden, setHidden] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -25,13 +27,13 @@ export function VersionHintBanner({ only, serverOnly = false, bottomClass = 'bot
   const action = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[color:var(--border-hairline)] text-xs font-medium text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)] active:scale-[0.97] transition-all';
 
   return (
-    <div role="status" aria-label="版本提示" className={`fixed z-[60] left-4 w-[min(26rem,calc(100%-2rem))] rounded-2xl border border-[color:var(--border-hairline)] bg-[color:var(--surface)] p-3.5 shadow-[var(--card-shadow)] animate-fade-in ${bottomClass}`}>
+    <div role="status" aria-label={t('views.version.notice')} className={`fixed z-[60] left-4 w-[min(26rem,calc(100%-2rem))] rounded-2xl border border-[color:var(--border-hairline)] bg-[color:var(--surface)] p-3.5 shadow-[var(--card-shadow)] animate-fade-in ${bottomClass}`}>
       <div className="flex items-start gap-2">
         <p className="min-w-0 flex-1 text-xs leading-relaxed text-[color:var(--text-primary)]">{notice.message}</p>
-        <button type="button" aria-label="关闭" className="shrink-0 p-0.5 rounded-md text-[color:var(--text-muted)] hover:text-[color:var(--text-primary)] transition-colors" onClick={close}><X className="w-4 h-4" /></button>
+        <button type="button" aria-label={t('views.common.close')} className="shrink-0 p-0.5 rounded-md text-[color:var(--text-muted)] hover:text-[color:var(--text-primary)] transition-colors" onClick={close}><X className="w-4 h-4" /></button>
       </div>
       {(notice.copyCommand || notice.linkUrl) && <div className="mt-2.5 flex flex-wrap items-center gap-2">
-        {notice.copyCommand && <button type="button" className={action} onClick={() => void copy()}>{copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}{copied ? '已复制' : '复制升级命令'}</button>}
+        {notice.copyCommand && <button type="button" className={action} onClick={() => void copy()}>{copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}{copied ? t('views.version.copied') : t('views.version.copyUpgrade')}</button>}
         {notice.linkUrl && <button type="button" className={action} onClick={() => openDownloadUrl(notice.linkUrl!)}>{notice.linkLabel}</button>}
       </div>}
     </div>

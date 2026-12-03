@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import type { ApiClient } from '../../lib/apiClient';
 import type { DailyOSDB } from '../../storage/db';
 import type { SyncEngine } from '../../storage/syncEngine';
@@ -61,12 +62,12 @@ export function startTaskAttachmentUploads(db: DailyOSDB, api: ApiClient, sync: 
           await sync.refreshSnapshot();
           const existing = await db.attachments.get(uploaded.id);
           if (!existing) {
-            throw new Error('附件上传成功，但暂时无法同步到本机清单。');
+            throw new Error(t('tasks.attachmentSyncFailed'));
           }
           await db.taskAttachmentUploads.delete(entry.id);
         } catch (error) {
           await db.taskAttachmentUploads.update(entry.id, {
-            error: error instanceof Error ? error.message : '上传失败',
+            error: error instanceof Error ? error.message : t('tasks.uploadFailed'),
           });
           break;
         }

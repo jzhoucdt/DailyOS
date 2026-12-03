@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FIT_MIN_NORMAL_HOUR, FIT_SLACK_PX, MAX_OVERLAP_LANES, ZERO_DURATION_MIN_HEIGHT, changeRange, clockTime, computeFitHourHeight, findEmptyFolds, fitContentHeight, fitTier, foldBarHeight, layoutDenseBlocks, layoutOverlaps, minuteAtY, pinchHeight, snapStep, splitDaySegments, timelineBands, yAtMinute } from './timeline';
 import { ghostChipText, ghostSegmentsByTask, ghostTaskIds, layoutGhostDay, type GhostFoldBand } from './abandonedGhosts';
 import { UNDO_DURATION_MS, checkButtonShape, createCompletionUndo, isUndoExpired, undoRemainingMs } from './completionToggle';
+import { useI18nStore } from '../../i18n';
 
 describe('calendar time-block gestures', () => {
   it('snaps moves to a quarter hour and preserves duration and grab offset', () => {
@@ -253,8 +254,13 @@ describe('abandoned ghost layout', () => {
   });
 
   it('formats the chip text and recognises cross-day segments sharing one task id', () => {
+    useI18nStore.getState().setLanguage('zh-CN');
     expect(ghostChipText(2, 3)).toBe('+2 已放弃');
     expect(ghostChipText(2, 0)).toBe('已放弃 2');
+    useI18nStore.getState().setLanguage('en-US');
+    expect(ghostChipText(2, 3)).toBe('+2 abandoned');
+    expect(ghostChipText(2, 0)).toBe('Abandoned (2)');
+    useI18nStore.getState().setLanguage('system');
     const segments = [ghost('x', 1380, 1440), ghost('x', 0, 120), ghost('y', 600)];
     expect(ghostTaskIds(segments)).toEqual(['x', 'y']);
     expect(ghostSegmentsByTask(segments).get('x')).toHaveLength(2);

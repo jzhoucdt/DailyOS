@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import { getLocale, useI18n } from '../../i18n';
 
 export interface AliyunConfig { prefix: string; scene_id: string; region: string }
 export interface CaptchaOutcome { captchaResult: boolean; bizResult: boolean }
 
 interface CaptchaInstance { destroy?: () => void }
+type CaptchaErrorKey = 'auth.captchaSdkError' | 'auth.captchaNotReady' | 'auth.captchaLoadFailed';
+class CaptchaScriptError extends Error {}
 
 declare global {
   interface Window {
@@ -31,7 +34,7 @@ function loadSdk(config: AliyunConfig): Promise<void> {
     script.onerror = () => {
       sdkLoading = null;
       script.remove();
-      reject(new Error('人机验证组件加载失败，请检查网络或关闭拦截插件后重试。'));
+      reject(new CaptchaScriptError());
     };
     document.head.appendChild(script);
   });
@@ -46,6 +49,7 @@ function teardownInstance(instance?: CaptchaInstance) {
 }
 
 export function useAliyunCaptcha(config: AliyunConfig | undefined, verify: (param: string) => Promise<CaptchaOutcome>) {
+  const { locale } = useI18n();
   const [opening, setOpening] = useState(false);
   const verifyRef = useRef(verify);
   const instanceRef = useRef<CaptchaInstance | undefined>(undefined);
@@ -60,16 +64,16 @@ export function useAliyunCaptcha(config: AliyunConfig | undefined, verify: (para
       teardownInstance(instanceRef.current);
       instanceRef.current = undefined;
     };
-  }, [config]);
+  }, [config, locale]);
 
-  async function open(): Promise<string | null> {
+  async function open(): Promise<CaptchaErrorKey | null> {
     const activeConfig = config;
     if (!activeConfig) return null;
     setOpening(true);
     try {
       await loadSdk(activeConfig);
       if (typeof window.initAliyunCaptcha !== 'function') {
-        return '人机验证组件未就绪，请刷新页面后重试。';
+        return 'auth.captchaNotReady';
       }
       teardownInstance(instanceRef.current);
       instanceRef.current = undefined;
@@ -88,16 +92,16 @@ export function useAliyunCaptcha(config: AliyunConfig | undefined, verify: (para
         onBizResultCallback: () => undefined,
         getInstance: (value: CaptchaInstance) => { instanceRef.current = value; },
         slideStyle: { width: 320, height: 40 },
-        language: 'cn',
+        language: getLocale() === 'zh-CN' ? 'cn' : 'en',
       });
       document.getElementById('aliyun-captcha-trigger')?.click();
       return null;
     } catch (reason: unknown) {
-      return reason instanceof Error ? reason.message : '人机验证组件加载失败，请重试。';
+      return reason instanceof CaptchaScriptError ? 'auth.captchaSdkError' : 'auth.captchaLoadFailed';
     } finally {
       setOpening(false);
     }
   }
 
-  return { enabled: config !== null, opening, open };
+  return { enabled: Boolean(config), opening, open };
 }

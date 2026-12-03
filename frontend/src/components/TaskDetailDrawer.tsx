@@ -1,3 +1,4 @@
+import { t, useI18n } from '../i18n';
 import React, { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useFlipList } from '../lib/useFlipList';
@@ -34,13 +35,13 @@ import { splitReminderOffsets } from '../features/tasks/reminderMeta';
 function reminderSummary(offsets: number[] | undefined): string {
   const parts = splitReminderOffsets(offsets);
   const count = parts.offsets.length + (parts.atEnd ? 1 : 0);
-  if (count === 0) return '添加提醒';
-  if (count > 1 || parts.atEnd || parts.persistent) return `提醒：${count} 个${parts.persistent ? '（持续）' : ''}`;
+  if (count === 0) return t('tasks.addReminder');
+  if (count > 1 || parts.atEnd || parts.persistent) return t('tasks.reminderSummary', { count, status: parts.persistent ? t('tasks.persistentReminderSuffix') : '' });
   const offset = parts.offsets[0] ?? 0;
-  if (offset === 0) return '提醒：准时';
-  if (offset === 1440) return '提醒：提前 1 天';
-  if (offset === 60) return '提醒：提前 1 小时';
-  return `提醒：提前 ${offset} 分钟`;
+  if (offset === 0) return t('tasks.reminderOnTime');
+  if (offset === 1440) return t('tasks.reminderDayBefore');
+  if (offset === 60) return t('tasks.reminderHourBefore');
+  return t('tasks.reminderMinutesBefore', { count: offset });
 }
 
 interface TaskDetailDrawerProps {
@@ -61,12 +62,13 @@ interface TaskDetailDrawerProps {
 }
 
 export function TaskDetailDrawer({ task, presentation, ...props }: TaskDetailDrawerProps) {
+  const { t } = useI18n();
   const docked = presentation === 'docked';
   const overlay = presentation === 'overlay';
   const content = task && <TaskDetailContent key={task.id} {...props} task={task} docked={docked} />;
   if (docked) return <DockedDetail>{content}</DockedDetail>;
   return (
-    <HalfSheet open={!!task} onDismiss={props.onClose} title="任务详情" subtleBackdrop={overlay}
+    <HalfSheet open={!!task} onDismiss={props.onClose} title={t('tasks.details')} subtleBackdrop={overlay}
       className={overlay ? 'task-detail-overlay' : undefined}>
       {content}
     </HalfSheet>
@@ -104,6 +106,7 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
   blockSchedule,
   docked,
 }) => {
+  const { t } = useI18n();
   const [newSubtask, setNewSubtask] = useState('');
   const [newComment, setNewComment] = useState('');
   const [showDatePicker, setShowDatePicker] = useState<'due' | 'block'>();
@@ -124,7 +127,7 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
       await action();
       return true;
     } catch {
-      setError('保存失败，请重试。');
+      setError(t('tasks.saveFailed'));
       return false;
     }
   }
@@ -134,8 +137,8 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
 
   const listName =
     task.listId === 'inbox'
-      ? '收集箱'
-      : customLists.find((l) => l.id === task.listId)?.name || '收集箱';
+      ? t('tasks.inbox')
+      : customLists.find((l) => l.id === task.listId)?.name || t('tasks.inbox');
   const listColor =
     task.listId === 'inbox'
       ? '#5A4FD8'
@@ -275,9 +278,9 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
       comments: [
         {
           id: crypto.randomUUID(),
-          author: '我',
+          author: t('tasks.me'),
           content: trimmed,
-          timestamp: `今天 ${hh}:${mm}`,
+          timestamp: t('tasks.todayAt', { hour: hh, minute: mm }),
           type: 'note',
         },
         ...task.comments,
@@ -299,10 +302,10 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
               priority={task.priority}
               abandoned={isAbandoned}
               onChange={() => onUpdateTask(task.id, isAbandoned ? { status: 'todo' } : { completed: !task.completed })}
-              label={isAbandoned ? '恢复任务' : task.completed ? '标记未完成' : '标记完成'}
+              label={isAbandoned ? t('tasks.restoreTask') : task.completed ? t('tasks.markIncomplete') : t('tasks.markComplete')}
             />
             <span className="text-xs text-[color:var(--text-secondary)] tabular-nums">
-              {isAbandoned ? '已放弃' : task.completed ? '已完成' : '进行中'}
+              {isAbandoned ? t('tasks.abandoned') : task.completed ? t('tasks.completed') : t('tasks.inProgress')}
             </span>
           </div>
 
@@ -311,26 +314,26 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
               <button
                 type="button"
                 onClick={() => onStartFocusWithTask(task.id)}
-                title="开始番茄专注"
+                title={t('tasks.startPomodoro')}
                 className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[color:var(--accent)] hover:bg-[color:color-mix(in_srgb,var(--accent)_10%,transparent)] active:scale-[0.97] transition-all whitespace-nowrap shrink-0"
               >
                 <Timer className="w-3.5 h-3.5" />
-                <span>专注</span>
+                <span>{t('tasks.focus')}</span>
               </button>
             )}
             <button
               type="button"
               onClick={() => void onUpdateTask(task.id, { status: isAbandoned ? 'todo' : 'abandoned' })}
-              title={isAbandoned ? '恢复任务' : '放弃任务'}
+              title={isAbandoned ? t('tasks.restoreTask') : t('tasks.abandonTask')}
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)] hover:bg-[color:var(--surface-hover)] active:scale-[0.97] transition-all whitespace-nowrap shrink-0"
             >
               {isAbandoned ? <RotateCcw className="w-3.5 h-3.5" /> : <Ban className="w-3.5 h-3.5" />}
-              <span>{isAbandoned ? '恢复任务' : '放弃'}</span>
+              <span>{isAbandoned ? t('tasks.restoreTask') : t('tasks.abandon')}</span>
             </button>
             <button
               type="button"
               onClick={() => void run(() => onDeleteTask(task.id)).then((deleted) => { if (deleted) onClose(); })}
-              title="删除任务"
+              title={t('tasks.deleteTask')}
               className="p-2 rounded-lg text-[color:var(--text-secondary)] hover:text-[color:var(--priority-high)] hover:bg-[color:var(--surface-hover)] active:scale-[0.97] transition-all"
             >
               <Trash2 className="w-4 h-4" />
@@ -338,7 +341,7 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
             <button
               type="button"
               onClick={onClose}
-              title="关闭详情"
+              title={t('tasks.closeDetails')}
               className="p-2 rounded-lg text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)] hover:bg-[color:var(--surface-hover)] active:scale-[0.97] transition-all"
             >
               <X className="w-4 h-4" />
@@ -360,7 +363,7 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
                 void onUpdateTask(task.id, { title });
               }}
               rows={2}
-              placeholder="输入任务标题..."
+              placeholder={t('tasks.titlePlaceholder')}
               className={`w-full resize-none bg-transparent text-17 font-semibold leading-snug focus:outline-none placeholder:text-[color:var(--text-muted)] ${
                 task.completed || isAbandoned ? 'line-through text-[color:var(--text-muted)]' : ''
               }`}
@@ -377,7 +380,7 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
                 }
               }}
               rows={3}
-              placeholder="添加任务描述、参考要点或执行步骤..."
+              placeholder={t('tasks.descriptionPlaceholder')}
               className="w-full resize-none bg-[color:var(--surface-inset)] rounded-xl px-3.5 py-2.5 text-13-5 leading-relaxed text-[color:var(--text-primary)] dark:text-[#E2E0D8] placeholder:text-[color:var(--text-muted)] border border-transparent focus:border-[color:color-mix(in_srgb,var(--accent)_40%,transparent)] focus:outline-none transition-colors"
             />
             {hashTags.popover}
@@ -401,7 +404,7 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
                   <Calendar className="w-4 h-4 mt-0.5 text-[color:var(--accent)] shrink-0" />
                   <div>
                     <div className="text-13-5 font-medium text-[color:var(--text-primary)] tabular-nums">
-                      {task.dueLabel || '日期'}
+                      {task.dueLabel || t('tasks.date')}
                     </div>
                     <div className="text-xs text-[color:var(--text-secondary)] mt-0.5">
                       {task.lunarTag}
@@ -409,7 +412,7 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
                   </div>
                 </div>
                 <span className="text-xs text-[color:var(--text-muted)] shrink-0 mt-0.5">
-                  更改
+                  {t('tasks.change')}
                 </span>
               </button>
 
@@ -421,9 +424,9 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
             }} className="w-full flex items-start justify-between gap-3 text-left py-1 rounded-lg hover:bg-[color:var(--surface-hover)] px-2 -mx-2 transition-colors">
               <span className="flex items-center gap-2.5 text-13-5 font-medium text-[color:var(--text-primary)] tabular-nums">
                 <Timer className="w-4 h-4 text-[color:var(--accent)] shrink-0" />
-                {formatTaskRange(blockSchedule, '时间块')}
+                {formatTaskRange(blockSchedule, t('calendar.block'))}
               </span>
-              <span className="text-xs text-[color:var(--text-muted)] shrink-0">更改</span>
+              <span className="text-xs text-[color:var(--text-muted)] shrink-0">{t('tasks.change')}</span>
             </button>}
 
             {/* Reminder Row */}
@@ -436,7 +439,7 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
                 <Bell className="w-4 h-4 text-[color:var(--accent)] shrink-0" />
                 {reminderSummary((blockSchedule ?? schedule).reminderOffsets)}
               </span>
-              <span className="text-xs text-[color:var(--text-muted)] shrink-0">更改</span>
+              <span className="text-xs text-[color:var(--text-muted)] shrink-0">{t('tasks.change')}</span>
             </button>
 
             {/* Priority & List Row */}
@@ -457,7 +460,7 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
                 {showListPicker && (
                   <div className="absolute left-0 top-10 z-20 w-44 p-1.5 rounded-xl bg-[color:var(--surface)] border border-[color:var(--border-hairline)] shadow-lg">
                     {[
-                      { id: 'inbox' as const, name: '收集箱', color: '#5A4FD8' },
+                      { id: 'inbox' as const, name: t('tasks.inbox'), color: '#5A4FD8' },
                       ...customLists,
                     ].map((l) => (
                       <button
@@ -540,7 +543,7 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
                     ref={tagFlip.ref(label)}
                     role="listitem"
                     draggable
-                    title="拖动调整顺序，首位标签决定任务颜色"
+                    title={t('tasks.reorderTagsHint')}
                     onDragStart={(event) => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', label); setDragTag(label); setDragOrder([...task.tags]); }}
                     onDragOver={(event) => {
                       if (!dragTag) return;
@@ -564,7 +567,7 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
                     <button
                       type="button"
                       onClick={() => toggleTag(label)}
-                      aria-label={`移除标签 ${label}`}
+                      aria-label={t('tasks.removeTag', { name: label })}
                       className="p-0.5 rounded-full text-[color:var(--text-muted)] hover:text-[color:var(--priority-high)] active:scale-[0.97] transition-colors"
                     >
                       <X className="w-3 h-3" />
@@ -582,14 +585,14 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
                   className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs text-[color:var(--accent)] hover:bg-[color:color-mix(in_srgb,var(--accent)_10%,transparent)] active:scale-[0.97] transition-all"
                 >
                   <Plus className="w-3 h-3" />
-                  <span>添加标签</span>
+                  <span>{t('tasks.addTag')}</span>
                 </button>
               </div>
               {showTagPicker && (
                 <div className="absolute left-6 top-9 z-20 w-56 p-1.5 rounded-xl bg-[color:var(--surface)] border border-[color:var(--border-hairline)] shadow-lg">
                   <div className="max-h-48 overflow-y-auto">
                     {availableTags.length === 0 && (
-                      <p className="px-2.5 py-2 text-xs text-[color:var(--text-muted)]">暂无标签，在下方创建</p>
+                      <p className="px-2.5 py-2 text-xs text-[color:var(--text-muted)]">{t('tasks.noTagsYet')}</p>
                     )}
                     {availableTags.map((t) => (
                       <button
@@ -611,7 +614,7 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
                       type="text"
                       value={newTag}
                       onChange={(e) => setNewTag(e.target.value)}
-                      placeholder="输入新标签按回车"
+                      placeholder={t('tasks.newTagEnter')}
                       className="w-full bg-transparent px-2.5 py-1.5 text-xs text-[color:var(--text-primary)] placeholder:text-[color:var(--text-muted)] focus:outline-none"
                     />
                   </form>
@@ -621,7 +624,7 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
                       onClick={() => setShowTagPicker(false)}
                       className="px-2.5 py-1 rounded-lg text-xs font-medium text-[color:var(--accent)] hover:bg-[color:color-mix(in_srgb,var(--accent)_10%,transparent)] active:scale-[0.97] transition-all"
                     >
-                      完成
+                      {t('tasks.done')}
                     </button>
                   </div>
                 </div>
@@ -633,7 +636,7 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
               <h4 className="text-xs font-semibold text-[color:var(--text-secondary)]">
-                子任务检查清单
+                {t('tasks.subtaskChecklist')}
               </h4>
               {task.subtasks.length > 0 && (
                 <span className="text-xs text-[color:var(--text-muted)] tabular-nums">
@@ -664,7 +667,7 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
                     checked={sub.completed}
                     priority="none"
                     onChange={() => handleToggleSubtask(sub.id)}
-                    label={`子任务 ${sub.title}`}
+                    label={t('tasks.namedSubtask', { title: sub.title })}
                   />
                   <span
                     className={`flex-1 text-13-5 leading-snug ${
@@ -678,7 +681,7 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
                   <button
                     type="button"
                     onClick={() => handleDeleteSubtask(sub.id)}
-                    aria-label="删除子任务"
+                    aria-label={t('tasks.deleteSubtask')}
                     className="opacity-0 group-hover:opacity-100 p-1 text-[color:var(--text-muted)] hover:text-[color:var(--priority-high)] transition-opacity"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -693,7 +696,7 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
                 type="text"
                 value={newSubtask}
                 onChange={(e) => setNewSubtask(e.target.value)}
-                placeholder="添加子任务，按回车确认..."
+                placeholder={t('tasks.addSubtaskPlaceholder')}
                 className="flex-1 bg-transparent text-13-5 text-[color:var(--text-primary)] placeholder:text-[color:var(--text-muted)] focus:outline-none py-1"
               />
               {newSubtask.trim() && (
@@ -701,7 +704,7 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
                   type="submit"
                   className="text-xs font-medium text-[color:var(--accent)] hover:underline px-1.5"
                 >
-                  添加
+                  {t('tasks.add')}
                 </button>
               )}
             </form>
@@ -712,14 +715,14 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
             <div className="flex items-center justify-between">
               <h4 className="text-xs font-semibold text-[color:var(--text-secondary)] flex items-center gap-1.5">
                 <Paperclip className="w-3.5 h-3.5" />
-                <span>附件与手稿</span>
+                <span>{t('tasks.attachments')}</span>
               </h4>
               {onUploadAttachments && <button
                 type="button"
                 onClick={() => fileInput.current?.click()}
                 className="text-xs text-[color:var(--accent)] hover:underline"
               >
-                + 添加文件
+                {t('tasks.addFile')}
               </button>}
               <input ref={fileInput} type="file" multiple hidden onChange={(event) => {
                 const files = Array.from(event.currentTarget.files ?? []);
@@ -730,7 +733,7 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
 
             {task.attachments.length === 0 ? (
               <p className="text-xs text-[color:var(--text-muted)]">
-                暂无图片或文档附件
+                {t('tasks.noAttachments')}
               </p>
             ) : (
               <div className="space-y-2.5">
@@ -755,7 +758,7 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
                             type="button"
                             onClick={() => setPreviewImage(att.url || null)}
                             className="absolute right-2.5 top-2.5 p-1.5 rounded-lg bg-[color:color-mix(in_srgb,var(--text-primary)_65%,transparent)] text-white opacity-0 group-hover:opacity-100 transition-opacity backdrop-blur-sm"
-                            aria-label="放大预览"
+                            aria-label={t('tasks.zoomPreview')}
                           >
                             <Maximize2 className="w-3.5 h-3.5" />
                           </button>
@@ -773,7 +776,7 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
                         <span className="text-[color:var(--text-muted)] tabular-nums shrink-0 ml-2">
                           {att.size}
                         </span>
-                        {onRemoveAttachment && <button type="button" aria-label={`删除 ${att.name}`}
+                        {onRemoveAttachment && <button type="button" aria-label={t('tasks.deleteFile', { name: att.name })}
                           onClick={() => void run(() => onRemoveAttachment(task.id, att.id))}
                           className="ml-2 text-[color:var(--text-muted)] hover:text-[color:var(--priority-high)]"><X className="w-3.5 h-3.5" /></button>}
                       </div>
@@ -794,7 +797,7 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
                           {att.type.toUpperCase()} · {att.size}
                         </div>
                       </div>
-                      {onRemoveAttachment && <button type="button" aria-label={`删除 ${att.name}`}
+                      {onRemoveAttachment && <button type="button" aria-label={t('tasks.deleteFile', { name: att.name })}
                         onClick={() => void run(() => onRemoveAttachment(task.id, att.id))}
                         className="text-[color:var(--text-muted)] hover:text-[color:var(--priority-high)]"><X className="w-3.5 h-3.5" /></button>}
                     </div>
@@ -808,13 +811,13 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
           <div className="space-y-3.5 pt-2 border-t border-[color:var(--border-hairline)]">
             <h4 className="text-xs font-semibold text-[color:var(--text-secondary)] flex items-center gap-1.5">
               <MessageSquare className="w-3.5 h-3.5" />
-              <span>批注与记录 ({task.comments.length})</span>
+              <span>{t('tasks.commentsCount', { count: task.comments.length })}</span>
             </h4>
 
             <div className="space-y-3.5">
               {task.comments.length === 0 ? (
                 <p className="text-xs text-[color:var(--text-muted)]">
-                  还没有批注记录，可在下方补充进展或反思。
+                  {t('tasks.noComments')}
                 </p>
               ) : (
                 task.comments.map((cm) => (
@@ -856,13 +859,13 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
             type="text"
             value={newComment}
             onChange={(e) => setNewComment(e.target.value)}
-            placeholder="写一条进展批注或灵感记录..."
+            placeholder={t('tasks.commentPlaceholder')}
             className="min-w-0 flex-1 bg-[color:var(--surface)] border border-[color:var(--border-hairline)] rounded-xl px-3.5 py-2 text-13 text-[color:var(--text-primary)] placeholder:text-[color:var(--text-muted)] focus:outline-none focus:border-[color:var(--accent)] transition-colors"
           />
           <button
             type="submit"
             disabled={!newComment.trim()}
-            aria-label="发送批注"
+            aria-label={t('tasks.sendComment')}
             className="p-2.5 rounded-xl bg-[color:var(--accent)] text-[color:var(--on-accent)] disabled:opacity-35 hover:opacity-90 active:scale-95 transition-all shrink-0"
           >
             <Send className="w-3.5 h-3.5" />
@@ -871,7 +874,7 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
       </div>
 
       <DateTimeRangeSheet open={!!showDatePicker}
-        title={showDatePicker === 'block' ? '时间块' : '日期 / 时间段'}
+        title={showDatePicker === 'block' ? t('calendar.block') : t('tasks.dateTimeRange')}
         value={showDatePicker === 'block' ? blockSchedule ?? emptyTaskRange : schedule}
         onChange={(range) => { void onUpdateTask(task.id, {}, range, showDatePicker); }}
         onDismiss={() => setShowDatePicker(undefined)} />
@@ -888,7 +891,7 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
           >
             <img
               src={previewImage}
-              alt="附件大图预览"
+              alt={t('tasks.attachmentPreview')}
               referrerPolicy="no-referrer"
               className="w-full h-auto max-h-[75vh] object-contain"
             />

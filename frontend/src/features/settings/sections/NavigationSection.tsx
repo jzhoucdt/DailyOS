@@ -1,3 +1,4 @@
+import { useI18n } from '../../../i18n';
 import { ChevronDown, ChevronUp, LayoutList, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { messageFor, type SettingsResult } from '../common';
@@ -12,6 +13,7 @@ import {
 import { useNavPrefs } from '../../navigation/useNavPrefs';
 
 export function NavigationSection({ notify }: { notify: SettingsResult }) {
+  const { t } = useI18n();
   const prefs = useNavPrefs();
   const iconScale = useIconScale();
   const [busy, setBusy] = useState(false);
@@ -21,9 +23,9 @@ export function NavigationSection({ notify }: { notify: SettingsResult }) {
     setBusy(true);
     try {
       await updatePreferences({ homePage: next.homePage, navOrder: next.order, navPinned: next.pinned });
-      notify('导航设置已同步。');
+      notify(t('settings.navigation.synced'));
     } catch (error) {
-      notify(`保存导航设置失败：${messageFor(error)}`);
+      notify(t('settings.navigation.saveError', { message: messageFor(error) }));
     } finally {
       setBusy(false);
     }
@@ -32,15 +34,15 @@ export function NavigationSection({ notify }: { notify: SettingsResult }) {
   const stepButton = `${iconButton} active:scale-[0.97] transition-all`;
   return (
     <>
-      <SettingsCard id='nav-home-heading' title='默认首页' icon={LayoutList}>
-        <div className={field}><span>默认首页（启动打开）</span>
-          <CustomSelect ariaLabel='默认首页' value={prefs.homePage} disabled={busy}
+      <SettingsCard id='nav-home-heading' title={t('settings.navigation.home')} icon={LayoutList}>
+        <div className={field}><span>{t('settings.navigation.homeAtStartup')}</span>
+          <CustomSelect ariaLabel={t('settings.navigation.home')} value={prefs.homePage} disabled={busy}
             options={homeOptions.map(({ id, label }) => ({ value: id, label }))}
             onChange={(homePage) => void save({ ...prefs, homePage: homePage as HomePage })} />
         </div>
       </SettingsCard>
-      <SettingsCard id='nav-bar-heading' title='底部导航栏'>
-        <p className={caption}>固定 {minPinned}–{maxPinned} 项到手机底部栏，其余收进「更多」；排序同时作用于桌面侧边栏。</p>
+      <SettingsCard id='nav-bar-heading' title={t('settings.navigation.bottomNav')}>
+        <p className={caption}>{t('settings.navigation.pinDescription', { min: minPinned, max: maxPinned })}</p>
         <ul className='grid gap-1.5'>
           {prefs.order.map((id, index) => {
             const pinned = prefs.pinned.includes(id);
@@ -49,16 +51,16 @@ export function NavigationSection({ notify }: { notify: SettingsResult }) {
               <span className='min-w-0 flex-1 truncate text-13 font-medium text-[color:var(--text-primary)]'>{navLabels[id]}</span>
               <button type='button' aria-pressed={pinned} disabled={busy || locked}
                 className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-all active:scale-[0.97] disabled:opacity-40 ${pinned ? 'bg-[color:color-mix(in_srgb,var(--accent)_12%,transparent)] dark:bg-[color:color-mix(in_srgb,var(--accent)_20%,transparent)] text-[color:var(--accent)]' : 'text-[color:var(--text-secondary)] hover:bg-[color:var(--surface)]'}`}
-                onClick={() => void save({ ...prefs, pinned: togglePinned(prefs.pinned, prefs.order, id) })}>{pinned ? '已固定' : '固定'}</button>
-              <button type='button' className={stepButton} aria-label={`上移${navLabels[id]}`} disabled={busy || index === 0}
+                onClick={() => void save({ ...prefs, pinned: togglePinned(prefs.pinned, prefs.order, id) })}>{pinned ? t('settings.navigation.pinned') : t('settings.navigation.pin')}</button>
+              <button type='button' className={stepButton} aria-label={t('settings.navigation.moveUp', { name: navLabels[id] })} disabled={busy || index === 0}
                 onClick={() => void save({ ...prefs, order: moveNav(prefs.order, id, -1) })}><ChevronUp size={16 * iconScale} aria-hidden /></button>
-              <button type='button' className={stepButton} aria-label={`下移${navLabels[id]}`} disabled={busy || index === prefs.order.length - 1}
+              <button type='button' className={stepButton} aria-label={t('settings.navigation.moveDown', { name: navLabels[id] })} disabled={busy || index === prefs.order.length - 1}
                 onClick={() => void save({ ...prefs, order: moveNav(prefs.order, id, 1) })}><ChevronDown size={16 * iconScale} aria-hidden /></button>
             </li>;
           })}
         </ul>
         <button type='button' className={quietButton} disabled={busy} onClick={() => void save(defaultNavPrefs)}>
-          <RotateCcw size={15 * iconScale} aria-hidden />恢复默认
+          <RotateCcw size={15 * iconScale} aria-hidden />{t('settings.navigation.reset')}
         </button>
       </SettingsCard>
     </>

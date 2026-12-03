@@ -51,6 +51,7 @@ class VerifyRequest(BaseModel):
     code: str
     device_name: str = "DailyOS"
     platform: str = "unknown"
+    client_id: str | None = Field(default=None, max_length=128)
 
 
 class RefreshRequest(BaseModel):
@@ -62,6 +63,7 @@ class PasswordLoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=1024)
     device_name: str = "DailyOS"
     platform: str = "unknown"
+    client_id: str | None = Field(default=None, max_length=128)
 
 
 class SignupRequest(BaseModel):
@@ -69,6 +71,9 @@ class SignupRequest(BaseModel):
     email: str | None = None
     password: str = Field(min_length=8, max_length=1024)
     captcha_verify_param: str | None = None
+    device_name: str = "DailyOS"
+    platform: str = "unknown"
+    client_id: str | None = Field(default=None, max_length=128)
 
 
 ThemeKey = Literal[
@@ -135,13 +140,22 @@ async def _new_login_session(
     device_name: str,
     platform: str,
     ip: str | None,
+    client_id: str | None,
 ) -> dict:
+    await acquire_user_sync_lock(session, user.id)
     now = datetime.now(UTC)
-    device_id = uuid4()
+    if client_id is not None:
+        await session.execute(update(DeviceSession).where(
+            DeviceSession.user_id == user.id,
+            DeviceSession.client_id == client_id,
+            DeviceSession.revoked_at.is_(None),
+            DeviceSession.expires_at > now,
+        ).values(revoked_at=now))
+
     refresh = secrets.token_urlsafe(48)
     device = DeviceSession(
-        id=device_id,
         user_id=user.id,
+        client_id=client_id,
         device_name=device_name,
         platform=platform,
         refresh_token_hash=refresh_token_hash(refresh),
@@ -321,7 +335,9 @@ async def verify_code(
         raise HTTPException(status_code=400, detail="Invalid or expired verification code")
     user = await _get_or_create_user(session, phone)
     # `_new_login_session` commits OTP consumption and session together.
-    return await _new_login_session(request, session, user, payload.device_name, payload.platform, _request_ip(request))
+    return await _new_login_session(
+        request, session, user, payload.device_name, payload.platform, _request_ip(request), payload.client_id,
+    )
 
 
 @router.post("/login")
@@ -333,7 +349,9 @@ async def password_login(
     user = await authenticate_password(session, payload.identifier, payload.password)
     if user is None:
         raise HTTPException(401, "Invalid username, email or password")
-    return await _new_login_session(request, session, user, payload.device_name, payload.platform, _request_ip(request))
+    return await _new_login_session(
+        request, session, user, payload.device_name, payload.platform, _request_ip(request), payload.client_id,
+    )
 
 
 @router.post("/signup", status_code=201)
@@ -428,6 +446,7 @@ async def refresh(
     successor = DeviceSession(
         id=successor_id,
         user_id=device.user_id,
+        client_id=device.client_id,
         device_name=device.device_name,
         platform=device.platform,
         refresh_token_hash=refresh_token_hash(next_token),
@@ -463,6 +482,36 @@ async def list_sessions(
         DeviceSession.used_at.is_(None), DeviceSession.expires_at > datetime.now(UTC),
     ).order_by(DeviceSession.last_active_at.desc()))).all()
     return [{"id": str(item.id), "device_name": item.device_name, "platform": item.platform, "created_at": item.created_at, "last_active_at": item.last_active_at, "last_ip": item.last_ip, "expires_at": item.expires_at} for item in devices]
+
+
+@router.post("/sessions/revoke-others")
+async def revoke_other_sessions(
+    request: Request,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, int]:
+    await acquire_user_sync_lock(session, user.id)
+    now = datetime.now(UTC)
+    current_family_id = await session.scalar(select(DeviceSession.family_id).where(
+        DeviceSession.id == request.state.current_session_id,
+        DeviceSession.user_id == user.id,
+        DeviceSession.revoked_at.is_(None),
+        DeviceSession.expires_at > now,
+    ))
+    if current_family_id is None:
+        raise HTTPException(status_code=401, detail="Invalid or expired access token")
+
+    # Access tokens can still reference a rotated row. Preserve this device's
+    # successor and revoke usable predecessors of other devices as well.
+    revoked = await session.scalars(update(DeviceSession).where(
+        DeviceSession.user_id == user.id,
+        DeviceSession.family_id != current_family_id,
+        DeviceSession.revoked_at.is_(None),
+        DeviceSession.expires_at > now,
+    ).values(revoked_at=now).returning(DeviceSession.used_at))
+    revoked_count = sum(used_at is None for used_at in revoked)
+    await session.commit()
+    return {"revoked_count": revoked_count}
 
 
 @router.delete("/sessions/{session_id}", status_code=204)

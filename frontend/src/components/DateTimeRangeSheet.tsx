@@ -1,3 +1,4 @@
+import { formatMonthYear, formatWeekday, t, useI18n, type MessageKey } from '../i18n';
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react';
 import { Bell, Check, ChevronLeft, ChevronRight, Clock, Clock3, Keyboard, Repeat2, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
@@ -29,24 +30,23 @@ interface Props {
 }
 
 const blank: DateTimeRangeValue = { date: '', startTime: '', endTime: '', reminderOffsets: [], rrule: null };
-const monthFormat = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long' });
 const lunarFormat = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', { month: 'long', day: 'numeric' });
-const holidays: Record<string, string> = { '01-01': '元旦', '05-01': '劳动节', '06-01': '儿童节', '10-01': '国庆节', '12-25': '圣诞节' };
+const holidays: Partial<Record<string, MessageKey>> = { '01-01': 'calendar.newYear', '05-01': 'calendar.laborDay', '06-01': 'calendar.childrensDay', '10-01': 'calendar.nationalDay', '12-25': 'calendar.christmas' };
 const repeats: { label: string; value: JsonObject | null; subtitle?: string }[] = [
-  { label: '不重复', value: null },
-  { label: '每天', value: { freq: 'daily', interval: 1 } },
-  { label: '每周', value: { freq: 'weekly', interval: 1 } },
-  { label: '每月', value: { freq: 'monthly', interval: 1 } },
-  { label: '艾宾浩斯记忆曲线', value: { freq: 'ebbinghaus', ebbinghaus_step: 0 }, subtitle: '1/2/4/7/15/30 天科学复习' },
-  { label: '法定工作日', value: { freq: 'workday' } },
-  { label: '法定节假日', value: { freq: 'holiday' } },
-  { label: '农历每月', value: { freq: 'monthly', calendar: 'lunar' } },
-  { label: '农历每年', value: { freq: 'yearly', calendar: 'lunar' } },
+  { get label() { return t('repeat.none'); }, value: null },
+  { get label() { return t('repeat.daily'); }, value: { freq: 'daily', interval: 1 } },
+  { get label() { return t('repeat.weekly'); }, value: { freq: 'weekly', interval: 1 } },
+  { get label() { return t('repeat.monthly'); }, value: { freq: 'monthly', interval: 1 } },
+  { get label() { return t('repeat.ebbinghaus'); }, value: { freq: 'ebbinghaus', ebbinghaus_step: 0 }, get subtitle() { return t('repeat.ebbinghausDescription'); } },
+  { get label() { return t('repeat.workday'); }, value: { freq: 'workday' } },
+  { get label() { return t('repeat.holiday'); }, value: { freq: 'holiday' } },
+  { get label() { return t('repeat.lunarMonthly'); }, value: { freq: 'monthly', calendar: 'lunar' } },
+  { get label() { return t('repeat.lunarYearly'); }, value: { freq: 'yearly', calendar: 'lunar' } },
 ];
 const reminders = [
-  { label: '准时提醒', value: 0 }, { label: '提前 5 分钟', value: 5 },
-  { label: '提前 15 分钟', value: 15 }, { label: '提前 30 分钟', value: 30 },
-  { label: '提前 1 小时', value: 60 }, { label: '提前 1 天', value: 1440 },
+  { get label() { return t('tasks.reminderAtStart'); }, value: 0 }, { get label() { return t('tasks.reminder5Minutes'); }, value: 5 },
+  { get label() { return t('tasks.reminder15Minutes'); }, value: 15 }, { get label() { return t('tasks.reminder30Minutes'); }, value: 30 },
+  { get label() { return t('tasks.reminder1Hour'); }, value: 60 }, { get label() { return t('tasks.reminder1Day'); }, value: 1440 },
 ];
 
 const iconButton = 'grid size-9 place-items-center rounded-lg text-[color:var(--text-secondary)] hover:bg-[color:var(--surface-hover)] active:scale-[0.97] transition-all';
@@ -84,7 +84,8 @@ export function DateTimeRangeSheet({ open, ...props }: Props) {
   return createPortal(<AnimatePresence>{open && <RangePanel key="date-range" {...props} />}</AnimatePresence>, document.body);
 }
 
-function RangePanel({ value, onChange, onDismiss, title = '日期 / 时间段' }: Omit<Props, 'open'>) {
+function RangePanel({ value, onChange, onDismiss, title }: Omit<Props, 'open'>) {
+  const { t } = useI18n();
   const reduced = useReducedMotion();
   const present = useIsPresent();
   const dialog = useRef<HTMLElement>(null);
@@ -114,12 +115,12 @@ function RangePanel({ value, onChange, onDismiss, title = '日期 / 时间段' }
     const day = i - offset + 1;
     return day < 1 || day > days ? null : new Date(month.getFullYear(), month.getMonth(), day);
   });
-  const timeLabel = [draft.startTime, draft.endTime].filter(Boolean).join(' – ') || '全天';
+  const timeLabel = [draft.startTime, draft.endTime].filter(Boolean).join(' – ') || t('calendar.allDay');
   const reminderParts = splitReminderOffsets(draft.reminderOffsets);
   const reminderCount = reminderParts.offsets.length + (reminderParts.atEnd ? 1 : 0);
-  const reminderBase = reminderCount === 0 ? '无' : reminderCount > 1 ? `${reminderCount} 个提醒`
-    : reminderParts.atEnd ? '结束时' : reminders.find(({ value }) => value === reminderParts.offsets[0])?.label ?? '自定义';
-  const reminderLabel = reminderParts.persistent && reminderCount > 0 ? `${reminderBase} · 持续` : reminderBase;
+  const reminderBase = reminderCount === 0 ? t('tasks.none') : reminderCount > 1 ? t('tasks.reminderCount', { count: reminderCount })
+    : reminderParts.atEnd ? t('tasks.reminderAtEnd') : reminders.find(({ value }) => value === reminderParts.offsets[0])?.label ?? t('tasks.custom');
+  const reminderLabel = reminderParts.persistent && reminderCount > 0 ? t('tasks.persistentReminderSummary', { label: reminderBase }) : reminderBase;
   const repeatLabel = describeRepeat(draft.rrule);
   const labels = { hidden: { opacity: 0, y: reduced ? 0 : 4 }, visible: { opacity: 1, y: 0 } };
 
@@ -127,16 +128,16 @@ function RangePanel({ value, onChange, onDismiss, title = '日期 / 时间段' }
   const hidden = desktop ? { opacity: 0, y: 12, scale: .97 } : { y: '100%' };
   return <div className={`fixed inset-0 z-[60] pointer-events-none ${desktop ? 'flex items-center justify-center p-4' : ''}`} inert={!present}>
     <motion.button type="button" tabIndex={-1} className="absolute inset-0 pointer-events-auto bg-[color:color-mix(in_srgb,var(--text-primary)_35%,transparent)] backdrop-blur-sm"
-      aria-label="关闭日期选择器" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+      aria-label={t('tasks.closeDatePicker')} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
       transition={{ duration: reduced ? 0 : .18 }} onClick={onDismiss} />
-    <motion.section ref={dialog} role="dialog" aria-modal="true" aria-label={title} data-sheet-dialog="60" tabIndex={-1}
+    <motion.section ref={dialog} role="dialog" aria-modal="true" aria-label={title ?? t('tasks.dateTimeRange')} data-sheet-dialog="60" tabIndex={-1}
       className={`${desktop ? 'relative my-auto max-w-[440px] max-h-[86dvh] rounded-2xl shadow-2xl' : 'absolute inset-x-0 bottom-0 max-w-[480px] max-h-[92dvh] rounded-t-2xl border-b-0'} mx-auto flex w-full flex-col overflow-hidden pointer-events-auto border ${border} bg-[color:var(--surface)] text-[color:var(--text-primary)] pb-[env(safe-area-inset-bottom)] shadow-[var(--card-shadow)] focus:outline-none`}
       initial={reduced ? false : hidden} animate={{ y: 0, opacity: 1, scale: 1 }} exit={reduced ? { opacity: 0 } : hidden}
       transition={reduced ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 32 }}>
       <header className={`grid grid-cols-[36px_1fr_36px] items-center px-4 py-2 border-b ${border}`}>
-        <button type="button" className={iconButton} aria-label="关闭" onClick={onDismiss}><X size={18 * UI_SCALE} /></button>
-        <strong className="text-center text-sm font-semibold">{title}</strong>
-        <button type="button" className={`${iconButton} text-[color:var(--accent)]`} aria-label="确认日期与时间"
+        <button type="button" className={iconButton} aria-label={t('tasks.close')} onClick={onDismiss}><X size={18 * UI_SCALE} /></button>
+        <strong className="text-center text-sm font-semibold">{title ?? t('tasks.dateTimeRange')}</strong>
+        <button type="button" className={`${iconButton} text-[color:var(--accent)]`} aria-label={t('tasks.confirmDateTime')}
           onClick={() => commit(timeDraft ? { ...draft, date: draft.date || dateKey(new Date()), ...timeDraft } : draft)}>
           <Check size={18 * UI_SCALE} />
         </button>
@@ -164,16 +165,17 @@ function RangePanel({ value, onChange, onDismiss, title = '日期 / 时间段' }
           ) : (
             <motion.div key="date" variants={labels} initial="hidden" animate="visible" exit="hidden" transition={{ duration: reduced ? 0 : .15 }}>
               <div className="flex items-center justify-between gap-2 mb-1">
-                <button type="button" className={iconButton} aria-label="上个月" onClick={() => moveMonth(-1)}><ChevronLeft size={16 * UI_SCALE} /></button>
-                <strong className="text-sm font-semibold">{monthFormat.format(month)}</strong>
-                <button type="button" className={iconButton} aria-label="下个月" onClick={() => moveMonth(1)}><ChevronRight size={16 * UI_SCALE} /></button>
+                <button type="button" className={iconButton} aria-label={t('calendar.previousMonth')} onClick={() => moveMonth(-1)}><ChevronLeft size={16 * UI_SCALE} /></button>
+                <strong className="text-sm font-semibold">{formatMonthYear(month)}</strong>
+                <button type="button" className={iconButton} aria-label={t('calendar.nextMonth')} onClick={() => moveMonth(1)}><ChevronRight size={16 * UI_SCALE} /></button>
               </div>
-              <div className="grid grid-cols-7 gap-0.5" role="group" aria-label={monthFormat.format(month)}>
-                {['日', '一', '二', '三', '四', '五', '六'].map((day) => <span key={day} className="grid h-6 place-items-center text-11 text-[color:var(--text-secondary)]">{day}</span>)}
+              <div className="grid grid-cols-7 gap-0.5" role="group" aria-label={formatMonthYear(month)}>
+                {Array.from({ length: 7 }, (_, index) => new Date(2024, 0, index)).map((day, index) => <span key={index} className="grid h-6 place-items-center text-11 text-[color:var(--text-secondary)]">{formatWeekday(day)}</span>)}
                 {cells.map((date, index) => {
                   if (!date) return <span key={index} />;
                   const key = dateKey(date);
-                  const label = holidays[key.slice(5)] ?? lunar(date);
+                  const holiday = holidays[key.slice(5)];
+                  const label = holiday ? t(holiday) : lunar(date);
                   const selected = key === draft.date;
                   return <button type="button" key={key} aria-pressed={selected} aria-label={`${key} ${label}`}
                     className={`w-10 h-10 rounded-full mx-auto flex flex-col items-center justify-center gap-0.5 outline-none focus:outline-none leading-none transition-colors active:scale-[0.97] ${selected
@@ -188,18 +190,18 @@ function RangePanel({ value, onChange, onDismiss, title = '日期 / 时间段' }
                 })}
               </div>
               <div className={`mt-3 rounded-xl border ${border} bg-[color:var(--surface-inset)] px-3`}>
-                <RangeRow icon={<Clock3 size={16 * UI_SCALE} />} label="时间" value={timeLabel} onClick={() => setTimeDraft({
+                <RangeRow icon={<Clock3 size={16 * UI_SCALE} />} label={t('calendar.time')} value={timeLabel} onClick={() => setTimeDraft({
                   startTime: draft.startTime || '09:00', endTime: draft.endTime || toTime((fromTime(draft.startTime || '09:00') + 60) % 1440),
                 })} />
                 <div className={`border-t ${border}`}>
-                  <RangeRow icon={<Bell size={16 * UI_SCALE} />} label="提醒" value={reminderLabel} expanded={expanded === 'reminder'}
+                  <RangeRow icon={<Bell size={16 * UI_SCALE} />} label={t('tasks.reminder')} value={reminderLabel} expanded={expanded === 'reminder'}
                     onClick={() => setExpanded(expanded === 'reminder' ? undefined : 'reminder')} />
                   {expanded === 'reminder' && <div className="flex flex-wrap gap-1 pb-2.5">
                     <button type="button" aria-pressed={reminderParts.atEnd} className={`${choiceBase} ${reminderParts.atEnd ? activeChoice : inactiveChoice}`}
-                      onClick={() => setDraft((current) => { const parts = splitReminderOffsets(current.reminderOffsets); return { ...current, reminderOffsets: joinReminderOffsets({ ...parts, atEnd: !parts.atEnd }) }; })}>结束时提醒</button>
+                      onClick={() => setDraft((current) => { const parts = splitReminderOffsets(current.reminderOffsets); return { ...current, reminderOffsets: joinReminderOffsets({ ...parts, atEnd: !parts.atEnd }) }; })}>{t('tasks.reminderEndOption')}</button>
                     <button type="button" aria-pressed={reminderParts.persistent} disabled={reminderCount === 0} className={`${choiceBase} ${reminderParts.persistent ? activeChoice : inactiveChoice} disabled:opacity-40`}
-                      onClick={() => setDraft((current) => { const parts = splitReminderOffsets(current.reminderOffsets); return { ...current, reminderOffsets: joinReminderOffsets({ ...parts, persistent: !parts.persistent }) }; })}>持续提醒（持续响铃直至处理）</button>
-                    {[{ label: '无提醒', value: null }, ...reminders].map((reminder) => {
+                      onClick={() => setDraft((current) => { const parts = splitReminderOffsets(current.reminderOffsets); return { ...current, reminderOffsets: joinReminderOffsets({ ...parts, persistent: !parts.persistent }) }; })}>{t('tasks.persistentReminder')}</button>
+                    {[{ get label() { return t('tasks.noReminder'); }, value: null }, ...reminders].map((reminder) => {
                       const selected = reminder.value === null ? reminderCount === 0 : reminderParts.offsets.includes(reminder.value);
                       return <button type="button" key={reminder.label} aria-pressed={selected}
                         className={`${choiceBase} ${selected ? activeChoice : inactiveChoice}`}
@@ -214,7 +216,7 @@ function RangePanel({ value, onChange, onDismiss, title = '日期 / 时间段' }
                   </div>}
                 </div>
                 <div className={`border-t ${border}`}>
-                  <RangeRow icon={<Repeat2 size={16 * UI_SCALE} />} label="重复" value={repeatLabel} expanded={expanded === 'repeat'}
+                  <RangeRow icon={<Repeat2 size={16 * UI_SCALE} />} label={t('repeat.label')} value={repeatLabel} expanded={expanded === 'repeat'}
                     onClick={() => setExpanded(expanded === 'repeat' ? undefined : 'repeat')} />
                   {expanded === 'repeat' && <div className="flex flex-wrap gap-1 pb-2.5">
                     {repeats.map((repeat) => {
@@ -229,7 +231,7 @@ function RangePanel({ value, onChange, onDismiss, title = '日期 / 时间段' }
               </div>
               <button type="button" onClick={() => commit(blank)}
                 className="mx-auto mt-3 block px-4 py-1.5 rounded-lg text-xs font-medium bg-[color:color-mix(in_srgb,var(--priority-high)_10%,transparent)] text-[color:var(--priority-high)] hover:bg-[color:color-mix(in_srgb,var(--priority-high)_15%,transparent)] active:scale-[0.97] transition-all">
-                清除
+                {t('tasks.clear')}
               </button>
             </motion.div>
           )}
@@ -267,6 +269,7 @@ function TimeEditor({ date, endDate, value, onChange, onDismiss, onSave, onAllDa
   onSave: () => void;
   onAllDay: () => void;
 }) {
+  const { t } = useI18n();
   const [mode, setMode] = useState<PickerMode>(readPickerMode);
   const [edge, setEdge] = useState<keyof RangeTimes>('startTime');
   const [unit, setUnit] = useState<'hour' | 'minute'>('hour');
@@ -290,44 +293,44 @@ function TimeEditor({ date, endDate, value, onChange, onDismiss, onSave, onAllDa
   return <>
     <div className="flex items-center justify-between gap-2 mb-2.5">
       <button type="button" onClick={onDismiss} className="flex items-center text-xs text-[color:var(--text-secondary)]">
-        <ChevronLeft size={16 * UI_SCALE} />返回日期
+        <ChevronLeft size={16 * UI_SCALE} />{t('tasks.backToDate')}
       </button>
     </div>
     <div className="grid grid-cols-2 gap-2">
       {(['startTime', 'endTime'] as const).map((item) => (
         <button type="button" key={item} aria-pressed={edge === item} onClick={() => switchEdge(item)}
           className={`grid gap-0.5 rounded-xl border ${border} px-3 py-2 text-left text-11 ${edge === item ? activeChoice : inactiveChoice}`}>
-          {item === 'startTime' ? '开始时间' : '结束时间'}
+          {item === 'startTime' ? t('tasks.startTime') : t('tasks.endTime')}
           <strong className="text-sm tabular-nums">{value[item]}</strong>
         </button>
       ))}
     </div>
     <div className="grid justify-items-center gap-1 pt-3 pb-2">
-      <div className="flex items-center justify-center gap-1 font-mono-num text-4xl font-semibold tabular-nums" role="group" aria-label="时间">
-        <button type="button" aria-label="选择小时" aria-pressed={mode === 'dial' && unit === 'hour'} onClick={() => setUnit('hour')}
+      <div className="flex items-center justify-center gap-1 font-mono-num text-4xl font-semibold tabular-nums" role="group" aria-label={t('calendar.time')}>
+        <button type="button" aria-label={t('tasks.chooseHour')} aria-pressed={mode === 'dial' && unit === 'hour'} onClick={() => setUnit('hour')}
           className={`rounded-lg px-2 py-0.5 outline-none active:scale-[0.97] transition-colors ${mode === 'wheel' || unit === 'hour' ? 'text-[color:var(--accent)]' : 'text-[color:color-mix(in_srgb,var(--accent)_40%,transparent)] dark:text-[color:color-mix(in_srgb,var(--accent)_40%,transparent)]'}`}>{pad(Math.floor(minutes / 60))}</button>
         <span className="text-[color:var(--text-secondary)]">:</span>
-        <button type="button" aria-label="选择分钟" aria-pressed={mode === 'dial' && unit === 'minute'} onClick={() => setUnit('minute')}
+        <button type="button" aria-label={t('tasks.chooseMinute')} aria-pressed={mode === 'dial' && unit === 'minute'} onClick={() => setUnit('minute')}
           className={`rounded-lg px-2 py-0.5 outline-none active:scale-[0.97] transition-colors ${mode === 'wheel' || unit === 'minute' ? 'text-[color:var(--accent)]' : 'text-[color:color-mix(in_srgb,var(--accent)_40%,transparent)] dark:text-[color:color-mix(in_srgb,var(--accent)_40%,transparent)]'}`}>{pad(minutes % 60)}</button>
       </div>
       <span className="text-11 text-[color:var(--text-secondary)] tabular-nums">{date} · {Math.floor(duration / 60)}h{pad(duration % 60)}</span>
     </div>
     {mode === 'wheel' ? <div className="relative flex items-center justify-center gap-3" key={edge}>
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-6 top-1/2 h-9 -translate-y-1/2 rounded-lg bg-[color:color-mix(in_srgb,var(--accent)_10%,transparent)] dark:bg-[color:color-mix(in_srgb,var(--accent)_15%,transparent)]" />
-      <TimeWheel label="小时" count={24} value={Math.floor(minutes / 60)} onChange={(hour) => setTime(hour * 60 + minutes % 60)} />
+      <TimeWheel label={t('tasks.hour')} count={24} value={Math.floor(minutes / 60)} onChange={(hour) => setTime(hour * 60 + minutes % 60)} />
       <span className="text-sm text-[color:var(--text-secondary)]">:</span>
-      <TimeWheel label="分钟" count={60} value={minutes % 60} onChange={(minute) => setTime(Math.floor(minutes / 60) * 60 + minute)} />
+      <TimeWheel label={t('tasks.minute')} count={60} value={minutes % 60} onChange={(minute) => setTime(Math.floor(minutes / 60) * 60 + minute)} />
     </div> : <ClockDial key={edge} minutes={minutes} unit={unit} onUnitChange={setUnit} onChange={setTime} />}
     <div className={`mt-3 flex items-center justify-between gap-2 border-t ${border} pt-3`}>
       <div className="flex items-center gap-1">
-        <button type="button" className={iconButton} aria-label={mode === 'dial' ? '切换滚轮模式' : '切换转盘模式'}
-          title={mode === 'dial' ? '切换滚轮模式' : '切换转盘模式'} onClick={() => switchMode(mode === 'dial' ? 'wheel' : 'dial')}>
+        <button type="button" className={iconButton} aria-label={mode === 'dial' ? t('tasks.useWheel') : t('tasks.useDial')}
+          title={mode === 'dial' ? t('tasks.useWheel') : t('tasks.useDial')} onClick={() => switchMode(mode === 'dial' ? 'wheel' : 'dial')}>
           {mode === 'dial' ? <Keyboard size={18 * UI_SCALE} /> : <Clock size={18 * UI_SCALE} />}
         </button>
-        <button type="button" onClick={onAllDay} className={`${choiceBase} ${inactiveChoice}`}>全天</button>
+        <button type="button" onClick={onAllDay} className={`${choiceBase} ${inactiveChoice}`}>{t('calendar.allDay')}</button>
       </div>
       <button type="button" onClick={edge === 'startTime' ? () => switchEdge('endTime') : onSave} className={primaryButton}>
-        {edge === 'startTime' ? '下一步' : '完成'}
+        {edge === 'startTime' ? t('tasks.next') : t('tasks.done')}
       </button>
     </div>
   </>;
@@ -375,6 +378,7 @@ function ClockDial({ minutes, unit, onUnitChange, onChange }: {
   onUnitChange: (unit: 'hour' | 'minute') => void;
   onChange: (minutes: number) => void;
 }) {
+  const { t } = useI18n();
   const hour = Math.floor(minutes / 60);
   const minute = minutes % 60;
   const drag = useRef<DialDrag | null>(null);
@@ -447,7 +451,7 @@ function ClockDial({ minutes, unit, onUnitChange, onChange }: {
 
   return <div className="flex items-center justify-center">
     <svg viewBox="0 0 240 240" className="w-full max-w-[260px] min-w-0 touch-none select-none outline-none focus:outline-none"
-      role="slider" tabIndex={0} aria-label={unit === 'hour' ? '24 小时双圈时间表盘' : '分钟表盘'}
+      role="slider" tabIndex={0} aria-label={unit === 'hour' ? t('tasks.hourDial') : t('tasks.minuteDial')}
       aria-valuemin={0} aria-valuemax={unit === 'hour' ? 23 : 59} aria-valuenow={unit === 'hour' ? hour : minute}
       onPointerDown={dialDown}
       onPointerMove={dialMove}

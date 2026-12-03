@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 export const CALENDAR_COLOR_THEMES: {
   id: string;
   name: string;
@@ -6,7 +7,7 @@ export const CALENDAR_COLOR_THEMES: {
 }[] = [
   {
     id: 'airy',
-    name: '清透日系',
+    get name() { return t('calendar.paletteJapan'); },
     preview: ['#5A4FD8', '#2DBE60', '#8B5CF6', '#F59E0B', '#E54D42'],
     tagColors: {
       '#课程': '#5A4FD8',
@@ -21,7 +22,7 @@ export const CALENDAR_COLOR_THEMES: {
   },
   {
     id: 'morandi',
-    name: '柔和莫兰迪',
+    get name() { return t('calendar.paletteMorandi'); },
     preview: ['#6B8FB8', '#6FA68C', '#9587B8', '#DDA368', '#D17E7A'],
     tagColors: {
       '#课程': '#6B8FB8',
@@ -36,7 +37,7 @@ export const CALENDAR_COLOR_THEMES: {
   },
   {
     id: 'glacier',
-    name: '冰川极简',
+    get name() { return t('calendar.paletteGlacier'); },
     preview: ['#4E8AE6', '#45A9C4', '#6F7EE0', '#58AD94', '#7E8FA8'],
     tagColors: {
       '#课程': '#4E8AE6',
@@ -51,7 +52,7 @@ export const CALENDAR_COLOR_THEMES: {
   },
   {
     id: 'cream',
-    name: '暖阳奶油',
+    get name() { return t('calendar.paletteCream'); },
     preview: ['#EC975A', '#E37E8B', '#84BA74', '#DBA94E', '#6EA8AD'],
     tagColors: {
       '#课程': '#6EA8AD',

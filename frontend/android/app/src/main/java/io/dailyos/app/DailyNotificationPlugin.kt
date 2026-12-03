@@ -157,7 +157,7 @@ class DailyNotificationPlugin : Plugin() {
     fun scheduleTaskNotification(call: PluginCall) {
         val context = context
         val id = call.getString("id") ?: run { call.reject("id is required"); return }
-        val title = call.getString("title") ?: "DailyOS Reminder"
+        val title = call.getString("title")
         val body = call.getString("body") ?: ""
         val at = call.getLong("at") ?: run { call.reject("at is required"); return }
         val displayAt = call.getLong("displayAt") ?: run { call.reject("displayAt is required"); return }
@@ -190,7 +190,7 @@ class DailyNotificationPlugin : Plugin() {
         val tasks = call.getArray("tasks") ?: JSArray()
         context.getSharedPreferences(DailyOSStore.PREFS, Context.MODE_PRIVATE).edit()
             .putString("widget_tasks", tasks.toString())
-            .putString("widget_focus", call.getString("focusStatus") ?: "专注状态")
+            .putString("widget_focus", call.getString("focusStatus"))
             .apply()
         TodayTasksWidgetProvider.refresh(context)
         MiniCalendarWidgetProvider.refresh(context)
@@ -246,9 +246,11 @@ class DailyNotificationPlugin : Plugin() {
             DailyOSStore.saveOutbox(context, JSONArray())
             DailyOSStore.prefs(context).edit().remove("session_id").remove("base_url")
                 .remove("access_token").remove("refresh_token").remove("previous_refresh_token")
-                .remove("outbox").remove("widget_tasks").remove("widget_focus").commit()
+                .remove("outbox").remove("widget_tasks").remove("widget_focus")
+                .putBoolean("recording_enabled", false).commit()
             val manager = androidx.work.WorkManager.getInstance(context)
             manager.cancelUniqueWork("dailyos_outbox_sync")
+            manager.cancelUniqueWork("dailyos-call-recording-sync")
         }
         TodayTasksWidgetProvider.refresh(context)
         MiniCalendarWidgetProvider.refresh(context)

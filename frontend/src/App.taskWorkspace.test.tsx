@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { currentDate } from './features/tasks/taskData';
+import { useI18nStore } from './i18n';
 import type { Task } from './types/domain';
 
 const fixtures = vi.hoisted(() => ({ tasks: [] as Task[] }));
@@ -38,6 +39,7 @@ const detailName = '任务详情';
 const sidebarName = '任务清单导航';
 
 function renderWorkspace(route: string, width: number) {
+  useI18nStore.getState().setLanguage('zh-CN');
   vi.stubGlobal('innerWidth', width);
   vi.stubGlobal('matchMedia', (media: string) => ({
     media,
@@ -68,6 +70,7 @@ const drawerQuery = () => screen.queryByRole('dialog', { name: detailName });
 
 afterEach(() => {
   cleanup();
+  useI18nStore.getState().setLanguage('system');
   vi.unstubAllGlobals();
   window.history.replaceState(null, '', window.location.pathname);
 });

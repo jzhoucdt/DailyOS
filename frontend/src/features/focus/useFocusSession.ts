@@ -1,11 +1,11 @@
+import { t } from '../../i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { haptics } from '../../lib/haptics';
 import { deleteEntity, describeError, upsertEntity, useEntities } from '../../runtime';
-
-const MIN_RECORDED_SECONDS = 60;
-const SHORT_SESSION_TOAST = '本次专注时间过短，将不会被记录';
 import type { FocusSession } from '../../types/domain';
 import { focusElapsed, focusEndAt } from './focusClock';
+
+const MIN_RECORDED_SECONDS = 60;
 
 export function useFocusSession() {
   const sessions = useEntities('focusSession');
@@ -38,7 +38,7 @@ export function useFocusSession() {
     setBusy(true);
     try {
       await deleteEntity('focusSession', id);
-      setToast(SHORT_SESSION_TOAST);
+      setToast(t('views.focus.shortSession'));
       window.clearTimeout(toastTimer.current);
       toastTimer.current = window.setTimeout(() => setToast(''), 3000);
       return true;
@@ -78,7 +78,7 @@ export function useFocusSession() {
   function start(mode: FocusSession['mode'], minutes: number, taskId: string | null) {
     if (active || locked.current) return;
     if (mode === 'pomodoro' && (!Number.isInteger(minutes) || minutes < 1 || minutes > 120)) {
-      setNotice('请输入 1–120 分钟的专注时长。');
+      setNotice(t('views.focus.invalidDuration'));
       return;
     }
     haptics.fire('lift');

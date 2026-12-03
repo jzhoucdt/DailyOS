@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import { animate, AnimatePresence, motion, useIsPresent, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -34,7 +35,8 @@ export function HalfSheet({ open, ...props }: Props) {
   return createPortal(<AnimatePresence>{open && <Panel key="half-sheet" {...props} />}</AnimatePresence>, document.body);
 }
 
-function Panel({ onDismiss, title = '任务详情', children, className, placement = 'side', initialFocus = true, subtleBackdrop = false }: Omit<Props, 'open'>) {
+function Panel({ onDismiss, title, children, className, placement = 'side', initialFocus = true, subtleBackdrop = false }: Omit<Props, 'open'>) {
+  const { t } = useI18n();
   const reduced = useReducedMotion();
   const present = useIsPresent();
   const [compact, setCompact] = useState(() => window.matchMedia?.(mobileQuery).matches ?? window.innerWidth < 768);
@@ -203,7 +205,7 @@ function Panel({ onDismiss, title = '任务详情', children, className, placeme
     <motion.div className={`absolute inset-0 pointer-events-auto ${subtleBackdrop ? 'bg-[color:color-mix(in_srgb,var(--text-primary)_18%,transparent)]' : 'bg-[color:color-mix(in_srgb,var(--text-primary)_35%,transparent)] backdrop-blur-sm'}`} aria-hidden="true"
       initial={{ opacity: 0 }} animate={{ opacity: expanded ? .35 : 1 }} exit={{ opacity: 0 }}
       transition={{ duration: reduced ? 0 : .18 }} onClick={() => void dismiss()} />
-    <motion.section ref={panel} role="dialog" aria-modal="true" aria-label={title} data-sheet-dialog="45" tabIndex={-1}
+    <motion.section ref={panel} role="dialog" aria-modal="true" aria-label={title ?? t('tasks.details')} data-sheet-dialog="45" tabIndex={-1}
       className={`${centered ? 'relative' : 'absolute'} pointer-events-auto flex flex-col overflow-hidden border border-[color:var(--border-hairline)] bg-[color:var(--surface)] text-[color:var(--text-primary)] shadow-[var(--card-shadow)] focus:outline-none ${centered
         ? 'my-auto w-full max-h-[86dvh] max-w-[440px] rounded-2xl shadow-2xl'
         : bottomPlacement
@@ -213,7 +215,7 @@ function Panel({ onDismiss, title = '任务详情', children, className, placeme
       transition={reduced ? { duration: 0 } : spring}
       style={compact ? { height, bottom } : centered ? undefined : bottomPlacement ? { height: 'min(82dvh, 740px)' } : undefined}>
       {compact && <button type="button" className="grid min-h-7 w-full shrink-0 touch-none place-items-center active:scale-[0.97]"
-        aria-label={expanded ? '收起详情' : '展开详情'} aria-expanded={expanded}
+        aria-label={expanded ? t('tasks.collapseDetails') : t('tasks.expandDetails')} aria-expanded={expanded}
         onClick={(event) => { if (!skipClick.current || event.detail === 0) settle(!expanded); }}
         onPointerDown={pointerDown} onPointerMove={(event) => {
           if (drag.current && Math.abs(event.clientY - drag.current.startY) > 6) skipClick.current = true;
@@ -223,7 +225,7 @@ function Panel({ onDismiss, title = '任务详情', children, className, placeme
         onLostPointerCapture={(event) => finish(event.pointerId, event.timeStamp, true)}>
         <span className="h-1 w-9 rounded-full bg-[#A9ADB6] dark:bg-[color:var(--text-muted)]" />
       </button>}
-      {error && <p role="alert" className="px-4 py-1.5 text-xs text-[color:var(--priority-high)]">保存失败，请重试。</p>}
+      {error && <p role="alert" className="px-4 py-1.5 text-xs text-[color:var(--priority-high)]">{t('tasks.saveFailed')}</p>}
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain [scrollbar-width:none] pb-[env(safe-area-inset-bottom)]" ref={scroll}>{children}</div>
     </motion.section>
   </div>;

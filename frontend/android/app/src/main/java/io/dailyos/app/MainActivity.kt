@@ -109,7 +109,7 @@ class MainActivity : BridgeActivity() {
         }
 
         lastBackPressAt = now
-        Toast.makeText(this, "再按一次退出 DailyOS", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, R.string.press_back_to_exit, Toast.LENGTH_SHORT).show()
     }
 
     private companion object {

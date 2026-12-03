@@ -1,3 +1,4 @@
+import { formatDate, t } from '../i18n';
 import type { Task } from '../types/domain';
 
 export interface ReminderTiming {
@@ -45,7 +46,8 @@ function dayNumber(date: Date, zone?: string): number {
 function dayLabel(day: number, today: number): string {
   const diff = (day - today) / 86_400_000;
   const date = new Date(day);
-  return diff === 0 ? '今天' : diff === 1 ? '明天' : diff === -1 ? '昨天' : `${date.getUTCMonth() + 1}月${date.getUTCDate()}日`;
+  return diff === 0 ? t('views.common.today') : diff === 1 ? t('views.common.tomorrow') : diff === -1 ? t('views.common.yesterday')
+    : formatDate(date, { timeZone: 'UTC', month: 'short', day: 'numeric' });
 }
 
 export function formatReminderTime(timing: ReminderTiming, now = new Date()): string {
@@ -55,7 +57,7 @@ export function formatReminderTime(timing: ReminderTiming, now = new Date()): st
   const today = dayNumber(now, display.timezone);
   const startDay = dayNumber(start, display.timezone);
   const label = dayLabel(startDay, today);
-  if (timing.isAllDay) return `${label}, 全天`;
+  if (timing.isAllDay) return t('views.reminder.allDay', { date: label });
 
   const end = timing.endAt ? new Date(timing.endAt) : null;
   const startLabel = `${label}, ${clock(start)}`;

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient } from '../../../runtime';
 
 export const authPath = '/api/v1/auth';
-export const PARTIAL_FAILURE_MESSAGE = '部分登录安全信息暂时无法读取。';
 
 export interface ServerSession {
   id: string;
@@ -37,6 +36,7 @@ export interface SecurityData {
   tokensStatus: LoadStatus;
   setSessions: (update: (current: ServerSession[]) => ServerSession[]) => void;
   setTokens: (update: (current: Pat[]) => Pat[]) => void;
+  revokeOtherSessions: () => Promise<number>;
   retrySessions: () => void;
   retryTokens: () => void;
 }
@@ -71,5 +71,11 @@ function useSecurityList<T>(endpoint: 'sessions' | 'pats') {
 export function useSecurityData(): SecurityData {
   const [sessions, sessionsStatus, setSessions, retrySessions] = useSecurityList<ServerSession>('sessions');
   const [tokens, tokensStatus, setTokens, retryTokens] = useSecurityList<Pat>('pats');
-  return { sessions, tokens, sessionsStatus, tokensStatus, setSessions, setTokens, retrySessions, retryTokens };
+  const revokeOtherSessions = useCallback(async () => {
+    const { revoked_count } = await apiClient.revokeOtherSessions();
+    retrySessions();
+    return revoked_count;
+  }, [retrySessions]);
+
+  return { sessions, tokens, sessionsStatus, tokensStatus, setSessions, setTokens, revokeOtherSessions, retrySessions, retryTokens };
 }

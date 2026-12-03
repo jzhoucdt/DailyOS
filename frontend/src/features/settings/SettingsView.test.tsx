@@ -1,3 +1,4 @@
+import { useI18nStore } from '../../i18n';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -84,6 +85,7 @@ describe('SettingsView', () => {
 
   const entry = (id: string) => container.querySelector<HTMLButtonElement>(`[data-section="${id}"]`);
   const entryIds = () => Array.from(container.querySelectorAll('[data-section]')).map((node) => node.getAttribute('data-section'));
+  const button = (label: string) => [...container.querySelectorAll('button')].find((item) => item.textContent?.trim() === label);
   const click = (element: Element | null | undefined) => act(async () => { element?.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
   const press = (element: Element | null, key: string) => act(async () => { element?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })); });
   const mount = async () => {
@@ -106,6 +108,7 @@ describe('SettingsView', () => {
     });
     setWidth(1024);
     window.localStorage.clear();
+    useI18nStore.getState().setLanguage('zh-CN');
     container = document.createElement('div');
     document.body.append(container);
     root = createRoot(container);
@@ -115,6 +118,20 @@ describe('SettingsView', () => {
     await act(async () => root.unmount());
     container.remove();
     setWidth(1024);
+  });
+
+  it('changes the Appearance language and refreshes its summary', async () => {
+    setWidth(500);
+    await mount();
+    await click(entry('appearance'));
+    expect(button('简体中文')?.getAttribute('aria-pressed')).toBe('true');
+    await click(button('English'));
+    expect(button('English')?.getAttribute('aria-pressed')).toBe('true');
+    expect(button('Simplified Chinese')).toBeDefined();
+    expect(button('Follow System')).toBeDefined();
+    await click(container.querySelector('[aria-label="Back to settings"]'));
+    expect(entry('appearance')?.textContent).toContain('English');
+    expect(container.querySelector('h1')?.textContent).toBe('Settings');
   });
 
   describe('entries match getVisibleSections (T1, T9)', () => {
@@ -190,7 +207,6 @@ describe('SettingsView', () => {
   describe('detail open and back (T3)', () => {
     it('requires confirmation before revoking the current profile session', async () => {
       await mount();
-      const button = (label: string) => [...container.querySelectorAll('button')].find((item) => item.textContent?.trim() === label);
       await click(button('退出登录'));
       expect(mocks.revokeSession).not.toHaveBeenCalled();
       await click(button('取消'));

@@ -71,6 +71,7 @@ async def get_current_user(
     if user is None:
         raise unauthorized
     device.last_active_at = datetime.now(UTC)
+    request.state.current_session_id = device.id
     return user
 
 

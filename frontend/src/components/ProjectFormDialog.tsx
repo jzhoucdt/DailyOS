@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import { useState, type FormEvent } from 'react';
 import { ColorPicker } from './ColorPicker';
 import { HalfSheet } from './HalfSheet';
@@ -11,7 +12,8 @@ interface Props {
 }
 
 export function ProjectFormDialog({ open, initial, onSave, onClose }: Props) {
-  const title = initial ? '编辑清单' : '添加清单';
+  const { t } = useI18n();
+  const title = initial ? t('tasks.editList') : t('tasks.addList');
   return (
     <HalfSheet open={open} onDismiss={onClose} title={title} placement='bottom'>
       <ProjectForm title={title} initial={initial} onSave={onSave} onClose={onClose} />
@@ -20,6 +22,7 @@ export function ProjectFormDialog({ open, initial, onSave, onClose }: Props) {
 }
 
 function ProjectForm({ title, initial, onSave, onClose }: Omit<Props, 'open'> & { title: string }) {
+  const { t } = useI18n();
   const [name, setName] = useState(initial?.name ?? '');
   const [color, setColor] = useState(initial?.color ?? '#5A4FD8');
   const [busy, setBusy] = useState(false);
@@ -35,7 +38,7 @@ function ProjectForm({ title, initial, onSave, onClose }: Omit<Props, 'open'> & 
       await onSave(clean, color);
       onClose();
     } catch (caught) {
-      setError(caught instanceof Error && caught.message ? caught.message : '保存失败，请重试。');
+      setError(caught instanceof Error && caught.message ? caught.message : t('tasks.saveFailed'));
     } finally {
       setBusy(false);
     }
@@ -45,19 +48,19 @@ function ProjectForm({ title, initial, onSave, onClose }: Omit<Props, 'open'> & 
     <form onSubmit={(event) => void submit(event)} className='px-5 pt-2 pb-5 space-y-4'>
       <h2 className='text-sm font-semibold text-[color:var(--text-primary)]'>{title}</h2>
       <label className='block space-y-1.5'>
-        <span className='text-xs text-[color:var(--text-secondary)]'>名称</span>
+        <span className='text-xs text-[color:var(--text-secondary)]'>{t('tasks.name')}</span>
         <input data-sheet-autofocus type='text' value={name} maxLength={24} onChange={(event) => setName(event.target.value)}
-          placeholder='输入清单名称' aria-label='清单名称'
+          placeholder={t('tasks.listNamePlaceholder')} aria-label={t('tasks.listName')}
           className='w-full rounded-xl bg-[color:var(--surface-inset)] border border-[color:var(--border-hairline)] px-3 py-2 text-13-5 text-[color:var(--text-primary)] placeholder:text-[color:var(--text-muted)] focus:outline-none focus:border-[color:var(--accent)] transition-colors' />
       </label>
       <div className='space-y-1.5'>
-        <span className='text-xs text-[color:var(--text-secondary)]'>颜色</span>
-        <ColorPicker value={color} onChange={setColor} label='清单颜色' />
+        <span className='text-xs text-[color:var(--text-secondary)]'>{t('tasks.color')}</span>
+        <ColorPicker value={color} onChange={setColor} label={t('tasks.listColor')} />
       </div>
       {error && <p role='alert' className='text-xs text-[color:var(--priority-high)]'>{error}</p>}
       <div className='flex justify-end gap-2'>
-        <button type='button' onClick={onClose} className='px-3.5 py-1.5 rounded-lg text-xs font-medium text-[color:var(--text-secondary)] hover:bg-[color:var(--surface-hover)] outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] transition-colors'>关闭</button>
-        <button type='submit' disabled={!name.trim() || busy} className='px-3.5 py-1.5 rounded-lg bg-[color:var(--accent)] text-[color:var(--on-accent)] text-xs font-medium hover:opacity-90 disabled:opacity-40 outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] active:scale-[0.97] transition-all'>保存</button>
+        <button type='button' onClick={onClose} className='px-3.5 py-1.5 rounded-lg text-xs font-medium text-[color:var(--text-secondary)] hover:bg-[color:var(--surface-hover)] outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] transition-colors'>{t('tasks.close')}</button>
+        <button type='submit' disabled={!name.trim() || busy} className='px-3.5 py-1.5 rounded-lg bg-[color:var(--accent)] text-[color:var(--on-accent)] text-xs font-medium hover:opacity-90 disabled:opacity-40 outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] active:scale-[0.97] transition-all'>{t('tasks.save')}</button>
       </div>
     </form>
   );

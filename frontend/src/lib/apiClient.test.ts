@@ -67,4 +67,15 @@ describe('ApiClient request lifecycle', () => {
     expect(client.getAccessToken()).toBeUndefined();
     expect(localStorage.getItem('dailyos-api-session')).toBeNull();
   });
+
+  it('revokes other sessions without clearing current credentials', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({ revoked_count: 2 }));
+    const client = new ApiClient({ baseUrl, fetch, tokens, persistSession: true });
+    await expect(client.revokeOtherSessions()).resolves.toEqual({ revoked_count: 2 });
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(String(url)).toBe(`${baseUrl}/api/v1/auth/sessions/revoke-others`);
+    expect(init?.method).toBe('POST');
+    expect(new Headers(init?.headers).get('Authorization')).toBe(`Bearer ${accessToken}`);
+    expect(client.getAccessToken()).toBe(accessToken);
+  });
 });

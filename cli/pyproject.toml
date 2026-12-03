@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dailyos-cli"
-version = "0.1.10"
+version = "0.1.11"
 description = "The DailyOS command-line client for the DailyOS MCP endpoint"
 readme = "README.md"
 requires-python = ">=3.11"

@@ -1,3 +1,4 @@
+import { useI18n } from '../../../i18n';
 import type { VisibleGroup } from '../nav/settingsNav';
 import type { SectionId } from '../sections';
 import type { SectionSummary } from '../summary/getSectionSummary';
@@ -9,8 +10,9 @@ export function SettingsList({ groups, summaries, onOpen }: {
   summaries: Partial<Record<SectionId, SectionSummary>>;
   onOpen: (id: SectionId) => void;
 }) {
+  const { t } = useI18n();
   return (
-    <div className='grid gap-4' role='list' aria-label='设置分区'>
+    <div className='grid gap-4' role='list' aria-label={t('settings.sections')}>
       {groups.map((group) => (
         <div key={group.group} className='grid gap-1.5' role='listitem'>
           <p className={`px-1 tracking-wide ${caption}`}>{group.label}</p>

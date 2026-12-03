@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import type { TimeRange } from './timeline';
 
 /** 已放弃幽灵层的噪音上界：同一天最多原位画 3 块；同一 30 分钟窗口只画 1 块，其余收进 chip。 */
@@ -52,7 +53,7 @@ export function layoutGhostDay<T extends GhostItem>(items: readonly T[], folds: 
 
 /** chip 文案：有原位块时是「+N 已放弃」（超出部分），否则是「已放弃 N」。 */
 export function ghostChipText(chipCount: number, inPlaceCount: number): string {
-  return inPlaceCount > 0 ? `+${chipCount} 已放弃` : `已放弃 ${chipCount}`;
+  return inPlaceCount > 0 ? t('calendar.moreAbandoned', { count: chipCount }) : t('calendar.abandonedCount', { count: chipCount });
 }
 
 /** 跨天多段共享同一 task.id：恢复按 id 去重，一次处理。 */

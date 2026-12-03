@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { compareSemver } from './appUpdater';
 import { GITEE_RELEASES_PAGE, GITHUB_RELEASES_PAGE, type LatestRelease } from './releaseCheck';
 import type { VersionCheckResult } from './versionCheck';
@@ -27,8 +28,8 @@ function releaseLink(latest: LatestRelease | null, minVersion: string | null): s
 /** Short server-version label for Settings -> About; null when the server status is unknown. */
 export function describeServer(result: VersionCheckResult | null): string | null {
   if (!result) return null;
-  if (result.server) return `服务端 v${result.server}`;
-  return result.legacy ? `服务端 旧版本 (< ${LEGACY_SERVER_BELOW})` : null;
+  if (result.server) return t('version.server', { version: result.server });
+  return result.legacy ? t('version.legacy', { version: LEGACY_SERVER_BELOW }) : null;
 }
 
 /** Pure: maps a check result to the copy shown in the banner and in Settings -> About. null = nothing to say. */
@@ -36,24 +37,24 @@ export function describeVersion(result: VersionCheckResult | null): VersionNotic
   if (!result) return null;
   const { state, server, latest, legacy } = result;
   if (state === 'server-upgrade' && latest && (server || legacy)) {
-    const host = server ? `当前服务端 v${server}` : '当前服务端版本较旧';
+    const host = server ? t('version.currentServer', { version: server }) : t('version.olderServer');
     return {
       state, id: hintId(state, latest.version), tone: 'warn', copyCommand: UPGRADE_COMMAND,
-      message: `发现新版本 v${latest.version}（${host}），请先升级服务端（${UPGRADE_COMMAND}），再更新桌面/手机客户端`,
-      linkLabel: '查看更新日志', linkUrl: releaseLink(latest, null),
+      message: t('version.serverUpgrade', { version: latest.version, host, command: UPGRADE_COMMAND }),
+      linkLabel: t('version.changeLog'), linkUrl: releaseLink(latest, null),
     };
   }
   if (state === 'client-upgrade' && server) {
     return {
       state, id: hintId(state, server), tone: 'info', copyCommand: null,
-      message: `服务端已升级至 v${server}，点击前往下载最新客户端`,
-      linkLabel: '前往下载', linkUrl: releaseLink(latest, server),
+      message: t('version.clientUpgrade', { version: server }),
+      linkLabel: t('version.download'), linkUrl: releaseLink(latest, server),
     };
   }
   if (state === 'client-ahead' && (server || legacy)) {
     return {
       state, id: hintId(state, server ?? 'legacy'), tone: 'info', copyCommand: null,
-      message: '当前客户端版本高于服务端，建议尽快升级服务端以启用全部新功能',
+      message: t('version.clientAhead'),
       linkLabel: null, linkUrl: null,
     };
   }

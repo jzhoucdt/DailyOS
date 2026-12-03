@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { Task } from '../types/domain';
 import { splitReminderOffsets } from '../features/tasks/reminderMeta';
 import { cancelTaskNotification, scheduleTaskNotification } from './androidBridge';
@@ -102,7 +103,7 @@ export async function deliverReminder(reminder: Reminder, desktop: boolean, styl
   if (!result || result.fallback) result = await attempt(reminderNotificationBody(timing, body));
 
   if (!result || result.fallback) {
-    const reason = result?.reason || '自绘提醒窗口创建失败';
+    const reason = result?.reason || t('views.reminder.nativeWindowFailed');
     console.error('DailyOS self-drawn reminder window unavailable:', reason);
     setReminderDiagnostic(reason);
     return;

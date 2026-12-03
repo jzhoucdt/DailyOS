@@ -1,3 +1,4 @@
+import { useI18n } from '../../../i18n';
 import { useRef, type KeyboardEvent } from 'react';
 import type { VisibleGroup } from '../nav/settingsNav';
 import type { SectionId } from '../sections';
@@ -11,6 +12,7 @@ export function SettingsMenu({ groups, selected, summaries, onSelect }: {
   summaries: Partial<Record<SectionId, SectionSummary>>;
   onSelect: (id: SectionId) => void;
 }) {
+  const { t } = useI18n();
   const refs = useRef(new Map<SectionId, HTMLButtonElement>());
   const order = groups.flatMap((group) => group.items.map((item) => item.id));
 
@@ -30,7 +32,7 @@ export function SettingsMenu({ groups, selected, summaries, onSelect }: {
   }
 
   return (
-    <nav aria-label='设置分区' className='grid h-full min-h-0 content-start gap-3 overflow-y-auto overscroll-contain pr-1' onKeyDown={onKeyDown}>
+    <nav aria-label={t('settings.sections')} className='grid h-full min-h-0 content-start gap-3 overflow-y-auto overscroll-contain pr-1' onKeyDown={onKeyDown}>
       {groups.map((group) => (
         <div key={group.group} className='grid gap-1'>
           <p className={`px-3 tracking-wide ${caption}`}>{group.label}</p>

@@ -1,3 +1,4 @@
+import { formatDate, useI18n } from '../i18n';
 import React, { useState } from 'react';
 import {
   Calendar as CalendarIcon,
@@ -9,6 +10,8 @@ import {
   Timer,
 } from 'lucide-react';
 import type { Task } from '../types';
+import { calendarOffset } from '../features/calendar/calendarData';
+import { getDayMeta } from '../utils/calendarLayout';
 import wallpaperDark from '../assets/images/wallpaper_morandi_dark_1795956949250.jpg';
 import wallpaperLight from '../assets/images/wallpaper_morandi_light_1795956948488.jpg';
 import { dayKey, formatDay, lunarDay } from '../utils/viewData';
@@ -45,6 +48,8 @@ export const WidgetsPreviewView: React.FC<WidgetsPreviewViewProps> = ({
   onToggleFocus,
   isMobile = false,
 }) => {
+  const { t } = useI18n();
+  const todayBadge = getDayMeta(calendarOffset(today)).badge;
   const [opacity, setOpacity] = useState(68);
   const [wallpaperChoice, setWallpaperChoice] = useState<'auto' | 'light' | 'dark'>('auto');
   const [widgetQuickTitle, setWidgetQuickTitle] = useState('');
@@ -77,7 +82,7 @@ export const WidgetsPreviewView: React.FC<WidgetsPreviewViewProps> = ({
       priority: 'none',
       listId: 'inbox',
       dueDate: dayKey(today),
-      dueLabel: '今天',
+      dueLabel: t('views.common.today'),
       lunarTag: lunarDay(today),
       tags: [],
       subtasks: [],
@@ -97,10 +102,10 @@ export const WidgetsPreviewView: React.FC<WidgetsPreviewViewProps> = ({
       <div className="flex flex-wrap items-end justify-between gap-4 mb-5 shrink-0">
         <div>
           <h1 className="text-22 font-semibold tracking-tight text-[color:var(--text-primary)]">
-            小组件预览
+            {t('views.widget.preview')}
           </h1>
           <p className="text-13 text-[color:var(--text-secondary)] mt-0.5">
-            双端磨砂玻璃透明组件 · 支持直接勾选完成与实时不透明度调节
+            {t('views.widget.previewDescription')}
           </p>
         </div>
 
@@ -111,7 +116,7 @@ export const WidgetsPreviewView: React.FC<WidgetsPreviewViewProps> = ({
               htmlFor="widget-opacity-slider"
               className="text-xs font-medium text-[color:var(--text-secondary)] whitespace-nowrap"
             >
-              磨砂不透明度
+              {t('views.widget.frostedOpacity')}
             </label>
             <input
               id="widget-opacity-slider"
@@ -132,9 +137,9 @@ export const WidgetsPreviewView: React.FC<WidgetsPreviewViewProps> = ({
           <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[color:var(--surface-inset)]">
             {(
               [
-                { id: 'auto', label: '随主题' },
-                { id: 'light', label: '晨雾壁纸' },
-                { id: 'dark', label: '暮山壁纸' },
+                { id: 'auto', label: t('views.widget.followTheme') },
+                { id: 'light', label: t('views.widget.lightWallpaper') },
+                { id: 'dark', label: t('views.widget.darkWallpaper') },
               ] as const
             ).map((opt) => (
               <button
@@ -164,7 +169,7 @@ export const WidgetsPreviewView: React.FC<WidgetsPreviewViewProps> = ({
           {!imgFailed && (
             <img
               src={backdropUrl}
-              alt="莫兰迪桌面模拟壁纸"
+              alt={t('views.widget.wallpaperAlt')}
               referrerPolicy="no-referrer"
               onError={() => setImgFailed(true)}
               className="w-full h-full object-cover transition-opacity duration-500"
@@ -190,7 +195,7 @@ export const WidgetsPreviewView: React.FC<WidgetsPreviewViewProps> = ({
           <div className="space-y-2.5">
             <div className="inline-flex items-center gap-1.5 text-xs font-medium text-white drop-shadow-xs">
               <Monitor className="w-3.5 h-3.5" />
-              <span>Windows 桌面透明清单组件</span>
+              <span>{t('views.widget.windowsWidget')}</span>
             </div>
 
             <div
@@ -203,7 +208,7 @@ export const WidgetsPreviewView: React.FC<WidgetsPreviewViewProps> = ({
             >
               <div className="flex items-center justify-between mb-3.5">
                 <div>
-                  <div className="text-15 font-semibold">今日待办 · 日序</div>
+                  <div className="text-15 font-semibold">{t('views.widget.paperTodo')}</div>
                   <div
                     className="text-11-5 mt-0.5 tabular-nums"
                     style={{ color: widgetTextSecondary }}
@@ -215,7 +220,7 @@ export const WidgetsPreviewView: React.FC<WidgetsPreviewViewProps> = ({
                   className="text-xs font-mono-num font-semibold"
                   style={{ color: 'var(--accent)' }}
                 >
-                  {todayTasks.filter((t) => !t.completed).length} 待完成
+                  {t('views.widget.pending', { count: todayTasks.filter((task) => !task.completed).length })}
                 </span>
               </div>
 
@@ -230,7 +235,7 @@ export const WidgetsPreviewView: React.FC<WidgetsPreviewViewProps> = ({
                       checked={task.completed}
                       priority={task.priority}
                       onChange={() => onToggleTask(task.id)}
-                      label={`桌面组件勾选 ${task.title}`}
+                      label={t('views.widget.desktopCheck', { title: task.title })}
                     />
                     <span
                       className={`flex-1 text-13 truncate ${
@@ -243,7 +248,7 @@ export const WidgetsPreviewView: React.FC<WidgetsPreviewViewProps> = ({
                       className="text-11 tabular-nums shrink-0"
                       style={{ color: widgetTextSecondary }}
                     >
-                      {task.dueLabel.split(' · ')[1] || '今天'}
+                      {task.dueLabel.split(' · ')[1] || t('views.common.today')}
                     </span>
                   </div>
                 ))}
@@ -262,7 +267,7 @@ export const WidgetsPreviewView: React.FC<WidgetsPreviewViewProps> = ({
                   type="text"
                   value={widgetQuickTitle}
                   onChange={(e) => setWidgetQuickTitle(e.target.value)}
-                  placeholder="快速记一条今日待办..."
+                  placeholder={t('views.widget.quickAdd')}
                   className="flex-1 bg-transparent text-xs focus:outline-none placeholder:opacity-60"
                   style={{ color: widgetTextPrimary }}
                 />
@@ -271,7 +276,7 @@ export const WidgetsPreviewView: React.FC<WidgetsPreviewViewProps> = ({
                     type="submit"
                     className="text-11 font-medium px-2 py-0.5 rounded-md bg-[color:var(--accent)] text-[color:var(--on-accent)]"
                   >
-                    添加
+                    {t('views.common.add')}
                   </button>
                 )}
               </form>
@@ -282,7 +287,7 @@ export const WidgetsPreviewView: React.FC<WidgetsPreviewViewProps> = ({
           <div className="space-y-2.5">
             <div className="inline-flex items-center gap-1.5 text-xs font-medium text-white drop-shadow-xs">
               <Smartphone className="w-3.5 h-3.5" />
-              <span>Android 桌面微件组 (4×2 + 2×2)</span>
+              <span>{t('views.widget.androidWidgets')}</span>
             </div>
 
             <div className="space-y-4">
@@ -302,7 +307,7 @@ export const WidgetsPreviewView: React.FC<WidgetsPreviewViewProps> = ({
                       className="text-11 font-semibold"
                       style={{ color: '#E54D42' }}
                     >
-                      周三 · 班
+                      {formatDate(today, { weekday: 'short' })} · {t(todayBadge === 'off' ? 'calendar.offDay' : 'calendar.workDay')}
                     </span>
                     <CalendarIcon
                       className="w-3.5 h-3.5"
@@ -317,7 +322,7 @@ export const WidgetsPreviewView: React.FC<WidgetsPreviewViewProps> = ({
                       className="text-11-5 mt-1.5"
                       style={{ color: widgetTextSecondary }}
                     >
-                      {today.getMonth() + 1}月 · {lunarDay(today)}
+                      {formatDate(today, { month: 'long' })} · {lunarDay(today)}
                     </div>
                   </div>
                   <div
@@ -327,7 +332,7 @@ export const WidgetsPreviewView: React.FC<WidgetsPreviewViewProps> = ({
                       color: widgetTextSecondary,
                     }}
                   >
-                    {nextTask ? `下项：${nextTask.title}` : '暂无待办'}
+                    {nextTask ? t('views.widget.nextTask', { title: nextTask.title }) : t('views.widget.noTasks')}
                   </div>
                 </div>
 
@@ -345,7 +350,7 @@ export const WidgetsPreviewView: React.FC<WidgetsPreviewViewProps> = ({
                       className="text-11 font-semibold"
                       style={{ color: '#2DBE60' }}
                     >
-                      {focusRunning ? '专注进行中' : '番茄就绪'}
+                      {focusRunning ? t('views.widget.focusRunning') : t('views.widget.pomodoroReady')}
                     </span>
                     <Timer
                       className="w-3.5 h-3.5"
@@ -361,7 +366,7 @@ export const WidgetsPreviewView: React.FC<WidgetsPreviewViewProps> = ({
                       className="text-11 mt-1.5 truncate"
                       style={{ color: widgetTextSecondary }}
                     >
-                      {focusTaskTitle ?? '自由专注'}
+                      {focusTaskTitle ?? t('views.focus.freeFocus')}
                     </div>
                   </div>
 
@@ -374,12 +379,12 @@ export const WidgetsPreviewView: React.FC<WidgetsPreviewViewProps> = ({
                     {focusRunning ? (
                       <>
                         <Pause className="w-3 h-3" />
-                        <span>暂停番茄</span>
+                        <span>{t('views.widget.pausePomodoro')}</span>
                       </>
                     ) : (
                       <>
                         <Play className="w-3 h-3 fill-current" />
-                        <span>立即开始</span>
+                        <span>{t('views.widget.startPomodoro')}</span>
                       </>
                     )}
                   </button>
@@ -396,12 +401,12 @@ export const WidgetsPreviewView: React.FC<WidgetsPreviewViewProps> = ({
                 }}
               >
                 <div className="flex items-center justify-between mb-2.5">
-                  <span className="text-xs font-semibold">今日清单 · 快捷勾选</span>
+                  <span className="text-xs font-semibold">{t('views.widget.todoChecklist')}</span>
                   <span
                     className="text-11 tabular-nums"
                     style={{ color: widgetTextSecondary }}
                   >
-                    已同步至手机桌面
+                    {t('views.widget.syncedToPhone')}
                   </span>
                 </div>
                 <div className="space-y-1.5">
@@ -412,7 +417,7 @@ export const WidgetsPreviewView: React.FC<WidgetsPreviewViewProps> = ({
                         checked={task.completed}
                         priority={task.priority}
                         onChange={() => onToggleTask(task.id)}
-                        label={`安卓组件勾选 ${task.title}`}
+                        label={t('views.widget.androidCheck', { title: task.title })}
                       />
                       <span
                         className={`text-xs truncate flex-1 ${
@@ -443,11 +448,11 @@ export const WidgetsPreviewView: React.FC<WidgetsPreviewViewProps> = ({
           >
             <div className="flex items-center gap-2 font-medium">
               <span className="w-2 h-2 rounded-xs bg-[color:var(--accent)]" />
-              <span>日序桌面组件引擎</span>
+              <span>{t('views.widget.widgetEngine')}</span>
             </div>
             <div className="flex items-center gap-4 tabular-nums opacity-80">
-              <span>已贴靠桌面 · 穿透模式关闭</span>
-              <span>{today.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })} · {dayKey(today).replaceAll('-', '/')}</span>
+              <span>{t('views.widget.docked')}</span>
+              <span>{formatDate(today, { hour: 'numeric', minute: '2-digit' })} · {formatDate(today, { year: 'numeric', month: 'numeric', day: 'numeric' })}</span>
             </div>
           </div>
         )}

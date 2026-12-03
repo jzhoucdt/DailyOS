@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DailyOS</string>
+    <string name="press_back_to_exit">Press Back again to exit DailyOS</string>
+
+    <string name="reminder_channel_name">DailyOS reminders</string>
+    <string name="reminder_default_title">DailyOS reminder</string>
+    <string name="reminder_action_complete">Complete</string>
+    <string name="reminder_action_snooze">Snooze</string>
+    <string name="reminder_today">Today</string>
+    <string name="reminder_tomorrow">Tomorrow</string>
+    <string name="reminder_all_day">%1$s, all day</string>
+    <string name="reminder_timed">%1$s, %2$s</string>
+    <string name="reminder_with_note">%1$s · %2$s</string>
+    <string name="reminder_with_expanded_note">%1$s\n%2$s</string>
+
+    <string name="widget_today_tasks_name">Today’s tasks</string>
+    <string name="widget_today_tasks_description">View and complete today’s tasks</string>
+    <string name="widget_today_tasks_heading">Today</string>
+    <string name="widget_task_default_title">Task</string>
+    <string name="widget_mini_calendar_name">Mini calendar</string>
+    <string name="widget_mini_calendar_description">See the date and your focus status</string>
+    <string name="widget_focus_status">Focus status</string>
+    <string name="widget_focus_running">Focusing</string>
+    <string name="widget_focus_paused">Focus paused</string>
+    <string name="widget_focus_idle">No active focus</string>
+</resources>

@@ -1,3 +1,4 @@
+import { useI18n } from '../../i18n';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { isAndroidCapacitor } from '../../native/androidBridge';
 import { isTauri } from '../../native/tauriBridge';
@@ -20,6 +21,7 @@ export function SettingsView({ avatarUrl, avatarCustom, onChangeAvatar }: {
   avatarCustom: boolean;
   onChangeAvatar: (file: File) => Promise<void>;
 }) {
+  const { t } = useI18n();
   const [feedback, setFeedback] = useState<string>();
   const [updateVersion, setUpdateVersion] = useState<string | null>(null);
   const closeFeedback = useCallback(() => setFeedback(undefined), []);
@@ -28,7 +30,7 @@ export function SettingsView({ avatarUrl, avatarCustom, onChangeAvatar }: {
   const notifySupported = isAndroid || webTaskReminderPermission() !== 'unsupported';
   const env = useMemo<SettingsEnv>(() => ({ isDesktop, isAndroid, notifySupported }), [isDesktop, isAndroid, notifySupported]);
   const visible = useMemo(() => getVisibleSections(env), [env]);
-  const groups = useMemo(() => groupSections(visible), [visible]);
+  const groups = groupSections(visible);
   const ids = useMemo(() => visible.map((section) => section.id), [visible]);
 
   const nav = useSettingsNav(visible);
@@ -42,7 +44,7 @@ export function SettingsView({ avatarUrl, avatarCustom, onChangeAvatar }: {
       avatarUrl={avatarUrl} avatarCustom={avatarCustom} onChangeAvatar={onChangeAvatar}
       onBack={nav.back} onUpdateFound={setUpdateVersion} />
   );
-  const title = <header className='mb-5 shrink-0'><h1 className='text-22 font-semibold tracking-tight text-[color:var(--text-primary)]'>设置</h1></header>;
+  const title = <header className='mb-5 shrink-0'><h1 className='text-22 font-semibold tracking-tight text-[color:var(--text-primary)]'>{t('settings.title')}</h1></header>;
   const wide = nav.isWide && nav.selected;
 
   return (

@@ -1,3 +1,4 @@
+import { formatDate, useI18n } from '../i18n';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
@@ -70,31 +71,31 @@ interface TasksViewProps {
   onOpenMenu?: () => void;
 }
 
-const LIST_HEADERS = {
+const listHeaders = (t: ReturnType<typeof useI18n>['t']) => ({
   inbox: {
-    title: '收集箱',
-    subtitle: '临时想法与待整理事项',
+    title: t('tasks.inbox'),
+    subtitle: t('tasks.inboxDescription'),
   },
   today: {
-    title: '今天',
+    title: t('calendar.today'),
     subtitle: '',
   },
   next7: {
-    title: '近 7 天',
-    subtitle: '未来 7 天的待办事项',
+    title: t('tasks.nextSevenDays'),
+    subtitle: t('tasks.nextSevenDescription'),
   },
   filter: {
-    title: '筛选器',
-    subtitle: '按日期、优先级、标签、清单与状态组合筛选',
+    title: t('tasks.filters'),
+    subtitle: t('tasks.filtersDescription'),
   },
   abandoned: {
-    title: '已放弃',
-    subtitle: '查看并一键恢复已放弃的任务',
+    title: t('tasks.abandoned'),
+    subtitle: t('tasks.abandonedDescription'),
   },
-};
+});
 
 type UndoNotice = { count: number; expiresAt: number; duration: number; undo: () => Promise<void> };
-const todayLabel = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' });
+
 
 export const TasksView: React.FC<TasksViewProps> = ({
   tasks,
@@ -122,6 +123,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   onToggleHabit,
   onOpenMenu,
 }) => {
+  const { t, locale } = useI18n();
   const [quickTitle, setQuickTitle] = useState('');
   const [pickedTags, setPickedTags] = useState<string[]>([]);
   const [quickPriority, setQuickPriority] = useState<Priority>('none');
@@ -172,7 +174,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const tomorrow = currentDate(1);
   const schedule = useMemo(() => quickSchedule ?? defaultNewTaskRange(activeList === 'today' ? { ...emptyTaskRange, date: today } : emptyTaskRange), [quickSchedule, activeList, today]);
   const [ignoredParse, setIgnoredParse] = useState('');
-  const parsedQuick = useMemo(() => parseNaturalInput(quickTitle), [quickTitle]);
+  const parsedQuick = useMemo(() => parseNaturalInput(quickTitle), [quickTitle, locale]);
   const activeParse = parsedQuick && parsedQuick.label !== ignoredParse ? parsedQuick : null;
   const effectiveSchedule = useMemo<DateTimeRangeValue>(() => (activeParse
     ? { ...schedule, date: activeParse.date ?? schedule.date, startTime: activeParse.startTime ?? schedule.startTime, rrule: activeParse.rrule ?? schedule.rrule }
@@ -258,8 +260,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const completedTasks = filteredTasks.filter((t) => t.completed || t.status === 'abandoned');
   const abandonedCount = completedTasks.filter((t) => t.status === 'abandoned').length;
   const closedLabel = [
-    completedTasks.length - abandonedCount > 0 && `已完成 (${completedTasks.length - abandonedCount})`,
-    abandonedCount > 0 && `已放弃 (${abandonedCount})`,
+    completedTasks.length - abandonedCount > 0 && t('tasks.completedCount', { count: completedTasks.length - abandonedCount }),
+    abandonedCount > 0 && t('tasks.abandonedCount', { count: abandonedCount }),
   ].filter(Boolean).join(' · ');
 
   const handleQuickAdd = async (e: React.FormEvent) => {
@@ -296,7 +298,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
       setQuickList(undefined);
       setShowQuickAdd(false);
     } catch {
-      setError('添加任务失败，请重试。');
+      setError(t('tasks.addFailed'));
     } finally {
       setQuickBusy(false);
     }
@@ -315,7 +317,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
         setCompletionUndo({ count: 1, duration: 3000, expiresAt: Date.now() + 3000, undo });
       }
     } catch {
-      setError('更新任务失败，请重试。');
+      setError(t('tasks.updateFailed'));
     } finally {
       pendingCompletion.current.delete(task.id);
     }
@@ -331,9 +333,9 @@ export const TasksView: React.FC<TasksViewProps> = ({
     try {
       const result = await onRescheduleTask(overdueTasks.map((task) => task.id));
       if (result.count) setRolloverUndo({ ...result, duration: 5000, expiresAt: Date.now() + 5000 });
-      if (result.count < overdueTasks.length) setError('部分任务未顺延，请重试。');
+      if (result.count < overdueTasks.length) setError(t('tasks.partialRollover'));
     } catch {
-      setError('顺延任务失败，请重试。');
+      setError(t('tasks.rolloverFailed'));
     } finally {
       setRolloverBusy(false);
     }
@@ -343,7 +345,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
     if (Date.now() >= notice.expiresAt) return;
     clear();
     try { await notice.undo(); }
-    catch { setError('撤销失败，请重试。'); }
+    catch { setError(t('tasks.undoFailed')); }
   };
 
   const getListDotColor = (listId: Task['listId']) => {
@@ -352,8 +354,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
   };
 
   const getListLabel = (listId: Task['listId']) => {
-    if (listId === 'inbox') return '收集箱';
-    return customLists.find((l) => l.id === listId)?.name || '收集箱';
+    if (listId === 'inbox') return t('tasks.inbox');
+    return customLists.find((l) => l.id === listId)?.name || t('tasks.inbox');
   };
 
   /** The task's first tag drives its primary color; untagged tasks stay a calm neutral slate. */
@@ -364,10 +366,11 @@ export const TasksView: React.FC<TasksViewProps> = ({
     return item ? resolveTagColor(item.id, item.color) : tagColors[first] ?? NEUTRAL_TASK_COLOR;
   };
   const customList = customLists.find((list) => list.id === activeList);
-  const headerInfo = activeTagLabel ? { title: `# ${activeTagLabel.replace(/^#+/, '')}`, subtitle: '带有该标签的任务' } : activeList === 'today'
-    ? { title: '今天', subtitle: todayLabel.format(new Date()) }
-    : activeFilterId ? { title: customFilters.find((filter) => filter.id === activeFilterId)?.name ?? '自定义筛选器', subtitle: '' }
-      : LIST_HEADERS[activeList as keyof typeof LIST_HEADERS] ?? { title: customList?.name ?? '任务', subtitle: customList?.description ?? '' };
+  const headers = listHeaders(t);
+  const headerInfo = activeTagLabel ? { title: `# ${activeTagLabel.replace(/^#+/, '')}`, subtitle: t('tasks.taggedDescription') } : activeList === 'today'
+    ? { title: t('calendar.today'), subtitle: formatDate(new Date(), { month: 'long', day: 'numeric', weekday: 'long' }) }
+    : activeFilterId ? { title: customFilters.find((filter) => filter.id === activeFilterId)?.name ?? t('tasks.customFilter'), subtitle: '' }
+      : headers[activeList as keyof typeof headers] ?? { title: customList?.name ?? t('tasks.title'), subtitle: customList?.description ?? '' };
   const renderTaskRow = (task: Task, overdue = false) => {
     const isSelected = selectedTaskId === task.id;
     const doneSubs = task.subtasks.filter((s) => s.completed).length;
@@ -403,7 +406,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
               e.stopPropagation();
               void toggleTask(task);
             }}
-            label={`完成 ${task.title}`}
+            label={t('tasks.completeNamed', { title: task.title })}
           />
         </div>
 
@@ -421,13 +424,13 @@ export const TasksView: React.FC<TasksViewProps> = ({
               }`}
             >
               <span className="inline-flex items-center gap-1.5">
-                {hasRepeat && <span className="inline-flex items-center gap-0.5 whitespace-nowrap text-[color:var(--text-muted)]"><Repeat2 aria-label="重复任务" className="w-3 h-3" />{describeRepeat(task.rrule)}</span>}
-                {hasReminder && <Bell aria-label="有提醒" className="w-3 h-3 text-[color:var(--text-muted)]" />}
+                {hasRepeat && <span className="inline-flex items-center gap-0.5 whitespace-nowrap text-[color:var(--text-muted)]"><Repeat2 aria-label={t('tasks.repeating')} className="w-3 h-3" />{describeRepeat(task.rrule)}</span>}
+                {hasReminder && <Bell aria-label={t('tasks.hasReminder')} className="w-3 h-3 text-[color:var(--text-muted)]" />}
                 {hasSubtasks ? (
-                  <span className="inline-flex items-center gap-0.5 text-[color:var(--text-muted)]" aria-label={`子任务 ${doneSubs}/${task.subtasks.length}`}>
+                  <span className="inline-flex items-center gap-0.5 text-[color:var(--text-muted)]" aria-label={t('tasks.subtaskProgress', { completed: doneSubs, total: task.subtasks.length })}>
                     <ListChecks className="w-3 h-3" />{doneSubs}/{task.subtasks.length}
                   </span>
-                ) : hasNote ? <FileText aria-label="有备注" className="w-3 h-3 text-[color:var(--text-muted)]" /> : null}
+                ) : hasNote ? <FileText aria-label={t('tasks.hasNote')} className="w-3 h-3 text-[color:var(--text-muted)]" /> : null}
                 {task.dueLabel}
               </span>
             </span>
@@ -472,7 +475,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                   ·
                 </span>
                 <span className="tabular-nums">
-                  子任务 {doneSubs}/{task.subtasks.length}
+                  {t('tasks.subtaskProgress', { completed: doneSubs, total: task.subtasks.length })}
                 </span>
               </>
             )}
@@ -508,22 +511,22 @@ export const TasksView: React.FC<TasksViewProps> = ({
 
   const parsedChip = activeParse ? (
     <span className="inline-flex min-w-0 max-w-full items-center gap-1 self-start rounded-full bg-[color:color-mix(in_srgb,var(--accent)_15%,transparent)] px-2.5 py-0.5 text-11-5 font-medium text-[color:var(--accent)] dark:bg-[color:color-mix(in_srgb,var(--accent)_20%,transparent)] dark:text-[color:var(--accent)]">
-      <span className="truncate">已识别：{activeParse.label}</span>
-      <button type="button" aria-label="忽略识别结果" onClick={() => setIgnoredParse(activeParse.label)} className="grid shrink-0 place-items-center rounded-full hover:opacity-70"><X className="h-3 w-3" /></button>
+      <span className="truncate">{t('tasks.detectedSchedule', { schedule: activeParse.label })}</span>
+      <button type="button" aria-label={t('tasks.ignoreRecognition')} onClick={() => setIgnoredParse(activeParse.label)} className="grid shrink-0 place-items-center rounded-full hover:opacity-70"><X className="h-3 w-3" /></button>
     </span>
   ) : null;
   const currentListId: Task['listId'] = quickList ?? (customLists.some((list) => list.id === activeList) ? activeList : 'inbox');
   const renderMobileQuickAdd = () => (
     <form onSubmit={(event) => void handleQuickAdd(event)} className='flex flex-col gap-3'>
       <div className='relative'>
-        <input ref={quickInput} type='text' value={quickTitle} {...hashTags.bind} placeholder='准备做什么？' aria-label='任务标题' enterKeyHint='send'
+        <input ref={quickInput} type='text' value={quickTitle} {...hashTags.bind} placeholder={t('tasks.quickPrompt')} aria-label={t('tasks.taskTitle')} enterKeyHint='send'
           className='w-full bg-transparent py-1 text-17 font-medium text-[color:var(--text-primary)] placeholder:text-[color:var(--text-muted)] focus:outline-none' />
         {hashTags.popover}
       </div>
       {parsedChip}
       {showNote && (
         <div className='relative'>
-          <input ref={noteHashTags.ref} type='text' value={quickNote} {...noteHashTags.bind} placeholder='添加备注（可选）...' aria-label='备注'
+          <input ref={noteHashTags.ref} type='text' value={quickNote} {...noteHashTags.bind} placeholder={t('tasks.optionalNote')} aria-label={t('tasks.note')}
             className='w-full bg-transparent text-14 text-[color:var(--text-primary)] placeholder:text-[color:var(--text-muted)] focus:outline-none' />
           {noteHashTags.popover}
         </div>
@@ -536,7 +539,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
             return (
               <span key={name} className='inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium' style={{ backgroundColor: `${color}22`, color }}>
                 #{bareTag(name)}
-                <button type='button' aria-label={`移除标签 ${name}`} onClick={() => togglePickedTag(name)} className='grid place-items-center rounded-full hover:opacity-70'><X className='h-3 w-3' /></button>
+                <button type='button' aria-label={t('tasks.removeTag', { name })} onClick={() => togglePickedTag(name)} className='grid place-items-center rounded-full hover:opacity-70'><X className='h-3 w-3' /></button>
               </span>
             );
           })}
@@ -544,21 +547,21 @@ export const TasksView: React.FC<TasksViewProps> = ({
       )}
       {error && <p role='alert' className='text-xs text-[color:var(--priority-high)]'>{error}</p>}
       <div className='flex items-center gap-0.5'>
-        <button type='button' onClick={() => setShowDatePicker(true)} aria-label='选择日期和时间'
-          className='inline-flex h-10 max-w-[38%] items-center rounded-xl px-2.5 text-13 font-medium text-[color:var(--accent)] active:bg-[color:var(--surface-hover)] whitespace-nowrap truncate'>{formatTaskRange(schedule, '日期')}</button>
-        <button type='button' aria-label='切换优先级' onClick={() => { const order: Priority[] = ['none', 'low', 'medium', 'high']; setQuickPriority(order[(order.indexOf(quickPriority) + 1) % order.length] ?? 'none'); }}
+        <button type='button' onClick={() => setShowDatePicker(true)} aria-label={t('tasks.selectDateTime')}
+          className='inline-flex h-10 max-w-[38%] items-center rounded-xl px-2.5 text-13 font-medium text-[color:var(--accent)] active:bg-[color:var(--surface-hover)] whitespace-nowrap truncate'>{formatTaskRange(schedule, t('tasks.date'))}</button>
+        <button type='button' aria-label={t('tasks.changePriority')} onClick={() => { const order: Priority[] = ['none', 'low', 'medium', 'high']; setQuickPriority(order[(order.indexOf(quickPriority) + 1) % order.length] ?? 'none'); }}
           className='grid size-10 shrink-0 place-items-center rounded-xl active:bg-[color:var(--surface-hover)]' style={{ color: PRIORITY_CONFIG[quickPriority].color }}><Flag className='w-[calc(18*var(--u))] h-[calc(18*var(--u))]' /></button>
-        <select value={String(currentListId)} onChange={(event) => setQuickList(event.target.value as Task['listId'])} aria-label='所属清单'
+        <select value={String(currentListId)} onChange={(event) => setQuickList(event.target.value as Task['listId'])} aria-label={t('tasks.parentList')}
           className='h-10 min-w-0 max-w-[26%] rounded-xl bg-transparent px-1 text-13 text-[color:var(--text-secondary)] focus:outline-none'>
-          <option value='inbox'>收集箱</option>
+          <option value='inbox'>{t('tasks.inbox')}</option>
           {customLists.map((list) => <option key={list.id} value={list.id}>{list.name}</option>)}
         </select>
         <div ref={tagPickerRef} className='relative shrink-0'>
-          <button type='button' aria-label='选择标签' aria-haspopup='listbox' aria-expanded={tagPickerOpen} onClick={() => setTagPickerOpen((open) => !open)}
+          <button type='button' aria-label={t('tasks.selectTags')} aria-haspopup='listbox' aria-expanded={tagPickerOpen} onClick={() => setTagPickerOpen((open) => !open)}
             className={`grid size-10 place-items-center rounded-xl active:bg-[color:var(--surface-hover)] ${pickedTags.length > 0 ? 'text-[color:var(--accent)]' : 'text-[color:var(--text-secondary)]'}`}><Tag className='w-[calc(18*var(--u))] h-[calc(18*var(--u))]' /></button>
           {tagPickerOpen && (
-            <div role='listbox' aria-multiselectable='true' aria-label='选择标签' className='absolute left-0 bottom-full z-30 mb-1.5 max-h-52 w-52 overflow-y-auto rounded-xl border border-[#E6E7EB] bg-[#FFFFFF] p-1 shadow-lg dark:border-[#2E3036] dark:bg-[#1D1E22]'>
-              {tagItems.length === 0 && <div className='px-2.5 py-2 text-xs text-[color:var(--text-muted)]'>暂无标签，可在标题中输入 # 创建</div>}
+            <div role='listbox' aria-multiselectable='true' aria-label={t('tasks.selectTags')} className='absolute left-0 bottom-full z-30 mb-1.5 max-h-52 w-52 overflow-y-auto rounded-xl border border-[#E6E7EB] bg-[#FFFFFF] p-1 shadow-lg dark:border-[#2E3036] dark:bg-[#1D1E22]'>
+              {tagItems.length === 0 && <div className='px-2.5 py-2 text-xs text-[color:var(--text-muted)]'>{t('tasks.noTagsQuickCreate')}</div>}
               {tagItems.map((tag) => {
                 const on = isPicked(tag.label);
                 return (
@@ -573,9 +576,9 @@ export const TasksView: React.FC<TasksViewProps> = ({
             </div>
           )}
         </div>
-        <button type='button' aria-label='添加备注' aria-pressed={showNote} onClick={() => setShowNote((open) => !open)}
+        <button type='button' aria-label={t('tasks.addNote')} aria-pressed={showNote} onClick={() => setShowNote((open) => !open)}
           className={`grid size-10 shrink-0 place-items-center rounded-xl active:bg-[color:var(--surface-hover)] ${showNote || quickNote.trim() ? 'text-[color:var(--accent)]' : 'text-[color:var(--text-secondary)]'}`}><FileText className='w-[calc(18*var(--u))] h-[calc(18*var(--u))]' /></button>
-        <button type='submit' aria-label='创建任务' disabled={!quickTitle.trim() || quickBusy}
+        <button type='submit' aria-label={t('tasks.createTask')} disabled={!quickTitle.trim() || quickBusy}
           className='ml-auto grid size-10 shrink-0 place-items-center rounded-full bg-[color:var(--accent)] text-[color:var(--on-accent)] shadow-sm disabled:opacity-40 active:scale-95 transition-all'><ArrowUp className='w-5 h-5' /></button>
       </div>
     </form>
@@ -593,7 +596,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
           type="text"
           value={quickTitle}
           {...hashTags.bind}
-          placeholder={`添加任务至「${headerInfo.title}」，按回车快速创建...`}
+          placeholder={t('tasks.addToList', { list: headerInfo.title })}
           className="flex-1 bg-transparent text-14 text-[color:var(--text-primary)] placeholder:text-[color:var(--text-muted)] focus:outline-none min-w-0"
         />
 
@@ -607,7 +610,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
             const next = order[(order.indexOf(quickPriority) + 1) % order.length];
             setQuickPriority(next ?? 'none');
           }}
-          title="切换优先级"
+          title={t('tasks.changePriority')}
           className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs hover:bg-[color:var(--surface-hover)] active:scale-[0.97] transition-all whitespace-nowrap shrink-0"
           style={{ color: PRIORITY_CONFIG[quickPriority].color }}
         >
@@ -618,27 +621,27 @@ export const TasksView: React.FC<TasksViewProps> = ({
         <button
           type="button"
           onClick={() => setShowDatePicker(true)}
-          title="选择日期和时间"
+          title={t('tasks.selectDateTime')}
           className="px-2 py-1 rounded-lg text-xs text-[color:var(--text-secondary)] hover:bg-[color:var(--surface-hover)] active:scale-[0.97] transition-all whitespace-nowrap shrink-0"
         >
-          {formatTaskRange(schedule, '日期')}
+          {formatTaskRange(schedule, t('tasks.date'))}
         </button>
 
         <div ref={tagPickerRef} className="relative shrink-0">
           <button
             type="button"
-            aria-label="选择标签"
+            aria-label={t('tasks.selectTags')}
             aria-haspopup="listbox"
             aria-expanded={tagPickerOpen}
             onClick={() => setTagPickerOpen((open) => !open)}
-            title="添加标签"
+            title={t('tasks.addTag')}
             className={`grid size-7 place-items-center rounded-lg outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] hover:bg-[color:var(--surface-hover)] active:scale-[0.97] transition-all ${pickedTags.length > 0 ? 'text-[color:var(--accent)]' : 'text-[color:var(--text-secondary)]'}`}
           >
             <Tag className="w-3.5 h-3.5" />
           </button>
           {tagPickerOpen && (
-            <div role="listbox" aria-multiselectable="true" aria-label="选择标签" className="absolute right-0 top-full z-30 mt-1.5 max-h-60 w-52 overflow-y-auto rounded-xl border border-[#E6E7EB] bg-[#FFFFFF] p-1 shadow-lg dark:border-[#2E3036] dark:bg-[#1D1E22]">
-              {tagItems.length === 0 && <div className="px-2.5 py-2 text-xs text-[color:var(--text-muted)]">暂无标签，可在标题中输入 # 创建</div>}
+            <div role="listbox" aria-multiselectable="true" aria-label={t('tasks.selectTags')} className="absolute right-0 top-full z-30 mt-1.5 max-h-60 w-52 overflow-y-auto rounded-xl border border-[#E6E7EB] bg-[#FFFFFF] p-1 shadow-lg dark:border-[#2E3036] dark:bg-[#1D1E22]">
+              {tagItems.length === 0 && <div className="px-2.5 py-2 text-xs text-[color:var(--text-muted)]">{t('tasks.noTagsQuickCreate')}</div>}
               {tagItems.map((tag) => {
                 const on = isPicked(tag.label);
                 return (
@@ -656,10 +659,10 @@ export const TasksView: React.FC<TasksViewProps> = ({
 
         <button
           type="button"
-          aria-label="添加备注"
+          aria-label={t('tasks.addNote')}
           aria-pressed={showNote}
           onClick={() => setShowNote((open) => !open)}
-          title="添加备注"
+          title={t('tasks.addNote')}
           className={`grid size-7 shrink-0 place-items-center rounded-lg outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] hover:bg-[color:var(--surface-hover)] active:scale-[0.97] transition-all ${showNote || quickNote.trim() ? 'text-[color:var(--accent)]' : 'text-[color:var(--text-secondary)]'}`}
         >
           <FileText className="w-3.5 h-3.5" />
@@ -671,7 +674,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
             disabled={quickBusy}
             className="px-3 py-1.5 rounded-lg bg-[color:var(--accent)] text-[color:var(--on-accent)] text-xs font-medium hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
           >
-            添加
+            {t('tasks.add')}
           </button>
         )}
         </div>
@@ -684,8 +687,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
               type="text"
               value={quickNote}
               {...noteHashTags.bind}
-              placeholder="添加备注（可选）..."
-              aria-label="备注"
+              placeholder={t('tasks.optionalNote')}
+              aria-label={t('tasks.note')}
               className="w-full bg-transparent text-13 text-[color:var(--text-primary)] placeholder:text-[color:var(--text-muted)] focus:outline-none min-w-0"
             />
             {noteHashTags.popover}
@@ -700,7 +703,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
               return (
                 <span key={name} className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-11 font-medium" style={{ backgroundColor: `${color}22`, color }}>
                   {name}
-                  <button type="button" aria-label={`移除标签 ${name}`} onClick={() => togglePickedTag(name)}
+                  <button type="button" aria-label={t('tasks.removeTag', { name })} onClick={() => togglePickedTag(name)}
                     className="grid place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] hover:opacity-70">
                     <X className="h-3 w-3" />
                   </button>
@@ -718,7 +721,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
       {isMobile && (
         <div className="mb-3">
           <div className="flex items-center gap-1 -mx-1">
-            <button type="button" onClick={onOpenMenu} aria-label="打开导航菜单"
+            <button type="button" onClick={onOpenMenu} aria-label={t('tasks.openNavigation')}
               className="grid size-10 shrink-0 place-items-center rounded-xl text-[color:var(--text-primary)] active:bg-[color:var(--surface-hover)] transition-colors">
               <Menu className="w-[calc(22*var(--u))] h-[calc(22*var(--u))]" />
             </button>
@@ -726,7 +729,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
             <span className="shrink-0 text-sm font-medium text-[color:var(--text-muted)] tabular-nums">{activeTasks.length}</span>
             <div className="flex-1" />
             <button type="button" onClick={() => { if (mobileSearchOpen) setSearchQuery(''); setMobileSearchOpen((open) => !open); }}
-              aria-label={mobileSearchOpen ? '关闭搜索' : '搜索任务'} aria-pressed={mobileSearchOpen}
+              aria-label={mobileSearchOpen ? t('tasks.closeSearch') : t('tasks.search')} aria-pressed={mobileSearchOpen}
               className={`grid size-10 shrink-0 place-items-center rounded-xl active:bg-[color:var(--surface-hover)] transition-colors ${mobileSearchOpen ? 'text-[color:var(--accent)]' : 'text-[color:var(--text-secondary)]'}`}>
               {mobileSearchOpen ? <X className="w-5 h-5" /> : <Search className="w-5 h-5" />}
             </button>
@@ -734,7 +737,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
           {mobileSearchOpen && (
             <div className="relative mt-2">
               <Search className="w-4 h-4 text-[color:var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input type="text" autoFocus value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="搜索任务或 #标签..." aria-label="搜索任务"
+              <input type="text" autoFocus value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder={t('tasks.searchPlaceholder')} aria-label={t('tasks.search')}
                 className="w-full pl-9 pr-3 py-2 text-14 rounded-xl bg-[#F5F6F8] dark:bg-[#17181B] border border-transparent text-[color:var(--text-primary)] placeholder:text-[color:var(--text-muted)] focus:outline-none focus:border-[color:var(--accent)] transition-colors" />
             </div>
           )}
@@ -751,7 +754,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
             </span>
             {activeTagItem && onEditTag && onDeleteTag && (
               <div className="relative self-center">
-                <button type="button" aria-label="标签操作" aria-haspopup="menu" aria-expanded={tagMenuOpen} onClick={() => setTagMenuOpen((open) => !open)}
+                <button type="button" aria-label={t('tasks.tagActions')} aria-haspopup="menu" aria-expanded={tagMenuOpen} onClick={() => setTagMenuOpen((open) => !open)}
                   className="p-1 rounded-lg text-[color:var(--text-secondary)] hover:bg-[color:var(--surface-hover)] outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] transition-colors">
                   <MoreHorizontal className="w-4 h-4" />
                 </button>
@@ -761,11 +764,11 @@ export const TasksView: React.FC<TasksViewProps> = ({
                     <div role="menu" className="absolute left-0 top-full mt-1 z-40 min-w-[132px] rounded-xl border border-[color:var(--border-hairline)] bg-[color:var(--surface)] p-1 shadow-lg">
                       <button type="button" role="menuitem" onClick={() => { setTagMenuOpen(false); onEditTag(activeTagItem.id); }}
                         className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[color:var(--text-primary)] hover:bg-[color:var(--surface-hover)] outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] transition-colors">
-                        <Pencil className="w-3.5 h-3.5" />编辑标签
+                        <Pencil className="w-3.5 h-3.5" />{t('tasks.editTag')}
                       </button>
                       <button type="button" role="menuitem" onClick={() => { setTagMenuOpen(false); onDeleteTag(activeTagItem.id); }}
                         className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[color:var(--priority-high)] hover:bg-[color:var(--surface-hover)] outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] transition-colors">
-                        <Trash2 className="w-3.5 h-3.5" />删除标签
+                        <Trash2 className="w-3.5 h-3.5" />{t('tasks.deleteTag')}
                       </button>
                     </div>
                   </>
@@ -786,7 +789,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="搜索任务或 #标签..."
+              placeholder={t('tasks.searchPlaceholder')}
               className="w-full pl-8 pr-3 py-1.5 text-13 rounded-xl bg-[color:var(--surface)] border border-[color:var(--border-hairline)] text-[color:var(--text-primary)] placeholder:text-[color:var(--text-muted)] focus:outline-none focus:border-[color:var(--accent)] transition-colors"
             />
           </div>
@@ -798,12 +801,12 @@ export const TasksView: React.FC<TasksViewProps> = ({
         <TaskFilterBar filter={filterState} onChange={setFilterState} tagLabels={tagLabels} tagColors={tagColors} lists={customLists} matchCount={filteredTasks.length} />
       )}
 
-      <HalfSheet open={showQuickAdd && isMobile} onDismiss={() => setShowQuickAdd(false)} title="新建任务" placement="bottom" initialFocus={false}>
+      <HalfSheet open={showQuickAdd && isMobile} onDismiss={() => setShowQuickAdd(false)} title={t('tasks.newTask')} placement="bottom" initialFocus={false}>
         <div className="px-4 pt-2 pb-5 overflow-y-auto" style={{ paddingBottom: keyboardInset ? keyboardInset + 16 : undefined, maxHeight: availableHeight }}>
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-[color:var(--text-primary)]">新建任务</h2>
+            <h2 className="text-sm font-semibold text-[color:var(--text-primary)]">{t('tasks.newTask')}</h2>
             <button type="button" onClick={() => setShowQuickAdd(false)}
-              className="text-xs text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)]">关闭</button>
+              className="text-xs text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)]">{t('tasks.close')}</button>
           </div>
           {renderMobileQuickAdd()}
         </div>
@@ -813,7 +816,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
       {!isMobile && error && <p role="alert" className="mb-2 text-xs text-[color:var(--priority-high)]">{error}</p>}
       <DateTimeRangeSheet open={showDatePicker} value={schedule} onChange={setQuickSchedule} onDismiss={() => setShowDatePicker(false)} />
       {isMobile && !showQuickAdd && (
-        <button type="button" onClick={() => setShowQuickAdd(true)} aria-label="快速添加任务"
+        <button type="button" onClick={() => setShowQuickAdd(true)} aria-label={t('tasks.quickAdd')}
           className="fixed right-5 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-[40] w-14 h-14 rounded-full bg-[color:var(--accent)] text-[color:var(--on-accent)] shadow-lg flex items-center justify-center active:scale-95 transition-transform">
           <Plus className="w-7 h-7" />
         </button>
@@ -826,11 +829,11 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 onClick={() => setShowOverdue((open) => !open)}
                 className="flex items-center gap-1.5 text-xs font-medium text-[color:var(--priority-high)]">
                 {showOverdue ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                <span>已过期 ({overdueTasks.length})</span>
+                <span>{t('tasks.overdueCount', { count: overdueTasks.length })}</span>
               </button>
               {onRescheduleTask && <button type="button" disabled={rolloverBusy} onClick={() => void rollOverdue()}
                 className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-[color:var(--accent)] hover:bg-[color:color-mix(in_srgb,var(--accent)_10%,transparent)] active:scale-[0.97] disabled:opacity-40 transition-all">
-                顺延
+                {t('tasks.rollover')}
               </button>}
             </header>
             <motion.div id={overdueRowsId} inert={!showOverdue} initial={false}
@@ -844,10 +847,10 @@ export const TasksView: React.FC<TasksViewProps> = ({
         {currentTasks.length === 0 && !overdueTasks.length ? (
           <div className="rounded-lg bg-[color:var(--surface)] border border-[color:var(--border-hairline)] py-14 px-6 text-center">
             <p className="text-sm font-medium text-[color:var(--text-primary)]">
-              当前视图暂无待办事项
+              {t('tasks.empty')}
             </p>
             <p className="text-xs text-[color:var(--text-muted)] mt-1.5">
-              在上方输入框记录一条新任务，享受片刻清净与秩序。
+              {t('tasks.emptyDescription')}
             </p>
           </div>
         ) : currentTasks.length ? (
@@ -874,14 +877,14 @@ export const TasksView: React.FC<TasksViewProps> = ({
               <button type="button" aria-expanded={showHabits} onClick={() => setShowHabits((open) => !open)}
                 className="flex items-center gap-1.5 text-xs font-medium text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)] transition-colors">
                 {showHabits ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                <span>今日习惯 ({todayHabits.filter((habit) => habit.completedToday).length}/{todayHabits.length})</span>
+                <span>{t('tasks.habitCount', { completed: todayHabits.filter((habit) => habit.completedToday).length, total: todayHabits.length })}</span>
               </button>
             </header>
             {showHabits && (
               <div className="divide-y divide-[color:color-mix(in_srgb,var(--border-hairline)_80%,transparent)] border-t border-[color:color-mix(in_srgb,var(--border-hairline)_80%,transparent)]">
                 {todayHabits.map((habit) => (
                   <button key={habit.id} type="button" onClick={() => onToggleHabit?.(habit.id)} aria-pressed={habit.completedToday}
-                    aria-label={`今日打卡 ${habit.name}`}
+                    aria-label={t('tasks.checkInHabit', { name: habit.name })}
                     className="w-full px-4 py-2.5 flex items-center gap-3.5 text-left hover:bg-[#F5F6F8] dark:hover:bg-[#272623] transition-colors">
                     <span className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-all ${habit.completedToday ? '' : 'border border-[#DCD8CE] dark:border-[#33353B]'}`}
                       style={habit.completedToday ? { backgroundColor: habit.color } : undefined}>
@@ -932,9 +935,9 @@ export const TasksView: React.FC<TasksViewProps> = ({
                         e.stopPropagation();
                         void toggleTask(task);
                       }}
-                      label={task.status === 'abandoned' ? `恢复任务 ${task.title}` : `撤销完成 ${task.title}`}
+                      label={task.status === 'abandoned' ? t('tasks.restoreNamed', { title: task.title }) : t('tasks.undoNamedCompletion', { title: task.title })}
                     />
-                    {task.status === 'abandoned' && <span className="shrink-0 rounded px-1.5 py-0.5 text-10-5 leading-none bg-[color:var(--border-hairline)] text-[color:var(--text-secondary)]">已放弃</span>}
+                    {task.status === 'abandoned' && <span className="shrink-0 rounded px-1.5 py-0.5 text-10-5 leading-none bg-[color:var(--border-hairline)] text-[color:var(--text-secondary)]">{t('tasks.abandoned')}</span>}
                     <span className={`flex-1 text-14 line-through truncate ${task.status === 'abandoned' ? 'text-[#A9ADB6] dark:text-[#5A5750]' : 'text-[color:var(--text-muted)]'}`}>
                       {task.title}
                     </span>
@@ -950,8 +953,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
       </div>
       <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-[55] grid gap-2 pointer-events-none">
         <AnimatePresence>
-          {completionUndo && <TaskUndoSnackbar key="completion" label={`已完成 ${completionUndo.count} 项`} notice={completionUndo} onUndo={() => void runUndo(completionUndo, () => setCompletionUndo(undefined))} />}
-          {rolloverUndo && <TaskUndoSnackbar key="rollover" label={`已顺延 ${rolloverUndo.count} 项`} notice={rolloverUndo} onUndo={() => void runUndo(rolloverUndo, () => setRolloverUndo(undefined))} />}
+          {completionUndo && <TaskUndoSnackbar key="completion" label={t('tasks.completionNotice', { count: completionUndo.count })} notice={completionUndo} onUndo={() => void runUndo(completionUndo, () => setCompletionUndo(undefined))} />}
+          {rolloverUndo && <TaskUndoSnackbar key="rollover" label={t('tasks.rolloverNotice', { count: rolloverUndo.count })} notice={rolloverUndo} onUndo={() => void runUndo(rolloverUndo, () => setRolloverUndo(undefined))} />}
         </AnimatePresence>
       </div>
     </div>
@@ -959,13 +962,14 @@ export const TasksView: React.FC<TasksViewProps> = ({
 };
 
 function TaskUndoSnackbar({ label, notice, onUndo }: { label: string; notice: UndoNotice; onUndo: () => void }) {
+  const { t } = useI18n();
   const reducedMotion = useReducedMotion();
   const remaining = Math.max(0, notice.expiresAt - Date.now());
   return <motion.div role="status"
     className="relative pointer-events-auto overflow-hidden rounded-xl px-4 py-2.5 flex items-center gap-4 bg-[color:var(--text-primary)] dark:bg-[color:var(--text-primary)] text-[color:var(--canvas)] shadow-[var(--card-shadow)] text-xs"
     initial={reducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
     <span>{label}</span>
-    <button type="button" onClick={onUndo} aria-label={`${label}，撤销`} className="text-[#9BBFE4] dark:text-[#446A91] font-medium hover:underline">撤销</button>
+    <button type="button" onClick={onUndo} aria-label={t('tasks.undoNotice', { label })} className="text-[#9BBFE4] dark:text-[#446A91] font-medium hover:underline">{t('tasks.undo')}</button>
     <motion.span key={notice.expiresAt} aria-hidden="true"
       className="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-[color:var(--accent)]"
       initial={{ scaleX: remaining / notice.duration }} animate={{ scaleX: 0 }}

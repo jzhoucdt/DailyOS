@@ -173,12 +173,12 @@ describe('JSON export / import', () => {
   });
 
   it('reports graceful errors', () => {
-    expect(parseThemeJson('nope')).toEqual({ ok: false, error: '不是有效的 JSON，请检查格式。' });
+    expect(parseThemeJson('nope')).toEqual({ ok: false, error: 'Enter valid JSON and try again.' });
     expect(parseThemeJson('[]').ok).toBe(false);
     expect(parseThemeJson('{}').ok).toBe(false);
     const bad = parseThemeJson('{"light":{"accent":"javascript:alert(1)"}}');
     expect(bad.ok).toBe(false);
-    if (!bad.ok) expect(bad.error).toContain('品牌主色');
+    if (!bad.ok) expect(bad.error).toContain('Accent color');
   });
 
   it('ignores unknown keys', () => {

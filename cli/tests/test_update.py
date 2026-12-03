@@ -11,7 +11,7 @@ LOGIN = ["login", "--url", "https://dailyos.example.com", "--token", "dos_pat_yo
          "--no-verify", "--json"]
 GITHUB_API = "https://api.github.com/repos/jzhoucdt/DailyOS/releases/latest"
 GITEE_API = "https://gitee.com/api/v5/repos/jzhoucdt/DailyOS/releases/latest"
-NEWER_VERSION = "0.1.11"
+NEWER_VERSION = "0.1.12"
 
 
 @pytest.fixture
@@ -41,7 +41,7 @@ def releases(monkeypatch, tmp_path):
     return cache, calls, responses
 
 
-@pytest.mark.parametrize(("latest", "available"), [("0.1.9", False), ("0.1.10", False), (NEWER_VERSION, True)])
+@pytest.mark.parametrize(("latest", "available"), [("0.1.10", False), (__version__, False), (NEWER_VERSION, True)])
 def test_github_success_compares_release_versions(releases, capsys, latest, available):
     _, calls, responses = releases
     responses.append((200, {"tag_name": f"v{latest}"}))

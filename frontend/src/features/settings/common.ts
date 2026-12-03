@@ -1,3 +1,4 @@
+import { formatDate, t } from '../../i18n';
 import { describeError } from '../../runtime';
 
 export type SettingsResult = (message: string) => void;
@@ -7,7 +8,7 @@ export function messageFor(error: unknown): string {
 }
 
 export function dateLabel(value: string | null | undefined): string {
-  if (!value) return '尚无记录';
+  if (!value) return t('settings.noRecord');
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '尚无记录' : date.toLocaleString('zh-CN', { dateStyle: 'medium', timeStyle: 'short' });
+  return Number.isNaN(date.getTime()) ? t('settings.noRecord') : formatDate(date, { dateStyle: 'medium', timeStyle: 'short' });
 }

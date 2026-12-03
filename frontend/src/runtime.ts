@@ -1,3 +1,4 @@
+import { t, useI18nStore } from './i18n';
 ﻿import { liveQuery, type Table } from 'dexie';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { apiClient } from './lib/apiClient';
@@ -103,7 +104,7 @@ export function startNativeWorkspace(userId: string): () => void {
     if (android || desktop) {
       const focus = sessions.filter((session) => !session.deletedAt && ['running', 'paused'].includes(session.status))
         .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
-      const focusStatus = focus?.status === 'running' ? '专注中' : focus?.status === 'paused' ? '专注已暂停' : '暂无专注';
+      const focusStatus = focus?.status === 'running' ? 'running' : focus?.status === 'paused' ? 'paused' : 'idle';
       const day = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' });
       const today = day.format(new Date());
       const widgetTasks = tasks.filter((task) => {
@@ -111,9 +112,10 @@ export function startNativeWorkspace(userId: string): () => void {
         return date && task.status !== 'abandoned' && day.format(new Date(date)) === today;
       }).sort((a, b) => Number(a.status === 'completed') - Number(b.status === 'completed') || a.sortOrder - b.sortOrder)
         .map(({ id, title, status, version }) => ({ id, title, completed: status === 'completed', version }));
-      const signature = JSON.stringify([widgetTasks, focusStatus]);
+      const focusLabel = t(focusStatus === 'running' ? 'runtime.focusRunning' : focusStatus === 'paused' ? 'runtime.focusPaused' : 'runtime.focusIdle');
+      const signature = JSON.stringify([widgetTasks, focusStatus, focusLabel]);
       if (widgetSignature !== signature) {
-        if (android) await syncWidgetData({ tasks: widgetTasks, focusStatus });
+        if (android) await syncWidgetData({ tasks: widgetTasks, focusStatus: focusLabel });
         if (desktop) await notifyDesktopWidget(focusStatus);
         widgetSignature = signature;
       }
@@ -142,6 +144,9 @@ export function startNativeWorkspace(userId: string): () => void {
     error: (error: unknown) => console.error('DailyOS native data subscription failed', error),
   });
   const dateCheck = setInterval(refresh, 60_000);
+  const stopLocaleSubscription = useI18nStore.subscribe((state, previous) => {
+    if (state.locale !== previous.locale) void refresh();
+  });
   return () => {
     active = false;
     clearInterval(dateCheck);
@@ -149,6 +154,7 @@ export function startNativeWorkspace(userId: string): () => void {
     snoozed.forEach((timer) => clearTimeout(timer));
     void unlisten?.then((stop) => stop());
     subscription.unsubscribe();
+    stopLocaleSubscription();
   };
 }
 
@@ -224,7 +230,7 @@ export async function refreshPreferences(userId = apiClient.getUserId()): Promis
 
 export async function updatePreferences(patch: Partial<UserPreferences>): Promise<string> {
   const userId = apiClient.getUserId();
-  if (!userId) throw new Error('偏好设置需要先登录');
+  if (!userId) throw new Error(t('runtime.preferencesLogin'));
   const database = db;
   const workspace = apiClient.getWorkspaceKey();
   const current = await database.userPreferences.get(userId);
@@ -241,7 +247,7 @@ export async function updatePreferences(patch: Partial<UserPreferences>): Promis
 
 export async function saveProfile(patch: Partial<UserProfile>): Promise<UserProfile> {
   const id = apiClient.getUserId();
-  if (!id) throw new Error('个人资料需要先登录');
+  if (!id) throw new Error(t('runtime.profileLogin'));
   const database = db;
   const workspace = apiClient.getWorkspaceKey();
   const previous = await database.userProfiles.get(id);
@@ -292,7 +298,7 @@ export async function upsertEntity<T extends Exclude<SyncEntityType, 'userProfil
   entityType: T, entityId: string, payload: Partial<SyncEntities[T]>,
 ): Promise<string> {
   const userId = apiClient.getUserId();
-  if (!userId) throw new Error('同步前需要先登录');
+  if (!userId) throw new Error(t('runtime.syncLogin'));
   return syncEngine.enqueueMutation({ entityType, entityId, op: 'upsert', payload: { ...payload, userId } as Partial<SyncEntities[T]> });
 }
 
@@ -307,5 +313,5 @@ export function describeError(error: unknown): string {
     const { status, body } = error as { status?: unknown; body: unknown };
     return formatUserError(typeof status === 'number' ? status : undefined, body);
   }
-  return clampUserError(error instanceof Error ? error.message : '请求失败，请检查网络后重试');
+  return clampUserError(error instanceof Error ? error.message : t('runtime.offline'));
 }

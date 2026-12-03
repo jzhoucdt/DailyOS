@@ -23,8 +23,8 @@
 
 <p align='center'>
   <picture>
-    <source media='(prefers-color-scheme: dark)' srcset='docs/assets/screenshot-calendar-week-dark.png'>
-    <img src='docs/assets/screenshot-calendar-week-light.png' alt='DailyOS week calendar' width='100%'>
+    <source media='(prefers-color-scheme: dark)' srcset='docs/assets/en/screenshot-calendar-week-dark.png'>
+    <img src='docs/assets/en/screenshot-calendar-week-light.png' alt='DailyOS week calendar' width='100%'>
   </picture>
 </p>
 
@@ -51,15 +51,15 @@ Images follow your GitHub light or dark theme.
   <tr>
     <td width='50%'>
       <picture>
-        <source media='(prefers-color-scheme: dark)' srcset='docs/assets/screenshot-tasks-dark.png'>
-        <img src='docs/assets/screenshot-tasks-light.png' alt='Tasks'>
+        <source media='(prefers-color-scheme: dark)' srcset='docs/assets/en/screenshot-tasks-dark.png'>
+        <img src='docs/assets/en/screenshot-tasks-light.png' alt='Tasks'>
       </picture>
       <sub><b>Tasks</b></sub>
     </td>
     <td width='50%'>
       <picture>
-        <source media='(prefers-color-scheme: dark)' srcset='docs/assets/screenshot-focus-dark.png'>
-        <img src='docs/assets/screenshot-focus-light.png' alt='Focus'>
+        <source media='(prefers-color-scheme: dark)' srcset='docs/assets/en/screenshot-focus-dark.png'>
+        <img src='docs/assets/en/screenshot-focus-light.png' alt='Focus'>
       </picture>
       <sub><b>Focus</b></sub>
     </td>
@@ -67,40 +67,33 @@ Images follow your GitHub light or dark theme.
   <tr>
     <td width='50%'>
       <picture>
-        <source media='(prefers-color-scheme: dark)' srcset='docs/assets/screenshot-habits-dark.png'>
-        <img src='docs/assets/screenshot-habits-light.png' alt='Habits'>
+        <source media='(prefers-color-scheme: dark)' srcset='docs/assets/en/screenshot-habits-dark.png'>
+        <img src='docs/assets/en/screenshot-habits-light.png' alt='Habits'>
       </picture>
       <sub><b>Habits</b></sub>
     </td>
     <td width='50%'>
       <picture>
-        <source media='(prefers-color-scheme: dark)' srcset='docs/assets/screenshot-filters-dark.png'>
-        <img src='docs/assets/screenshot-filters-light.png' alt='Filters'>
+        <source media='(prefers-color-scheme: dark)' srcset='docs/assets/en/screenshot-filters-dark.png'>
+        <img src='docs/assets/en/screenshot-filters-light.png' alt='Filters'>
       </picture>
       <sub><b>Filters</b></sub>
     </td>
   </tr>
+  <tr>
+    <td width='50%'>
+      <picture>
+        <source media='(prefers-color-scheme: dark)' srcset='docs/assets/en/screenshot-settings-appearance-dark.png'>
+        <img src='docs/assets/en/screenshot-settings-appearance-light.png' alt='Appearance settings and custom themes'>
+      </picture>
+      <sub><b>Appearance and custom themes</b></sub>
+    </td>
+    <td width='50%'>
+      <img src='docs/assets/en/screenshot-login-light.png' alt='DailyOS sign-in screen'>
+      <sub><b>Sign in</b></sub>
+    </td>
+  </tr>
 </table>
-
-### Mobile
-
-<p align='center'>
-  <img src='docs/assets/screenshot-mobile-tasks-light.png' alt='Mobile tasks' width='24%'>
-  <img src='docs/assets/screenshot-mobile-calendar-light.png' alt='Mobile calendar' width='24%'>
-  <img src='docs/assets/screenshot-mobile-focus-light.png' alt='Mobile focus' width='24%'>
-  <img src='docs/assets/screenshot-mobile-habits-light.png' alt='Mobile habits' width='24%'>
-</p>
-
-<details>
-<summary>More screenshots</summary>
-
-- Month calendar ([light](docs/assets/screenshot-calendar-month-light.png) · [dark](docs/assets/screenshot-calendar-month-dark.png))
-- Statistics ([light](docs/assets/screenshot-stats-light.png) · [dark](docs/assets/screenshot-stats-dark.png))
-- Appearance settings ([light](docs/assets/screenshot-settings-appearance-light.png) · [dark](docs/assets/screenshot-settings-appearance-dark.png))
-- [Mobile overview](docs/assets/screenshot-mobile-light.png)
-- [Light and dark showcase](docs/assets/showcase-light-dark.png)
-
-</details>
 
 ## AI agents and MCP
 
@@ -130,13 +123,6 @@ Full list and client setup (Claude Code, Gemini CLI, Cursor, Antigravity): [docs
 Web, Windows (Tauri) and Android keep a local copy, work offline, and catch up as soon as they reconnect. Your data lives on your own devices and server.
 
 ## Custom themes
-
-<p align='center'>
-  <picture>
-    <source media='(prefers-color-scheme: dark)' srcset='docs/assets/screenshot-theme-sky-dark.png'>
-    <img src='docs/assets/screenshot-theme-sky-light.png' alt='Custom theme' width='80%'>
-  </picture>
-</p>
 
 Pick an accent preset or tune the light and dark palettes separately, then import or export them as JSON.
 

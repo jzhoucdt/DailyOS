@@ -1,7 +1,7 @@
 use std::{
     fs,
     path::PathBuf,
-    sync::{Mutex, MutexGuard},
+    sync::{atomic::{AtomicBool, Ordering}, Mutex, MutexGuard},
 };
 
 use serde::{Deserialize, Serialize};
@@ -32,6 +32,36 @@ const REMINDER_MARGIN: f64 = 16.0;
 const REMINDER_MAX_CARDS: usize = 3;
 const REMINDER_FALLBACK_TASKBAR: f64 = 48.0;
 const WIDGET_OPACITY_KEY: &str = "--widget-opacity";
+
+struct DesktopLocale(AtomicBool);
+
+fn desktop_is_zh<R: Runtime>(app: &AppHandle<R>) -> bool {
+    app.state::<DesktopLocale>().0.load(Ordering::Relaxed)
+}
+
+fn desktop_text(is_zh: bool, zh: &'static str, en: &'static str) -> &'static str {
+    if is_zh { zh } else { en }
+}
+
+#[tauri::command(async)]
+fn set_desktop_locale(app: AppHandle, locale: String) -> Result<(), String> {
+    let is_zh = locale == "zh-CN";
+    app.state::<DesktopLocale>().0.store(is_zh, Ordering::Relaxed);
+    if let Some(tray) = app.tray_by_id("dailyos-tray") {
+        let menu = desktop_tray_menu(&app, is_zh).map_err(|error| error.to_string())?;
+        tray.set_menu(Some(menu)).map_err(|error| error.to_string())?;
+    }
+    for (label, title) in [
+        (MAIN_LABEL, desktop_text(is_zh, "日序 · DailyOS", "DailyOS")),
+        (WIDGET_LABEL, desktop_text(is_zh, "DailyOS 桌面小组件", "DailyOS Desktop Widget")),
+        (REMINDER_LABEL, desktop_text(is_zh, "DailyOS 提醒", "DailyOS Reminders")),
+    ] {
+        if let Some(window) = app.get_webview_window(label) {
+            window.set_title(title).map_err(|error| error.to_string())?;
+        }
+    }
+    Ok(())
+}
 
 #[derive(Serialize)]
 struct WidgetSettings {
@@ -277,7 +307,7 @@ fn show_task_reminder(app: AppHandle, task_id: String, title: String, body: Stri
         .title(title)
         .body(body)
         .extra("taskId", task_id)
-        .action_type_id("task-reminder")
+        .action_type_id(desktop_text(desktop_is_zh(&app), "task-reminder-zh", "task-reminder-en"))
         .show()
         .map_err(|error| error.to_string())
 }
@@ -385,7 +415,7 @@ fn ensure_reminder_window<R: Runtime>(
     }
 
     let window = WebviewWindowBuilder::new(app, REMINDER_LABEL, WebviewUrl::App(REMINDER_URL.into()))
-        .title("DailyOS 提醒")
+        .title(desktop_text(desktop_is_zh(app), "DailyOS 提醒", "DailyOS Reminders"))
         .decorations(false)
         .transparent(true)
         .always_on_top(true)
@@ -610,12 +640,15 @@ fn reminder_card_action(
 }
 
 fn install_task_reminder_actions(app: &AppHandle) -> tauri_plugin_notification::Result<()> {
-    app.notification().register_action_types(vec![ActionType::builder("task-reminder")
-        .actions(vec![
-            Action::builder("complete", "完成").build(),
-            Action::builder("snooze", "推迟 15 分钟").build(),
-        ])
-        .build()])?;
+    let actions = [true, false].into_iter().map(|is_zh| {
+        ActionType::builder(desktop_text(is_zh, "task-reminder-zh", "task-reminder-en"))
+            .actions(vec![
+                Action::builder("complete", desktop_text(is_zh, "完成", "Complete")).build(),
+                Action::builder("snooze", desktop_text(is_zh, "推迟 15 分钟", "Snooze for 15 minutes")).build(),
+            ])
+            .build()
+    }).collect();
+    app.notification().register_action_types(actions)?;
     let handle = app.clone();
     app.notification().on_action(move |event| {
         let action = event.action_id();
@@ -729,25 +762,32 @@ async fn fetch_update(app: &AppHandle) -> Result<Option<Update>, String> {
 
 #[tauri::command]
 async fn check_for_updates(app: AppHandle, silent: Option<bool>) -> Result<Option<String>, String> {
+    let is_zh = desktop_is_zh(&app);
+    let ok = desktop_text(is_zh, "确定", "OK").to_string();
     let Some(update) = fetch_update(&app).await? else {
         if silent.unwrap_or_default() {
             return Ok(None);
         }
         let _ = app
             .dialog()
-            .message("DailyOS 已是最新版本。")
-            .title("检查更新")
+            .message(desktop_text(is_zh, "DailyOS 已是最新版本。", "DailyOS is up to date."))
+            .title(desktop_text(is_zh, "检查更新", "Check for Updates"))
+            .buttons(MessageDialogButtons::OkCustom(ok))
             .blocking_show();
         return Ok(None);
     };
 
     let version = update.version.clone();
-    let message = format!("发现 DailyOS {version}。现在下载并安装更新吗？");
+    let message = if is_zh {
+        format!("发现 DailyOS {version}。现在下载并安装更新吗？")
+    } else {
+        format!("DailyOS {version} is available. Download and install it now?")
+    };
     let should_install = app
         .dialog()
         .message(message)
-        .title("DailyOS 更新")
-        .buttons(MessageDialogButtons::OkCancel)
+        .title(desktop_text(is_zh, "DailyOS 更新", "DailyOS Update"))
+        .buttons(MessageDialogButtons::OkCancelCustom(ok, desktop_text(is_zh, "取消", "Cancel").to_string()))
         .blocking_show();
     if !should_install {
         return Ok(Some(version));
@@ -885,14 +925,17 @@ fn quit<R: Runtime>(app: &AppHandle<R>) {
     app.exit(0);
 }
 
-fn build_tray(app: &AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "打开 DailyOS", true, None::<&str>)?;
-    let widget = MenuItem::with_id(app, "widget", "显示或隐藏桌面小组件", true, None::<&str>)?;
-    let sleep = MenuItem::with_id(app, "sleep", "晚安 Sleep 模式", true, None::<&str>)?;
-    let updates = MenuItem::with_id(app, "updates", "检查更新", true, None::<&str>)?;
-    let exit = MenuItem::with_id(app, "exit", "退出", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &widget, &sleep, &updates, &exit])?;
+fn desktop_tray_menu(app: &AppHandle, is_zh: bool) -> tauri::Result<Menu<tauri::Wry>> {
+    let open = MenuItem::with_id(app, "open", desktop_text(is_zh, "打开 DailyOS", "Open DailyOS"), true, None::<&str>)?;
+    let widget = MenuItem::with_id(app, "widget", desktop_text(is_zh, "显示或隐藏桌面小组件", "Show or Hide Desktop Widget"), true, None::<&str>)?;
+    let sleep = MenuItem::with_id(app, "sleep", desktop_text(is_zh, "晚安 Sleep 模式", "Toggle Sleep Mode"), true, None::<&str>)?;
+    let updates = MenuItem::with_id(app, "updates", desktop_text(is_zh, "检查更新", "Check for Updates"), true, None::<&str>)?;
+    let exit = MenuItem::with_id(app, "exit", desktop_text(is_zh, "退出", "Quit"), true, None::<&str>)?;
+    Menu::with_items(app, &[&open, &widget, &sleep, &updates, &exit])
+}
 
+fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+    let menu = desktop_tray_menu(app, desktop_is_zh(app))?;
     let icon_bytes = include_bytes!("../../public/icons/dailyos-192.png");
     let icon = tauri::image::Image::from_bytes(icon_bytes)?;
     TrayIconBuilder::with_id("dailyos-tray")
@@ -908,10 +951,13 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 let handle = app.clone();
                 tauri::async_runtime::spawn(async move {
                     if let Err(error) = check_for_updates(handle.clone(), None).await {
+                        eprintln!("DailyOS update check failed: {error}");
+                        let is_zh = desktop_is_zh(&handle);
                         let _ = handle
                             .dialog()
-                            .message(error)
-                            .title("检查更新失败")
+                            .message(desktop_text(is_zh, "无法检查更新，请稍后重试。", "Could not check for updates. Try again later."))
+                            .title(desktop_text(is_zh, "检查更新失败", "Update Check Failed"))
+                            .buttons(MessageDialogButtons::OkCustom(desktop_text(is_zh, "确定", "OK").to_string()))
                             .blocking_show();
                     }
                 });
@@ -1020,6 +1066,7 @@ pub fn run() {
             set_widget_pinned,
             get_widget_pinned,
             show_main_window,
+            set_desktop_locale,
             show_native_notification,
             show_task_reminder,
             get_main_window_state,
@@ -1035,6 +1082,7 @@ pub fn run() {
         .setup(|app| {
             app.manage(Mutex::new(load_state(app.handle())));
             app.manage(Mutex::<Vec<ReminderCardPayload>>::default());
+            app.manage(DesktopLocale(AtomicBool::new(false)));
             build_tray(app.handle())?;
             install_window_handlers(app.handle());
             install_task_reminder_actions(app.handle())?;

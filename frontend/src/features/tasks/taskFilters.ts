@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import type { Priority, Task } from '../../types';
 
 export type DateFilter = 'all' | 'today' | 'tomorrow' | 'next7' | 'overdue' | 'none';
@@ -17,15 +18,15 @@ export interface FilterDays { today: string; tomorrow: string; weekEnd: string }
 export const defaultTaskFilter: TaskFilterState = { date: 'all', priority: 'all', tags: [], list: 'all', status: 'todo' };
 
 export const dateChoices: { id: DateFilter; label: string }[] = [
-  { id: 'all', label: '全部' }, { id: 'today', label: '今天' }, { id: 'tomorrow', label: '明天' },
-  { id: 'next7', label: '最近7天' }, { id: 'overdue', label: '已过期' }, { id: 'none', label: '无日期' },
+  { id: 'all', get label() { return t('tasks.all'); } }, { id: 'today', get label() { return t('calendar.today'); } }, { id: 'tomorrow', get label() { return t('calendar.tomorrow'); } },
+  { id: 'next7', get label() { return t('tasks.filterNextSevenDays'); } }, { id: 'overdue', get label() { return t('tasks.overdue'); } }, { id: 'none', get label() { return t('tasks.noDate'); } },
 ];
 export const priorityChoices: { id: PriorityFilter; label: string }[] = [
-  { id: 'all', label: '全部' }, { id: 'high', label: '高' }, { id: 'medium', label: '中' },
-  { id: 'low', label: '低' }, { id: 'none', label: '无' },
+  { id: 'all', get label() { return t('tasks.all'); } }, { id: 'high', get label() { return t('tasks.high'); } }, { id: 'medium', get label() { return t('tasks.medium'); } },
+  { id: 'low', get label() { return t('tasks.low'); } }, { id: 'none', get label() { return t('tasks.none'); } },
 ];
 export const statusChoices: { id: StatusFilter; label: string }[] = [
-  { id: 'todo', label: '未完成' }, { id: 'completed', label: '已完成' }, { id: 'abandoned', label: '已放弃' },
+  { id: 'todo', get label() { return t('tasks.incomplete'); } }, { id: 'completed', get label() { return t('tasks.completed'); } }, { id: 'abandoned', get label() { return t('tasks.abandoned'); } },
 ];
 
 export function isFilterActive(filter: TaskFilterState): boolean {

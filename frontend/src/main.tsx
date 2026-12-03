@@ -2,12 +2,15 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './workspace.css';
 import App from './App';
+import { initializeI18n, useI18nStore } from './i18n';
+import { startLanguageSync } from './i18n/languageSync';
 import { apiClient } from './lib/apiClient';
 import { syncEngine } from './storage/syncEngine';
 import { startCustomThemeSync } from './theme/customThemeSync';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('DailyOS root element is missing');
+const stopI18n = initializeI18n();
 
 if (!document.getElementById('dailyos-fonts')) {
   const fonts = document.createElement('link');
@@ -24,17 +27,20 @@ createRoot(root).render(
 );
 
 let stopThemeSync = () => {};
+let stopLanguageSync = () => {};
 const unsubscribe = apiClient.subscribeSession((authenticated) => {
   stopThemeSync();
+  stopLanguageSync();
   syncEngine.stop();
   if (authenticated) {
     const userId = apiClient.getUserId();
     if (userId) {
       const scope = JSON.stringify([apiClient.resolveUrl('').href, userId]);
       stopThemeSync = startCustomThemeSync(apiClient, scope);
+      stopLanguageSync = startLanguageSync(apiClient, scope);
     }
     syncEngine.start();
-  }
+  } else useI18nStore.getState().selectScope(null);
   void syncEngine.syncNativeOutbox();
 });
 
@@ -42,6 +48,8 @@ if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     unsubscribe();
     stopThemeSync();
+    stopLanguageSync();
+    stopI18n();
     syncEngine.stop();
   });
 }

@@ -7,6 +7,10 @@ import { rescheduleTaskDay } from '../features/tasks/taskTiming';
 import { toTaskView } from '../utils/viewData';
 import { TasksView } from './TasksView';
 import type { DateTimeRangeValue } from './DateTimeRangeSheet';
+import { useI18nStore } from '../i18n';
+
+beforeEach(() => useI18nStore.getState().setLanguage('zh-CN'));
+afterEach(() => useI18nStore.getState().setLanguage('system'));
 
 const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 

@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { luminance, mix, normalizeHex, readableOn, rgba } from './colorMath';
 import { defaultColors, themeKeys, themeLabels, type ThemeColors, type ThemeKey, type ThemeMode } from './themeDefaults';
 
@@ -169,24 +170,27 @@ export function parseThemeJson(text: string): ParseThemeResult {
   try {
     data = JSON.parse(text);
   } catch {
-    return { ok: false, error: '不是有效的 JSON，请检查格式。' };
+    return { ok: false, error: t('settings.themeImport.invalidJson') };
   }
-  if (!data || typeof data !== 'object' || Array.isArray(data)) return { ok: false, error: '主题 JSON 必须是对象。' };
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return { ok: false, error: t('settings.themeImport.objectRequired') };
   const record = data as Record<string, unknown>;
   const state = emptyCustomTheme();
   for (const mode of ['light', 'dark'] as const) {
     const section = record[mode];
     if (section === undefined) continue;
-    if (!section || typeof section !== 'object' || Array.isArray(section)) return { ok: false, error: `「${mode}」配色必须是对象。` };
+    if (!section || typeof section !== 'object' || Array.isArray(section)) return { ok: false, error: t('settings.themeImport.invalidPalette', { mode }) };
     for (const [key, value] of Object.entries(section as Record<string, unknown>)) {
       if (!(themeKeys as readonly string[]).includes(key)) continue;
       const hex = normalizeHex(value);
-      if (!hex) return { ok: false, error: `${mode === 'light' ? '浅色' : '深色'}模式「${themeLabels[key as ThemeKey]}」不是有效的 #RRGGBB 颜色。` };
+      if (!hex) return { ok: false, error: t('settings.themeImport.invalidColor', {
+        mode: t(mode === 'light' ? 'settings.appearance.themeLight' : 'settings.appearance.themeDark'),
+        color: themeLabels[key as ThemeKey],
+      }) };
       state[mode][key as ThemeKey] = hex;
     }
   }
   if (Object.keys(state.light).length === 0 && Object.keys(state.dark).length === 0) {
-    return { ok: false, error: '未找到可导入的配色（需包含 light 或 dark 配色）。' };
+    return { ok: false, error: t('settings.themeImport.empty') };
   }
   return { ok: true, state };
 }

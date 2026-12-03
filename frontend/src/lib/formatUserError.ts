@@ -1,4 +1,4 @@
-const SERVICE_DOWN = '服务正在重启或网络波动，请稍后重试';
+import { t } from '../i18n';
 export const MAX_ERROR_LENGTH = 120;
 
 const htmlStart = /^\s*</;
@@ -32,11 +32,11 @@ function extractDetail(raw: unknown): string | undefined {
 export function formatUserError(status: number | undefined, rawText: unknown): string {
   const suffix = status ? ` (${status})` : '';
   const text = typeof rawText === 'string' ? rawText : '';
-  if (status === 502 || status === 503 || status === 504 || looksLikeHtml(text)) return `${SERVICE_DOWN}${suffix}`;
+  if (status === 502 || status === 503 || status === 504 || looksLikeHtml(text)) return `${t('error.serviceDown')}${suffix}`;
   const detail = extractDetail(rawText);
   const usable = detail && !looksLikeHtml(detail) ? clampUserError(detail) : undefined;
-  if (status === 401) return '登录状态已过期，请重新登录';
-  if (status === 429) return '操作过于频繁，请稍后再试';
+  if (status === 401) return t('error.sessionExpired');
+  if (status === 429) return t('error.rateLimit');
   if (usable) return usable;
-  return status ? `请求失败，请稍后重试${suffix}` : '请求失败，请检查网络后重试';
+  return status ? `${t('error.requestFailed')}${suffix}` : t('error.network');
 }

@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { getNativeSession, isAndroidCapacitor } from '../native/androidBridge';
 import { abortable, withRequestTimeout } from './requestTimeout';
 
@@ -52,7 +53,7 @@ function normalizeServer(value: string): string {
   if (!input) return '';
   const url = new URL(/^https?:\/\//i.test(input) ? input : 'https://' + input);
   if (url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
-    throw new TypeError('请输入有效的 HTTP(S) 服务器地址');
+    throw new TypeError(t('error.serverAddress'));
   }
   return url.href.replace(/\/+$/, '');
 }
@@ -175,6 +176,10 @@ export class ApiClient {
       }
     }
     if (current && this.session === session) this.setTokens(null);
+  }
+
+  revokeOtherSessions(): Promise<{ revoked_count: number }> {
+    return this.request('/api/v1/auth/sessions/revoke-others', { method: 'POST' });
   }
 
   subscribeSession(listener: (authenticated: boolean) => void): () => void {

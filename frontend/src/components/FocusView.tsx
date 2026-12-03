@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import { useEffect, useState } from 'react';
 import type { Habit, Task } from '../types';
 import type { FocusSession } from '../types/domain';
@@ -25,6 +26,7 @@ interface ProductionFocusViewProps {
 const taskTarget = (id?: string | null): FocusTarget => (id ? { kind: 'task', id } : null);
 
 export function ProductionFocusView({ controller, tasks, habits, initialTaskId, defaultPomodoroMinutes = 25, isMobile }: ProductionFocusViewProps) {
+  const { t } = useI18n();
   const [mode, setMode] = useState<'pomodoro' | 'stopwatch'>('pomodoro');
   const [minutes, setMinutes] = useState<number>();
   const [pending, setPending] = useState<FocusTarget>(taskTarget(initialTaskId));
@@ -55,7 +57,7 @@ export function ProductionFocusView({ controller, tasks, habits, initialTaskId, 
     try {
       await logTaskActivity(session.userId, session.taskId, note);
     } catch {
-      controller.setNotice('专注笔记已保存。同步至任务批注失败。');
+      controller.setNotice(t('views.focus.noteTaskSyncFailed'));
     }
   }
 
@@ -105,7 +107,7 @@ export function ProductionFocusView({ controller, tasks, habits, initialTaskId, 
 
   return (
     <div className={`flex-1 h-full min-w-0 overflow-y-auto ${isMobile ? 'px-4 pt-3 pb-24' : 'px-7 py-6'}`}>
-      <div className="mx-auto grid min-h-full lg:h-full max-w-6xl grid-cols-1 items-stretch gap-8 lg:grid-cols-2 lg:gap-12">
+      <div className="mx-auto grid min-h-full max-w-6xl grid-cols-1 items-stretch gap-8 lg:h-full lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)] lg:gap-12">
         <FocusStage mode={focusMode} onChangeMode={setMode} seconds={seconds} plannedMinutes={plannedMinutes} onChangeMinutes={setMinutes}
           hasSession={!!active} running={running} busy={busy} notice={controller.notice} toast={controller.toast}
           tasks={tasks} habits={habits} target={active ? targetOf(active) : pending}
@@ -117,9 +119,11 @@ export function ProductionFocusView({ controller, tasks, habits, initialTaskId, 
           }}
           onFinish={() => void finish()} onAddManual={() => setManual(true)} isMobile={isMobile} />
 
-        {active
-          ? <FocusLivePane session={active} now={now} tasks={tasks} note={liveNote} onNoteChange={setLiveNote} />
-          : <FocusOverviewPane sessions={sessions} tasks={tasks} habits={habits} habitLinks={links} onOpen={(session) => setOpenId(session.id)} />}
+        <div className="min-w-0 lg:min-h-0 lg:overflow-y-auto">
+          {active
+            ? <FocusLivePane session={active} now={now} tasks={tasks} note={liveNote} onNoteChange={setLiveNote} />
+            : <FocusOverviewPane sessions={sessions} tasks={tasks} habits={habits} habitLinks={links} onOpen={(session) => setOpenId(session.id)} />}
+        </div>
       </div>
 
       {open && <FocusRecordModal key={open.id} session={open} target={targetOf(open)} tasks={tasks} habits={habits} busy={busy}

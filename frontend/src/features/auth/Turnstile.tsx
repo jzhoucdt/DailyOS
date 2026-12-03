@@ -1,3 +1,4 @@
+import { useI18n } from '../../i18n';
 import { useEffect, useRef, useState } from 'react';
 
 interface TurnstileApi {
@@ -29,6 +30,7 @@ function loadSdk(): Promise<void> {
 }
 
 export function Turnstile({ siteKey, onToken }: { siteKey: string; onToken: (token: string) => void }) {
+  const { locale, t } = useI18n();
   const host = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
 
@@ -43,13 +45,14 @@ export function Turnstile({ siteKey, onToken }: { siteKey: string; onToken: (tok
         'expired-callback': () => { if (active) onToken(''); },
         'error-callback': () => { if (active) onToken(''); },
         size: 'flexible',
+        language: locale === 'zh-CN' ? 'zh-cn' : 'en',
       });
     }).catch(() => { if (active) setFailed(true); });
     return () => {
       active = false;
       if (id !== undefined) window.turnstile?.remove(id);
     };
-  }, [siteKey, onToken]);
+  }, [siteKey, onToken, locale]);
 
-  return <div ref={host}>{failed && <p role="alert">CAPTCHA 加载失败 / CAPTCHA failed to load</p>}</div>;
+  return <div ref={host}>{failed && <p role="alert">{t('auth.captchaLoadFailed')}</p>}</div>;
 }

@@ -1,5 +1,7 @@
-import { Activity, Check, Clock3, LoaderCircle, Monitor, MoonStar, Sun } from 'lucide-react';
+import { useI18n } from '../../../i18n';
+import { Activity, Check, Clock3, Globe, LoaderCircle, Monitor, MoonStar, Sun } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { languageLabelKeys } from '../languageLabels';
 import { messageFor, type SettingsResult } from '../common';
 import { SettingsCard } from '../components/SettingsCard';
 import { Toggle } from '../components/Toggle';
@@ -12,13 +14,15 @@ import { useAppearanceStore } from '../../../theme/appearanceStore';
 import { useResolvedTheme } from '../../../theme/ThemeProvider';
 import { AppearanceColorPanel } from './AppearanceColorPanel';
 
-const colorModeOptions = [
-  { value: 'tag', label: '标签优先' },
-  { value: 'project', label: '清单优先' },
-  { value: 'priority', label: '优先级优先' },
+const colorModes = [
+  { value: 'tag', labelKey: 'settings.appearance.colorByTag' },
+  { value: 'project', labelKey: 'settings.appearance.colorByList' },
+  { value: 'priority', labelKey: 'settings.appearance.colorByPriority' },
 ] as const;
 
 export function AppearanceSection({ notify }: { notify: SettingsResult }) {
+  const { locale, preference, setLanguage, t } = useI18n();
+  const colorModeOptions = colorModes.map(({ value, labelKey }) => ({ value, label: t(labelKey) }));
   const iconScale = useIconScale();
   const hapticsEnabled = useHapticsEnabled();
   const wheelDirection = useCalendarWheelDirection();
@@ -50,9 +54,9 @@ export function AppearanceSection({ notify }: { notify: SettingsResult }) {
     setBusy(true);
     try {
       await updatePreferences(patch);
-      notify('偏好设置已同步。');
+      notify(t('settings.appearance.saved'));
     } catch (error) {
-      notify(`保存偏好失败：${messageFor(error)}`);
+      notify(t('settings.appearance.saveFailed', { message: messageFor(error) }));
     } finally {
       setBusy(false);
     }
@@ -65,24 +69,38 @@ export function AppearanceSection({ notify }: { notify: SettingsResult }) {
 
   return (
     <>
-      <SettingsCard id='appearance-theme-heading' title='外观' icon={Sun}>
+      <SettingsCard id='appearance-language-heading' title={t('settings.language.title')} icon={Globe}>
+        <div className='grid grid-cols-3 gap-1 rounded-xl border border-[color:var(--border-hairline)] bg-[color:var(--surface-inset)] p-1'
+          role='group' aria-labelledby='appearance-language-heading'>
+          {(['system', 'zh-CN', 'en-US'] as const).map((option) => {
+            const selected = preference === option;
+            return <button key={option} type='button' aria-pressed={selected} onClick={() => setLanguage(option)}
+              lang={option === 'en-US' ? 'en-US' : locale}
+              className={`min-h-10 rounded-lg px-2 py-1 text-xs font-medium leading-tight transition-colors ${selected ? 'bg-[color:var(--surface)] text-[color:var(--accent)] shadow-[var(--card-shadow)]' : 'text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)]'}`}>
+              {t(languageLabelKeys[option])}
+            </button>;
+          })}
+        </div>
+      </SettingsCard>
+
+      <SettingsCard id='appearance-theme-heading' title={t('settings.appearance.title')} icon={Sun}>
         <fieldset className='min-w-0'>
-          <legend className={`${caption} mb-2`}>主题</legend>
+          <legend className={`${caption} mb-2`}>{t('settings.appearance.theme')}</legend>
           <div className='grid grid-cols-3 gap-1 rounded-xl bg-[color:var(--surface-inset)] border border-[color:var(--border-hairline)] p-1'>
-            {([['system', '跟随系统', Monitor], ['light', '浅色', Sun], ['dark', '深色', MoonStar]] as const).map(([option, label, Icon]) => {
+            {([['system', t('settings.appearance.themeSystem'), Monitor], ['light', t('settings.appearance.themeLight'), Sun], ['dark', t('settings.appearance.themeDark'), MoonStar]] as const).map(([option, label, Icon]) => {
               const selected = appearance.theme === option;
               return <button type='button' className={`grid min-w-0 min-h-12 place-items-center content-center gap-1 rounded-lg px-0.5 py-1 text-11 font-medium leading-tight transition-colors ${selected ? 'bg-[color:var(--surface)] text-[color:var(--accent)] shadow-[var(--card-shadow)]' : 'text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)]'}`} aria-pressed={selected} key={option}
-                title={option === 'system' ? `当前${resolved === 'dark' ? '深色' : '浅色'}` : undefined}
+                title={option === 'system' ? t('settings.appearance.currentTheme', { theme: t(resolved === 'dark' ? 'settings.appearance.themeDark' : 'settings.appearance.themeLight') }) : undefined}
                 onClick={() => applyTheme(option)}><Icon size={15 * iconScale} aria-hidden /><span>{label}</span></button>;
             })}
           </div>
         </fieldset>
         <AppearanceColorPanel mode={resolved} notify={notify} />
-        <Toggle label='触觉反馈' checked={hapticsEnabled} onChange={setHapticsEnabled} />
+        <Toggle label={t('settings.appearance.haptics')} checked={hapticsEnabled} onChange={setHapticsEnabled} />
       </SettingsCard>
 
-      <SettingsCard id='appearance-week-heading' title='周视图' icon={Activity}>
-        <div className={`flex justify-between gap-2 ${caption}`}><label htmlFor='week-opacity'>默认时间块透明度</label><output className='tabular-nums text-[color:var(--accent)]' htmlFor='week-opacity'>{Math.round(opacity * 100)}%</output></div>
+      <SettingsCard id='appearance-week-heading' title={t('settings.appearance.week')} icon={Activity}>
+        <div className={`flex justify-between gap-2 ${caption}`}><label htmlFor='week-opacity'>{t('settings.appearance.opacity')}</label><output className='tabular-nums text-[color:var(--accent)]' htmlFor='week-opacity'>{Math.round(opacity * 100)}%</output></div>
         <input id='week-opacity' className='morandi-slider w-full h-5 disabled:opacity-40' type='range' min='20' max='100' step='5'
           value={Math.round(opacity * 100)} disabled={busy}
           onChange={(event) => setOpacity(Number(event.target.value) / 100)}
@@ -92,26 +110,26 @@ export function AppearanceSection({ notify }: { notify: SettingsResult }) {
               void persist({ weekViewOpacity: Number(event.currentTarget.value) / 100 });
             }
           }} />
-        <div className={field}><span>时间块颜色依据</span>
-          <CustomSelect ariaLabel='时间块颜色依据' value={colorMode} options={colorModeOptions} disabled={busy}
+        <div className={field}><span>{t('settings.appearance.blockColor')}</span>
+          <CustomSelect ariaLabel={t('settings.appearance.blockColor')} value={colorMode} options={colorModeOptions} disabled={busy}
             onChange={(mode) => { setColorMode(mode); void persist({ weekColorMode: mode }); }} />
         </div>
-        <div className={field}><span>日历横向滚轮方向</span>
-          <CustomSelect ariaLabel='日历横向滚轮方向' value={wheelDirection} options={wheelDirectionOptions}
+        <div className={field}><span>{t('settings.appearance.wheel')}</span>
+          <CustomSelect ariaLabel={t('settings.appearance.wheel')} value={wheelDirection} options={wheelDirectionOptions}
             onChange={setCalendarWheelDirection} />
         </div>
       </SettingsCard>
 
-      <SettingsCard id='appearance-pomodoro-heading' title='默认番茄钟' icon={Clock3}>
+      <SettingsCard id='appearance-pomodoro-heading' title={t('settings.appearance.pomodoro')} icon={Clock3}>
         <div className='grid grid-cols-2 gap-2.5'>
-          <label className={field}><span>专注时长（分钟）</span><input className={`${input} tabular-nums`} type='number' min='5' max='120' step='5' value={pomodoro} onChange={(event) => setPomodoro(Number(event.target.value))} /></label>
-          <label className={field}><span>短休息（分钟）</span><input className={`${input} tabular-nums`} type='number' min='1' max='30' value={shortBreak} onChange={(event) => setShortBreak(Number(event.target.value))} /></label>
-          <label className={field}><span>长休息（分钟）</span><input className={`${input} tabular-nums`} type='number' min='1' max='60' value={longBreak} onChange={(event) => setLongBreak(Number(event.target.value))} /></label>
-          <label className={field}><span>每几轮长休息</span><input className={`${input} tabular-nums`} type='number' min='2' max='8' value={longBreakEvery} onChange={(event) => setLongBreakEvery(Number(event.target.value))} /></label>
+          <label className={field}><span>{t('settings.appearance.focusMin')}</span><input className={`${input} tabular-nums`} type='number' min='5' max='120' step='5' value={pomodoro} onChange={(event) => setPomodoro(Number(event.target.value))} /></label>
+          <label className={field}><span>{t('settings.appearance.shortMin')}</span><input className={`${input} tabular-nums`} type='number' min='1' max='30' value={shortBreak} onChange={(event) => setShortBreak(Number(event.target.value))} /></label>
+          <label className={field}><span>{t('settings.appearance.longMin')}</span><input className={`${input} tabular-nums`} type='number' min='1' max='60' value={longBreak} onChange={(event) => setLongBreak(Number(event.target.value))} /></label>
+          <label className={field}><span>{t('settings.appearance.longEvery')}</span><input className={`${input} tabular-nums`} type='number' min='2' max='8' value={longBreakEvery} onChange={(event) => setLongBreakEvery(Number(event.target.value))} /></label>
         </div>
         <button type='button' className={quietButton} disabled={busy || !validDurations}
           onClick={() => void persist({ defaultPomodoroMin: pomodoro, defaultShortBreakMin: shortBreak, defaultLongBreakMin: longBreak, defaultLongBreakEvery: longBreakEvery })}>
-          {busy ? <LoaderCircle className='animate-spin' size={15 * iconScale} /> : <Check size={15 * iconScale} />}保存专注时长
+          {busy ? <LoaderCircle className='animate-spin' size={15 * iconScale} /> : <Check size={15 * iconScale} />}{t('settings.appearance.saveFocus')}
         </button>
       </SettingsCard>
     </>

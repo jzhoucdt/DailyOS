@@ -1,3 +1,4 @@
+import { formatDate, formatWeekday, t } from '../i18n';
 import type { Timeblock } from '../types';
 
 export interface PositionedTimeblock {
@@ -17,32 +18,14 @@ export interface DynamicDayMeta {
   weekdayShort: string; // '一'..'日'
   fullDate: string; // '12/02'
   lunar: string; // '廿二', '初一', '大雪'
-  badge: '班' | '休';
+  badge: 'work' | 'off';
   isToday: boolean;
 }
-
-const WEEKDAYS_FULL = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
-const WEEKDAYS_SHORT = ['一', '二', '三', '四', '五', '六', '日'];
 
 const LUNAR_DAYS = [
   '初一', '初二', '初三', '初四', '初五', '初六', '初七', '初八', '初九', '初十',
   '十一', '十二', '十三', '十四', '十五', '十六', '十七', '十八', '十九', '二十',
   '廿一', '廿二', '廿三', '廿四', '廿五', '廿六', '廿七', '廿八', '廿九', '三十',
-];
-
-const CN_MONTH_NAMES = [
-  '一月',
-  '二月',
-  '三月',
-  '四月',
-  '五月',
-  '六月',
-  '七月',
-  '八月',
-  '九月',
-  '十月',
-  '十一月',
-  '十二月',
 ];
 
 /**
@@ -75,17 +58,13 @@ export function getDayMeta(dayIndex: number): DynamicDayMeta {
     year,
     month,
     dateNum,
-    weekday: WEEKDAYS_FULL[wdIdx]!,
-    weekdayShort: WEEKDAYS_SHORT[wdIdx]!,
-    fullDate: `${String(month).padStart(2, '0')}/${String(dateNum).padStart(2, '0')}`,
+    weekday: formatWeekday(d),
+    weekdayShort: formatWeekday(d, 'narrow'),
+    fullDate: formatDate(d, { month: 'numeric', day: 'numeric' }),
     lunar,
-    badge: isHoliday ? '休' : '班',
+    badge: isHoliday ? 'off' : 'work',
     isToday: dayIndex === 2,
   };
-}
-
-export function getChineseMonthName(month1Based: number): string {
-  return CN_MONTH_NAMES[(month1Based - 1 + 12) % 12]!;
 }
 
 /**
@@ -104,13 +83,13 @@ export function snapToQuarterHour(hour: number, minHour = 7, maxHour = 23.75): n
   return Math.max(minHour, Math.min(maxHour, snapped));
 }
 
-export function formatDurationZh(durationHours: number): string {
+export function formatDuration(durationHours: number): string {
   const totalMins = Math.round(durationHours * 60);
   const h = Math.floor(totalMins / 60);
   const m = totalMins % 60;
-  if (h === 0) return `${m}分钟`;
-  if (m === 0) return `${h}小时`;
-  return `${h}小时${m}分`;
+  if (h === 0) return t('calendar.durationMinutes', { minutes: m });
+  if (m === 0) return t('calendar.durationHours', { hours: h });
+  return t('calendar.durationHoursMinutes', { hours: h, minutes: m });
 }
 
 /**
@@ -195,7 +174,7 @@ export interface YearMonthGrid {
 }
 
 export function generateYearCalendar(year = 2026): YearMonthGrid[] {
-  return CN_MONTH_NAMES.map((name, monthIndex) => {
+  return Array.from({ length: 12 }, (_, monthIndex) => {
     const firstDay = new Date(year, monthIndex, 1);
     const startOffset = (firstDay.getDay() + 6) % 7;
     const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
@@ -240,7 +219,7 @@ export function generateYearCalendar(year = 2026): YearMonthGrid[] {
 
     return {
       monthIndex,
-      name,
+      name: formatDate(firstDay, { month: 'long' }),
       cells,
     };
   });

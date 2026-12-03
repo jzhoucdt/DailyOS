@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import type { NavTab } from '../../types';
 
 export type PrimaryNav = Extract<NavTab, 'tasks' | 'calendar' | 'focus' | 'habits' | 'stats' | 'filters' | 'settings'>;
@@ -5,11 +6,22 @@ export type HomePage = 'first' | Exclude<PrimaryNav, 'settings'>;
 
 export const navIds: readonly PrimaryNav[] = ['tasks', 'calendar', 'focus', 'habits', 'stats', 'filters', 'settings'];
 export const navLabels: Record<PrimaryNav, string> = {
-  tasks: '任务', calendar: '日历', focus: '专注', habits: '习惯', stats: '统计', filters: '筛选', settings: '设置',
+  get tasks() { return t('views.nav.tasks'); },
+  get calendar() { return t('views.nav.calendar'); },
+  get focus() { return t('views.nav.focus'); },
+  get habits() { return t('views.nav.habits'); },
+  get stats() { return t('views.nav.stats'); },
+  get filters() { return t('views.nav.filters'); },
+  get settings() { return t('views.nav.settings'); },
 };
 export const homeOptions: { id: HomePage; label: string }[] = [
-  { id: 'first', label: '跟随底部栏第一项' }, { id: 'tasks', label: '任务' }, { id: 'calendar', label: '日历' },
-  { id: 'focus', label: '专注' }, { id: 'habits', label: '习惯' }, { id: 'stats', label: '统计' }, { id: 'filters', label: '筛选器' },
+  { id: 'first', get label() { return t('views.nav.firstHome'); } },
+  { id: 'tasks', get label() { return navLabels.tasks; } },
+  { id: 'calendar', get label() { return navLabels.calendar; } },
+  { id: 'focus', get label() { return navLabels.focus; } },
+  { id: 'habits', get label() { return navLabels.habits; } },
+  { id: 'stats', get label() { return navLabels.stats; } },
+  { id: 'filters', get label() { return t('views.nav.filterHome'); } },
 ];
 export const defaultNavOrder: PrimaryNav[] = [...navIds];
 export const defaultNavPinned: PrimaryNav[] = ['tasks', 'calendar', 'focus', 'habits'];

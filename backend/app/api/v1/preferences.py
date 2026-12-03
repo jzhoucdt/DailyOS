@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -64,16 +65,37 @@ async def get_preferences(user=Depends(get_current_user), db: AsyncSession = Dep
     return {"prefs_json": pref.prefs_json if pref else {}, "version": pref.version if pref else 0}
 
 
+def language_revision(value: Any) -> datetime | None:
+    try:
+        return as_utc(datetime.fromisoformat(value))
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
 @router.patch("/preferences")
 async def patch_preferences(data: dict[str, Any], user=Depends(get_current_user), db: AsyncSession = Depends(get_session)):
+    incoming = data.get("prefs_json", data)
+    if not isinstance(incoming, dict):
+        raise HTTPException(422, "prefs_json must be an object")
+    if "language" in incoming and incoming["language"] not in ("system", "zh-CN", "en-US"):
+        raise HTTPException(422, "language must be system, zh-CN, or en-US")
+    timestamp = incoming.get("language_updated_at")
+    revision = language_revision(timestamp)
+    if timestamp is not None and revision is None:
+        raise HTTPException(422, "language_updated_at must be an ISO timestamp or null")
+
     await acquire_user_sync_lock(db, user.id)
     pref = await db.get(UserPreference, user.id)
     if pref is None:
         pref = UserPreference(user_id=user.id, prefs_json={}, version=0)
         db.add(pref)
-    incoming = data.get("prefs_json", data)
-    if not isinstance(incoming, dict):
-        raise HTTPException(422, "prefs_json must be an object")
+    elif "language" in incoming and revision is not None:
+        current = language_revision(pref.prefs_json.get("language_updated_at"))
+        if current is not None and revision < current:
+            # A device may finish an older write after another device has already saved a newer one.
+            incoming = {key: value for key, value in incoming.items() if key not in ("language", "language_updated_at")}
+            if not incoming:
+                return {"prefs_json": pref.prefs_json, "version": pref.version}
     pref.prefs_json = {**pref.prefs_json, **incoming}
     pref.version += 1
     await db.commit()

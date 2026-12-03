@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkLatestReleaseFromHosts, GITEE_LATEST_API, GITHUB_LATEST_API, RELEASE_CACHE_KEY, RELEASE_CACHE_TTL_MS } from './releaseCheck';
 
 const json = (body: unknown, ok = true) => ({ ok, json: async () => body }) as Response;
-const github = { tag_name: 'v0.1.10', html_url: 'https://github.com/jzhoucdt/DailyOS/releases/tag/v0.1.10', body: 'notes' };
-const gitee = { tag_name: 'v0.1.10', body: 'gitee notes' };
+const github = { tag_name: 'v0.1.11', html_url: 'https://github.com/jzhoucdt/DailyOS/releases/tag/v0.1.11', body: 'notes' };
+const gitee = { tag_name: 'v0.1.11', body: 'gitee notes' };
 
 function router(handlers: Record<string, () => Promise<Response>>) {
   return vi.fn(async (input: RequestInfo | URL) => {
@@ -20,7 +20,7 @@ describe('checkLatestReleaseFromHosts', () => {
     const fetcher = router({ [GITHUB_LATEST_API]: async () => json(github) });
     const { release, fromCache } = await checkLatestReleaseFromHosts({ fetcher });
     expect(fromCache).toBe(false);
-    expect(release).toMatchObject({ version: '0.1.10', source: 'github', url: github.html_url });
+    expect(release).toMatchObject({ version: '0.1.11', source: 'github', url: github.html_url });
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
@@ -31,7 +31,7 @@ describe('checkLatestReleaseFromHosts', () => {
   ])('falls back to Gitee when GitHub returns %s', async (_name, failing) => {
     const fetcher = router({ [GITHUB_LATEST_API]: failing, [GITEE_LATEST_API]: async () => json(gitee) });
     const { release } = await checkLatestReleaseFromHosts({ fetcher });
-    expect(release).toMatchObject({ version: '0.1.10', source: 'gitee', url: 'https://gitee.com/jzhoucdt/DailyOS/releases/tag/v0.1.10' });
+    expect(release).toMatchObject({ version: '0.1.11', source: 'gitee', url: 'https://gitee.com/jzhoucdt/DailyOS/releases/tag/v0.1.11' });
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
@@ -58,16 +58,16 @@ describe('checkLatestReleaseFromHosts', () => {
     const second = router({});
     const { release, fromCache } = await checkLatestReleaseFromHosts({ fetcher: second, now: () => 1_000 + RELEASE_CACHE_TTL_MS - 1 });
     expect(fromCache).toBe(true);
-    expect(release?.version).toBe('0.1.10');
+    expect(release?.version).toBe('0.1.11');
     expect(second).not.toHaveBeenCalled();
   });
 
   it('refetches once the cache is 24h old', async () => {
     await checkLatestReleaseFromHosts({ fetcher: router({ [GITHUB_LATEST_API]: async () => json(github) }), now: () => 1_000 });
-    const next = router({ [GITHUB_LATEST_API]: async () => json({ ...github, tag_name: 'v0.1.11' }) });
+    const next = router({ [GITHUB_LATEST_API]: async () => json({ ...github, tag_name: 'v0.1.12' }) });
     const { release, fromCache } = await checkLatestReleaseFromHosts({ fetcher: next, now: () => 1_000 + RELEASE_CACHE_TTL_MS });
     expect(fromCache).toBe(false);
-    expect(release?.version).toBe('0.1.11');
+    expect(release?.version).toBe('0.1.12');
   });
 
   it('manual force bypasses a fresh cache and refreshes it', async () => {
@@ -84,6 +84,6 @@ describe('checkLatestReleaseFromHosts', () => {
   it('ignores a corrupted cache entry', async () => {
     localStorage.setItem(RELEASE_CACHE_KEY, '{not json');
     const fetcher = router({ [GITHUB_LATEST_API]: async () => json(github) });
-    expect((await checkLatestReleaseFromHosts({ fetcher })).release?.version).toBe('0.1.10');
+    expect((await checkLatestReleaseFromHosts({ fetcher })).release?.version).toBe('0.1.11');
   });
 });

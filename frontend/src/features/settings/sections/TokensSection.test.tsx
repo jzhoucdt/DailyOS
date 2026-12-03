@@ -1,3 +1,4 @@
+import { useI18nStore } from '../../../i18n';
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,7 +27,7 @@ function Harness({ initial, status = 'ready' }: { initial: Pat[]; status?: LoadS
   const [tokens, setTokens] = useState(initial);
   const data: SecurityData = {
     sessions: [], tokens, sessionsStatus: 'ready', tokensStatus: status,
-    setSessions: () => undefined, setTokens, retrySessions: () => undefined, retryTokens,
+    setSessions: () => undefined, setTokens, revokeOtherSessions: async () => 0, retrySessions: () => undefined, retryTokens,
   };
   return <TokensSection data={data} notify={notify} />;
 }
@@ -45,6 +46,7 @@ describe('TokensSection', () => {
   });
 
   beforeEach(() => {
+    useI18nStore.getState().setLanguage('zh-CN');
     environment.IS_REACT_ACT_ENVIRONMENT = true;
     mocks.request.mockReset();
     notify.mockReset();

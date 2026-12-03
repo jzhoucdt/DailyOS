@@ -1,12 +1,16 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { TaskFilterBar } from './TaskFilterBar';
+import { useI18nStore } from '../i18n';
 import { defaultTaskFilter } from '../features/tasks/taskFilters';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe('collapsible filter panel', () => {
+  beforeEach(() => useI18nStore.getState().setLanguage('zh-CN'));
+  afterEach(() => useI18nStore.getState().setLanguage('system'));
+
   it('starts collapsed with a one-line summary and expands/collapses on toggle', async () => {
     const host = document.createElement('div');
     document.body.append(host);

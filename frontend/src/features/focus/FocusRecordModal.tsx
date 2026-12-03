@@ -1,3 +1,4 @@
+import { useI18n } from '../../i18n';
 import { useEffect, useState } from 'react';
 import { Link2, Trash2, X } from 'lucide-react';
 import type { Habit, Task } from '../../types';
@@ -17,8 +18,9 @@ interface Props {
   onDelete: () => Promise<boolean>;
 }
 
-/** Centered 「专注记录」 detail dialog: relink target, edit 专注笔记, delete. */
+/** Focus session detail dialog for linking a target, editing notes, and deleting the session. */
 export function FocusRecordModal({ session, target, tasks, habits, busy, onClose, onSaveNote, onRelink, onDelete }: Props) {
+  const { t } = useI18n();
   const [note, setNote] = useState(session.note ?? '');
   const [picking, setPicking] = useState(false);
   const range = sessionClockRange(session);
@@ -39,16 +41,16 @@ export function FocusRecordModal({ session, target, tasks, habits, busy, onClose
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30 dark:bg-black/50" onMouseDown={(event) => { if (event.target === event.currentTarget) void close(); }}>
-      <div role="dialog" aria-modal="true" aria-label="专注记录"
+      <div role="dialog" aria-modal="true" aria-label={t('views.focus.history')}
         className="relative w-full max-w-md rounded-2xl bg-[color:var(--surface)] border border-[color:var(--border-hairline)] shadow-[var(--card-shadow)] p-5 animate-fade-in">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-sm font-semibold text-[color:var(--text-primary)]">专注记录</h2>
-          <button type="button" onClick={() => void close()} aria-label="关闭" className="p-1 rounded-lg text-[color:var(--text-secondary)] hover:bg-[color:var(--surface-hover)]"><X className="w-4 h-4" /></button>
+          <h2 className="text-sm font-semibold text-[color:var(--text-primary)]">{t('views.focus.history')}</h2>
+          <button type="button" onClick={() => void close()} aria-label={t('views.common.close')} className="p-1 rounded-lg text-[color:var(--text-secondary)] hover:bg-[color:var(--surface-hover)]"><X className="w-4 h-4" /></button>
         </div>
 
         <div className="relative flex items-center justify-between gap-2">
-          <span className="min-w-0 truncate text-15 font-medium text-[color:var(--text-primary)]">{title ?? '自由专注'}</span>
-          <button type="button" onClick={() => setPicking((open) => !open)} aria-label="更换关联" title="更换关联"
+          <span className="min-w-0 truncate text-15 font-medium text-[color:var(--text-primary)]">{title ?? t('views.focus.freeFocus')}</span>
+          <button type="button" onClick={() => setPicking((open) => !open)} aria-label={t('views.focus.changeLink')} title={t('views.focus.changeLink')}
             className="p-1.5 rounded-lg text-[color:var(--text-secondary)] hover:text-[color:var(--accent)] hover:bg-[color:var(--surface-hover)]"><Link2 className="w-4 h-4" /></button>
           {picking && <FocusTargetPicker className="absolute right-0 top-full mt-1" tasks={tasks} habits={habits} target={target} onPick={onRelink} onClose={() => setPicking(false)} />}
         </div>
@@ -57,12 +59,12 @@ export function FocusRecordModal({ session, target, tasks, habits, busy, onClose
           {dayLabel(sessionDay(session))} {range.start} - {range.end} · {formatDuration(session.actualSeconds)}
         </p>
 
-        <label htmlFor="focus-record-note" className="mt-5 block text-xs font-medium text-[color:var(--text-secondary)]">专注笔记</label>
-        <textarea id="focus-record-note" value={note} onChange={(event) => setNote(event.target.value)} rows={5} placeholder="记录你的想法..."
+        <label htmlFor="focus-record-note" className="mt-5 block text-xs font-medium text-[color:var(--text-secondary)]">{t('views.focus.note')}</label>
+        <textarea id="focus-record-note" value={note} onChange={(event) => setNote(event.target.value)} rows={5} placeholder={t('views.focus.notePlaceholder')}
           className="mt-1.5 w-full resize-none rounded-xl bg-[color:var(--surface-inset)] border border-[color:var(--border-hairline)] px-3 py-2.5 text-13 leading-relaxed text-[color:var(--text-primary)] placeholder:text-[color:var(--text-muted)] focus:outline-none focus:border-[color:var(--accent)]" />
 
         <div className="mt-4 flex items-center justify-end">
-          <button type="button" disabled={busy} onClick={() => void onDelete().then((deleted) => { if (deleted) onClose(); })} aria-label="删除专注记录" title="删除专注记录"
+          <button type="button" disabled={busy} onClick={() => void onDelete().then((deleted) => { if (deleted) onClose(); })} aria-label={t('views.focus.deleteSession')} title={t('views.focus.deleteSession')}
             className="p-2 rounded-xl text-[color:var(--priority-high)] hover:bg-[color:color-mix(in_srgb,var(--priority-high)_10%,transparent)] disabled:opacity-40 active:scale-[0.95] transition-all"><Trash2 className="w-4 h-4" /></button>
         </div>
       </div>

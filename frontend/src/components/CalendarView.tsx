@@ -1,3 +1,5 @@
+import { formatDate, formatMonthYear, formatWeekday, useI18n } from '../i18n';
+import { lunarDay } from '../utils/viewData';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, useReducedMotion } from 'motion/react';
@@ -22,7 +24,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { getBlockTextColors, hexToRgba } from '../utils/colorUtils';
-import { formatDurationZh, getChineseMonthName } from '../utils/calendarLayout';
+import { formatDuration } from '../utils/calendarLayout';
 import { calendarDay, calendarOffset, calendarYear, lunarYearMonth, useCalendarData, weekStart, type CalendarBlock } from '../features/calendar/calendarData';
 import { CALENDAR_COLOR_THEMES } from '../features/calendar/calendarPalettes';
 import { clockTime, foldBarHeight, layoutDenseBlocks, snapStep, ZERO_DURATION_MIN_HEIGHT } from '../features/calendar/timeline';
@@ -58,15 +60,15 @@ interface CalendarViewProps {
   onToggleTask?: (id: string, completed: boolean) => void | Promise<void>;
 }
 
-const VIEW_ITEMS: { id: CalendarViewMode; label: string; shortLabel: string }[] = [
-  { id: 'year', label: '年视图', shortLabel: '年' },
-  { id: 'month', label: '月视图', shortLabel: '月' },
-  { id: 'multiWeek', label: '多周视图', shortLabel: '多周' },
-  { id: 'week', label: '周视图', shortLabel: '周' },
-  { id: 'multiDay', label: '多日视图', shortLabel: '多日' },
-  { id: 'day', label: '日视图', shortLabel: '日' },
-  { id: 'agenda', label: '日程视图', shortLabel: '日程' },
-  { id: 'timeline', label: '时间线', shortLabel: '时间线' },
+const getViewItems = (t: ReturnType<typeof useI18n>['t']): { id: CalendarViewMode; label: string; shortLabel: string }[] => [
+  { id: 'year', label: t('calendar.yearView'), shortLabel: t('calendar.year') },
+  { id: 'month', label: t('calendar.monthView'), shortLabel: t('calendar.month') },
+  { id: 'multiWeek', label: t('calendar.multiWeekView'), shortLabel: t('calendar.multiWeek') },
+  { id: 'week', label: t('calendar.weekView'), shortLabel: t('calendar.week') },
+  { id: 'multiDay', label: t('calendar.multiDayView'), shortLabel: t('calendar.multiDay') },
+  { id: 'day', label: t('calendar.dayView'), shortLabel: t('calendar.day') },
+  { id: 'agenda', label: t('calendar.agendaView'), shortLabel: t('calendar.agenda') },
+  { id: 'timeline', label: t('calendar.timeline'), shortLabel: t('calendar.timeline') },
 ];
 
 const SLIDE_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
@@ -75,14 +77,15 @@ type CompletionUndoState = CompletionUndo & { undo: () => Promise<void> };
 
 /** 完成后的 3 秒撤销条（与 TasksView 的 TaskUndoSnackbar 同款写法，本地复制以免改动列表页）。 */
 function CompletionUndoSnackbar({ notice, onUndo }: { notice: CompletionUndoState; onUndo: () => void }) {
+  const { t } = useI18n();
   const reducedMotion = useReducedMotion();
   const remaining = undoRemainingMs(notice, Date.now());
   return <motion.div role="status"
     className="relative pointer-events-auto overflow-hidden rounded-xl px-4 py-2.5 flex items-center gap-2 bg-[color:var(--text-primary)] dark:bg-[color:var(--text-primary)] text-[color:var(--canvas)] shadow-[var(--card-shadow)] text-xs"
     initial={reducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-    <span>已完成</span>
+    <span>{t('tasks.completed')}</span>
     <span aria-hidden="true">·</span>
-    <button type="button" onClick={onUndo} aria-label="已完成，撤销" className="text-[#9BBFE4] dark:text-[#446A91] font-medium hover:underline">撤销</button>
+    <button type="button" onClick={onUndo} aria-label={t('calendar.undoCompletion')} className="text-[#9BBFE4] dark:text-[#446A91] font-medium hover:underline">{t('tasks.undo')}</button>
     <motion.span key={notice.expiresAt} aria-hidden="true"
       className="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-[color:var(--accent)]"
       initial={{ scaleX: notice.duration ? remaining / notice.duration : 0 }} animate={{ scaleX: 0 }}
@@ -107,6 +110,8 @@ const resetSlide = (el: HTMLElement | null) => {
 };
 
 export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = false, onCreateTask, onOpenTask, onRestoreTask, onToggleTask, customLists = [], onAddTask, availableTags = [], onUpsertTag }) => {
+  const { t, locale } = useI18n();
+  const viewItems = getViewItems(t);
   const maxMultiDays = isMobile ? 7 : 14;
   const minMultiDays = 2;
   const { byDay, abandonedByDay, tags, preferences } = useCalendarData();
@@ -150,13 +155,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
     const start = viewMode === 'week' || viewMode === 'multiWeek' ? weekStart(anchorOffset) : anchorOffset;
     const count = viewMode === 'day' ? 1 : viewMode === 'multiDay' ? multiDayCount : 7;
     return Array.from({ length: count }, (_, index) => calendarDay(start + index, now));
-  }, [viewMode, anchorOffset, multiDayCount, now]);
+  }, [viewMode, anchorOffset, multiDayCount, now, locale]);
   const anchorDay = calendarDay(anchorOffset, now);
   const primaryDisplayDay = isTimelineView ? visibleDays[Math.floor(visibleDays.length / 2)]! : anchorDay;
   const headerMonthLabel = isMobile
-    ? getChineseMonthName(primaryDisplayDay.month)
-    : `${primaryDisplayDay.year}年 ${primaryDisplayDay.month}月`;
-  const yearMonths = useMemo(() => calendarYear(anchorDay.year, now, byDay), [anchorDay.year, now, byDay]);
+    ? formatDate(primaryDisplayDay.dateObj, { month: 'long' })
+    : formatMonthYear(primaryDisplayDay.dateObj);
+  const yearMonths = useMemo(() => calendarYear(anchorDay.year, now, byDay), [anchorDay.year, now, byDay, locale]);
   const monthFirst = calendarOffset(new Date(anchorDay.year, anchorDay.month - 1, 1));
   const monthLast = calendarOffset(new Date(anchorDay.year, anchorDay.month, 0));
   const monthFirstWeek = weekStart(monthFirst);
@@ -171,7 +176,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
       isCurrentMonth: viewMode === 'multiWeek' || day.month === anchorDay.month,
       events: (byDay.get(day.dayIndex) ?? []).map((block) => ({ id: block.task.id, title: block.task.title, color: block.color, completed: block.task.status === 'completed' })),
     };
-  }), [cellStart, cellCount, now, viewMode, anchorDay.month, byDay]);
+  }), [cellStart, cellCount, now, viewMode, anchorDay.month, byDay, locale]);
   const activeMonthCell = monthCells.find((cell) => cell.dateStr === selectedMonthDate);
 
   useEffect(() => {
@@ -251,7 +256,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
     setAnchorOffset(next);
     const day = calendarDay(next, now);
     setSelectedMonthDate(day.dateStr);
-    if (isTimelineView) triggerSwipeToast(`${day.month}月${day.dateNum}日 ${day.weekday}`);
+    if (isTimelineView) triggerSwipeToast(formatDate(day.dateObj, { month: 'long', day: 'numeric', weekday: 'short' }));
   };
 
   const dragSlide = (el: HTMLElement | null, dx: number) => {
@@ -345,7 +350,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
     const today = calendarDay(todayOffset, now);
     setAnchorOffset(todayOffset);
     setSelectedMonthDate(today.dateStr);
-    triggerSwipeToast(`已回到今天 · ${today.month}月${today.dateNum}日 ${today.weekday}`);
+    triggerSwipeToast(t('calendar.returnedToday', { date: formatDate(today.dateObj, { month: 'long', day: 'numeric', weekday: 'short' }) }));
   };
 
   const openMonth = (monthIndex: number, day = 1) => {
@@ -402,7 +407,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
   const zoomPercent = Math.round(zoomHeight / defaultHeight * 100);
   const approxVisibleHours = Math.max(3, Math.min(24, Math.round(520 / hourHeight)));
   const dragPreview = flight?.phase === 'drag' ? { range: flight.current, point: flight.point, color: flight.item.color, title: flight.item.task.title } :
-    creation ? { ...creation, color: '#5A4FD8', title: '新建任务' } : null;
+    creation ? { ...creation, color: '#5A4FD8', title: t('tasks.newTask') } : null;
   const previewSpan = (column: number) => dragPreview ? {
     start: column === dragPreview.range.day ? dragPreview.range.start : 0,
     end: column === (dragPreview.range.endDay ?? dragPreview.range.day) ? dragPreview.range.end : 1440,
@@ -437,16 +442,16 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
         {ghostPop.kind === 'task' ? (
           <>
             <div className="flex items-center gap-1 truncate px-2.5 py-1 text-11 text-[color:var(--text-muted)] line-through dark:text-[#7A808A]"><Ban className="size-3 shrink-0" aria-hidden="true" />{ghostPop.title}</div>
-            <button type="button" role="menuitem" onClick={() => restore(ghostPop.id)} className={item}>恢复</button>
-            <button type="button" role="menuitem" onClick={() => detail(ghostPop.id)} className={item}>查看详情</button>
+            <button type="button" role="menuitem" onClick={() => restore(ghostPop.id)} className={item}>{t('tasks.restore')}</button>
+            <button type="button" role="menuitem" onClick={() => detail(ghostPop.id)} className={item}>{t('tasks.viewDetails')}</button>
           </>
         ) : ghostPop.kind === 'dense-list' ? (
           <div className="max-h-60 overflow-y-auto">
-            <div className="px-2.5 py-1 text-11 text-[color:var(--text-muted)] dark:text-[#7A808A]">更多 {ghostPop.items.length} 项</div>
+            <div className="px-2.5 py-1 text-11 text-[color:var(--text-muted)] dark:text-[#7A808A]">{t('calendar.moreTasksCount', { count: ghostPop.items.length })}</div>
             {ghostPop.items.map((block) => (
               <div key={`${block.task.id}-${block.range.start}`} className="flex items-center gap-1.5 rounded-lg px-1.5 py-1 hover:bg-[#F5F6F7] dark:hover:bg-[#2A2926]">
                 <button type="button" onClick={() => detail(block.task.id)} className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
-                  <span className="shrink-0 whitespace-nowrap text-10-5 tabular-nums text-[#A8ADB5] dark:text-[color:var(--text-muted)]">{block.allDay ? '全天' : clockTime(block.range.start)}</span>
+                  <span className="shrink-0 whitespace-nowrap text-10-5 tabular-nums text-[#A8ADB5] dark:text-[color:var(--text-muted)]">{block.allDay ? t('calendar.allDay') : clockTime(block.range.start)}</span>
                   <span className="min-w-0 flex-1 truncate text-xs text-[color:var(--text-primary)]">{block.task.title}</span>
                 </button>
               </div>
@@ -454,14 +459,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
           </div>
         ) : (
           <div className="max-h-60 overflow-y-auto">
-            <div className="px-2.5 py-1 text-11 text-[color:var(--text-muted)] dark:text-[#7A808A]">已放弃 {ghostPop.items.length}</div>
+            <div className="px-2.5 py-1 text-11 text-[color:var(--text-muted)] dark:text-[#7A808A]">{t('tasks.abandoned')} {ghostPop.items.length}</div>
             {ghostPop.items.map((block) => (
               <div key={`${block.task.id}-${block.range.start}`} className="flex items-center gap-1.5 rounded-lg px-1.5 py-1 hover:bg-[#F5F6F7] dark:hover:bg-[#2A2926]">
                 <button type="button" onClick={() => detail(block.task.id)} className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
-                  <span className="shrink-0 whitespace-nowrap text-10-5 tabular-nums text-[#A8ADB5] dark:text-[color:var(--text-muted)]">{block.allDay ? '全天' : clockTime(block.range.start)}</span>
+                  <span className="shrink-0 whitespace-nowrap text-10-5 tabular-nums text-[#A8ADB5] dark:text-[color:var(--text-muted)]">{block.allDay ? t('calendar.allDay') : clockTime(block.range.start)}</span>
                   <span className="min-w-0 flex-1 truncate text-xs text-[color:var(--text-muted)] line-through dark:text-[#7A808A]">{block.task.title}</span>
                 </button>
-                <button type="button" onClick={() => restore(block.task.id)} className="shrink-0 rounded-md border border-[#E6E7EB] px-1.5 py-0.5 text-11 font-medium text-[color:var(--accent)] hover:border-[color:var(--accent)] dark:border-[#26272C] dark:text-[color:var(--accent)]">恢复</button>
+                <button type="button" onClick={() => restore(block.task.id)} className="shrink-0 rounded-md border border-[#E6E7EB] px-1.5 py-0.5 text-11 font-medium text-[color:var(--accent)] hover:border-[color:var(--accent)] dark:border-[#26272C] dark:text-[color:var(--accent)]">{t('tasks.restore')}</button>
               </div>
             ))}
           </div>
@@ -537,7 +542,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
             {clockTime(dragPreview.range.start)} - {dragPreview.range.endDay !== undefined && dragPreview.range.endDay !== dragPreview.range.day ? `${visibleDays[dragPreview.range.endDay]?.weekday ?? ''} ` : ''}{clockTime(dragPreview.range.end)}
           </div>
           <div className="text-10-5 opacity-75">
-            {snapStep(tier)}分钟吸附 · {formatDurationZh((((dragPreview.range.endDay ?? dragPreview.range.day) - dragPreview.range.day) * 1440 + dragPreview.range.end - dragPreview.range.start) / 60)}
+            {t('calendar.snapDuration', { minutes: snapStep(tier), duration: formatDuration((((dragPreview.range.endDay ?? dragPreview.range.day) - dragPreview.range.day) * 1440 + dragPreview.range.end - dragPreview.range.start) / 60) })}
           </div>
         </div>
       )}
@@ -546,10 +551,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
 
   const currentViewLabel =
     viewMode === 'multiDay'
-      ? `${multiDayCount}天视图`
+      ? t('calendar.nDayView', { count: multiDayCount })
       : viewMode === 'multiWeek'
-      ? `${multiWeekCount}周视图`
-      : VIEW_ITEMS.find((v) => v.id === viewMode)?.label || '周视图';
+      ? t('calendar.nWeekView', { count: multiWeekCount })
+      : viewItems.find((v) => v.id === viewMode)?.label || t('calendar.weekView');
 
   // Reusable Numeric Multi-Day Stepper (Text input + Left/Right Arrows + Upper Cap)
   const renderMultiDayStepper = (compact = false) => (
@@ -559,7 +564,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
           type="button"
           onClick={() => commitMultiDayCount(multiDayCount - 1)}
           disabled={multiDayCount <= minMultiDays}
-          aria-label="减少显示天数"
+          aria-label={t('calendar.fewerDays')}
           className="w-6 h-6 rounded-lg flex items-center justify-center text-[color:var(--text-secondary)] hover:bg-[color:var(--surface)] disabled:opacity-30 transition-colors"
         >
           <ChevronLeft className="w-3.5 h-3.5" />
@@ -568,7 +573,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
           <input
             type="text"
             inputMode="numeric"
-            aria-label="自定义显示天数"
+            aria-label={t('calendar.customDayCount')}
             value={multiDayDraft}
             onChange={(e) => {
               const digits = e.target.value.replace(/[^0-9]/g, '').slice(0, 2);
@@ -598,14 +603,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
             className="w-6 text-center bg-transparent text-xs font-mono-num font-semibold text-[color:var(--text-primary)] focus:outline-none"
           />
           <span className="text-11 text-[color:var(--text-secondary)] pr-0.5">
-            天
+            {t('calendar.days')}
           </span>
         </div>
         <button
           type="button"
           onClick={() => commitMultiDayCount(multiDayCount + 1)}
           disabled={multiDayCount >= maxMultiDays}
-          aria-label="增加显示天数"
+          aria-label={t('calendar.moreDays')}
           className="w-6 h-6 rounded-lg flex items-center justify-center text-[color:var(--text-secondary)] hover:bg-[color:var(--surface)] disabled:opacity-30 transition-colors"
         >
           <ChevronRight className="w-3.5 h-3.5" />
@@ -613,7 +618,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
       </div>
       {!compact && (
         <span className="text-11 text-[color:var(--text-muted)] whitespace-nowrap tabular-nums">
-          上限 {maxMultiDays} 天
+          {t('calendar.limit')} {maxMultiDays} {t('calendar.days')}
         </span>
       )}
     </div>
@@ -626,9 +631,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
       role="menu"
     >
       <div className="px-2.5 py-1 text-10-5 font-medium text-[color:var(--text-muted)]">
-        切换日历视图
+        {t('calendar.switchView')}
       </div>
-      {VIEW_ITEMS.map((item) => {
+      {viewItems.map((item) => {
         const active = viewMode === item.id;
         return (
           <div key={item.id}>
@@ -664,7 +669,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
             {item.id === 'multiDay' && active && (
               <div className="px-2.5 py-2 mt-0.5 mb-1 rounded-xl bg-[#FAFAFA] dark:bg-[#1E1D1B] flex items-center justify-between gap-2">
                 <span className="text-11 text-[color:var(--text-secondary)]">
-                  显示天数
+                  {t('calendar.daysShown')}
                 </span>
                 {renderMultiDayStepper(true)}
               </div>
@@ -674,7 +679,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
             {item.id === 'multiWeek' && active && (
               <div className="px-2.5 py-1.5 mt-0.5 mb-1 rounded-xl bg-[#FAFAFA] dark:bg-[#1E1D1B] flex items-center justify-between">
                 <span className="text-11 text-[color:var(--text-secondary)]">
-                  周数
+                  {t('calendar.weeks')}
                 </span>
                 <div className="inline-flex gap-1">
                   {([2, 3] as const).map((wk) => (
@@ -691,7 +696,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                           : 'text-[color:var(--text-secondary)]'
                       }`}
                     >
-                      {wk}周
+                      {wk}{t('calendar.week')}
                     </button>
                   ))}
                 </div>
@@ -714,7 +719,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
         <div className="h-11 px-3.5 flex items-center justify-between bg-[color:var(--canvas)] shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <h1 className="text-19 font-semibold tracking-tight text-[color:var(--text-primary)] whitespace-nowrap">
-              {viewMode === 'year' ? `${primaryDisplayDay.year}年` : headerMonthLabel}
+              {viewMode === 'year' ? formatDate(primaryDisplayDay.dateObj, { year: 'numeric' }) : headerMonthLabel}
             </h1>
           </div>
 
@@ -725,7 +730,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                 <button
                   type="button"
                   onClick={() => paginateWindow(-1)}
-                  aria-label="上一页"
+                  aria-label={t('calendar.previousPage')}
                   className="p-1.5 rounded-lg text-[color:var(--text-secondary)] active:bg-[#F5F5F4] dark:active:bg-[#1D1E22]"
                 >
                   <ChevronLeft className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]" />
@@ -733,7 +738,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                 <button
                   type="button"
                   onClick={() => paginateWindow(1)}
-                  aria-label="下一页"
+                  aria-label={t('calendar.nextPage')}
                   className="p-1.5 rounded-lg text-[color:var(--text-secondary)] active:bg-[#F5F5F4] dark:active:bg-[#1D1E22]"
                 >
                   <ChevronRight className="w-[calc(18*var(--u))] h-[calc(18*var(--u))]" />
@@ -748,8 +753,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                   setViewMenuOpen((v) => !v);
                   setShowStylePanel(false);
                 }}
-                title="切换视图"
-                aria-label="切换视图"
+                title={t('calendar.changeView')}
+                aria-label={t('calendar.changeView')}
                 className={`w-[calc(35*var(--u))] h-[calc(35*var(--u))] rounded-lg flex items-center justify-center active:scale-[0.97] transition-all ${
                   viewMenuOpen
                     ? 'bg-[color:color-mix(in_srgb,var(--accent)_12%,transparent)] text-[color:var(--accent)]'
@@ -767,8 +772,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                 setShowStylePanel((v) => !v);
                 setViewMenuOpen(false);
               }}
-              title="色彩、透明度与缩放"
-              aria-label="色彩、透明度与缩放"
+              title={t('calendar.colorOpacityZoom')}
+              aria-label={t('calendar.colorOpacityZoom')}
               className={`w-[calc(35*var(--u))] h-[calc(35*var(--u))] rounded-lg flex items-center justify-center active:scale-[0.97] transition-all ${
                 showStylePanel
                   ? 'bg-[color:color-mix(in_srgb,var(--accent)_12%,transparent)] text-[color:var(--accent)]'
@@ -781,8 +786,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
             <button
               type="button"
               onClick={jumpToToday}
-              title="回到今天"
-              aria-label="回到今天"
+              title={t('calendar.goToday')}
+              aria-label={t('calendar.goToday')}
               className="w-[calc(35*var(--u))] h-[calc(35*var(--u))] rounded-lg flex items-center justify-center text-[color:var(--text-primary)] hover:bg-[#F5F5F4] dark:hover:bg-[#1D1E22] active:scale-[0.97] transition-all"
             >
               <CalendarCheck className="w-[calc(20*var(--u))] h-[calc(20*var(--u))]" />
@@ -796,10 +801,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
             <div className="flex items-center gap-3 min-w-0 shrink">
               <div className="flex min-w-0 items-center gap-2.5">
                 <h1 className="text-22 font-semibold tracking-tight text-[color:var(--text-primary)] tabular-nums whitespace-nowrap">
-                  {viewMode === 'year' ? `${primaryDisplayDay.year}年` : headerMonthLabel}
+                  {viewMode === 'year' ? formatDate(primaryDisplayDay.dateObj, { year: 'numeric' }) : headerMonthLabel}
                 </h1>
                 <span className="text-xs text-[color:var(--text-secondary)] truncate">
-                  {viewMode === 'day' ? `农历${primaryDisplayDay.lunar}` : lunarYearMonth(primaryDisplayDay.dateObj)}
+                  {viewMode === 'day' ? t('calendar.lunarDate', { date: locale === 'en-US' ? lunarDay(primaryDisplayDay.dateObj) : primaryDisplayDay.lunar }) : lunarYearMonth(primaryDisplayDay.dateObj, locale)}
                 </span>
               </div>
 
@@ -808,7 +813,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                   <button
                     type="button"
                     onClick={() => paginateWindow(-1)}
-                    aria-label="向前翻页"
+                    aria-label={t('calendar.pageBack')}
                     className="p-[calc(7*var(--u))] rounded-lg border border-[color:var(--border-hairline)] text-[color:var(--text-secondary)] hover:bg-[#FAFAFA] dark:hover:bg-[#1D1E22] active:scale-[0.97] transition-all"
                   >
                     <ChevronLeft className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]" />
@@ -818,12 +823,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                     onClick={jumpToToday}
                     className="px-[calc(11*var(--u))] py-[calc(5*var(--u))] rounded-lg border border-[color:var(--border-hairline)] text-13 font-medium text-[color:var(--text-primary)] hover:border-[color:var(--accent)] active:scale-[0.97] transition-all whitespace-nowrap"
                   >
-                    今天
+                    {t('calendar.today')}
                   </button>
                   <button
                     type="button"
                     onClick={() => paginateWindow(1)}
-                    aria-label="向后翻页"
+                    aria-label={t('calendar.pageForward')}
                     className="p-[calc(7*var(--u))] rounded-lg border border-[color:var(--border-hairline)] text-[color:var(--text-secondary)] hover:bg-[#FAFAFA] dark:hover:bg-[#1D1E22] active:scale-[0.97] transition-all"
                   >
                     <ChevronRight className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]" />
@@ -844,7 +849,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                 }`}
               >
                 <Palette className="w-[calc(15*var(--u))] h-[calc(15*var(--u))]" />
-                <span>色彩与标签</span>
+                <span>{t('calendar.colorsAndTags')}</span>
               </button>
 
               {/* Desktop Sleek Custom Dropdown Menu */}
@@ -873,7 +878,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                 {viewMode === 'multiDay' && (
                   <div className="inline-flex items-center gap-2">
                     <span className="text-[color:var(--text-secondary)] whitespace-nowrap">
-                      同屏显示
+                      {t('calendar.sameScreen')}
                     </span>
                     {renderMultiDayStepper(false)}
                   </div>
@@ -881,7 +886,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
 
                 {viewMode === 'multiWeek' && (
                   <div className="inline-flex items-center gap-1.5">
-                    <span className="text-[color:var(--text-secondary)]">显示周数</span>
+                    <span className="text-[color:var(--text-secondary)]">{t('calendar.weeksShown')}</span>
                     <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[color:var(--sidebar)] border border-[color:var(--border-hairline)]">
                       {([2, 3] as const).map((wk) => (
                         <button
@@ -894,7 +899,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                               : 'text-[color:var(--text-secondary)]'
                           }`}
                         >
-                          {wk}周
+                          {wk}{t('calendar.week')}
                         </button>
                       ))}
                     </div>
@@ -906,7 +911,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
               {isTimelineView && (
                 <div className="inline-flex items-center gap-1.5 text-11-5 text-[color:var(--text-secondary)]">
                   <span className="text-[color:var(--text-muted)] whitespace-nowrap">
-                    Ctrl+滚轮缩放 · 约显 {approxVisibleHours}h
+                    {t('calendar.visibleHours', { hours: approxVisibleHours })}
                   </span>
                   <div className="inline-flex items-center gap-0.5 rounded-lg bg-[color:var(--sidebar)] border border-[color:var(--border-hairline)] p-0.5">
                     <button
@@ -915,7 +920,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                         setHourHeight((h) => Math.max(MIN_HOUR_HEIGHT, h - 12))
                       }
                       disabled={zoomHeight <= MIN_HOUR_HEIGHT}
-                      aria-label="缩小时间轴"
+                      aria-label={t('calendar.zoomOut')}
                       className="p-1 rounded-md hover:bg-[color:var(--surface)] disabled:opacity-30 transition-colors"
                     >
                       <ZoomOut className="w-3.5 h-3.5" />
@@ -933,7 +938,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                         setHourHeight((h) => Math.min(MAX_HOUR_HEIGHT, h + 12))
                       }
                       disabled={zoomHeight >= MAX_HOUR_HEIGHT}
-                      aria-label="放大时间轴"
+                      aria-label={t('calendar.zoomIn')}
                       className="p-1 rounded-md hover:bg-[color:var(--surface)] disabled:opacity-30 transition-colors"
                     >
                       <ZoomIn className="w-3.5 h-3.5" />
@@ -943,7 +948,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                     type="button"
                     onClick={toggleFit}
                     aria-pressed={fitMode}
-                    title="一键适配窗口，无需滚动即可看到全天"
+                    title={t('calendar.fitWindowDescription')}
                     className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-11-5 font-medium whitespace-nowrap active:scale-[0.97] transition-all ${
                       fitMode
                         ? 'bg-[color:color-mix(in_srgb,var(--accent)_12%,transparent)] dark:bg-[color:color-mix(in_srgb,var(--accent)_18%,transparent)] border-[color:var(--accent)] text-[color:var(--accent)]'
@@ -951,7 +956,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                     }`}
                   >
                     <Maximize2 className="w-3.5 h-3.5" />
-                    适配窗口
+                    {t('calendar.fitWindow')}
                   </button>
                 </div>
               )}
@@ -973,7 +978,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                 htmlFor="calendar-opacity-slider"
                 className="text-xs font-medium text-[color:var(--text-primary)] whitespace-nowrap"
               >
-                时间块不透明度
+                {t('calendar.blockOpacity')}
               </label>
               <input
                 id="calendar-opacity-slider"
@@ -1000,7 +1005,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                       : 'text-[color:var(--text-secondary)]'
                   }`}
                 >
-                  按标签配色
+                  {t('calendar.colorByTag')}
                 </button>
                 <button
                   type="button"
@@ -1011,7 +1016,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                       : 'text-[color:var(--text-secondary)]'
                   }`}
                 >
-                  按清单配色
+                  {t('calendar.colorByList')}
                 </button>
                 <button
                   type="button"
@@ -1022,13 +1027,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                       : 'text-[color:var(--text-secondary)]'
                   }`}
                 >
-                  按优先级配色
+                  {t('calendar.colorByPriority')}
                 </button>
               </div>
               <button
                 type="button"
                 onClick={() => setShowStylePanel(false)}
-                aria-label="收起配色面板"
+                aria-label={t('calendar.collapseColors')}
                 className="p-1 text-[color:var(--text-muted)] hover:text-[color:var(--text-primary)]"
               >
                 <X className="w-4 h-4" />
@@ -1040,7 +1045,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
           {isMobile && isTimelineView && (
             <div className="flex items-center justify-between gap-2.5 pt-2 border-t border-[color:var(--border-hairline)]">
               <span className="text-xs font-medium text-[color:var(--text-primary)] whitespace-nowrap">
-                时间轴缩放
+                {t('calendar.timelineZoom')}
               </span>
               <input
                 type="range"
@@ -1059,7 +1064,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
           {/* One-Click Curated Palette Themes */}
           <div className="pt-2.5 border-t border-[color:var(--border-hairline)] flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-[color:var(--text-secondary)] whitespace-nowrap">
-              推荐配色
+              {t('calendar.recommendedColors')}
             </span>
             <div className="flex flex-wrap items-center gap-1.5">
               {CALENDAR_COLOR_THEMES.map((theme) => {
@@ -1099,7 +1104,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
           <div className="pt-2.5 border-t border-[color:var(--border-hairline)] space-y-2">
             <div className="flex items-center gap-1.5 text-xs font-medium text-[color:var(--text-primary)]">
               <Tag className="w-3.5 h-3.5 text-[color:var(--accent)]" />
-              <span>按标签分配颜色（点击圆点自定义色值）</span>
+              <span>{t('calendar.tagColors')}</span>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
@@ -1147,7 +1152,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                   type="text"
                   value={newTagInput}
                   onChange={(e) => setNewTagInput(e.target.value)}
-                  placeholder="新增标签..."
+                  placeholder={t('tasks.newTagPlaceholder')}
                   className="w-18 bg-transparent text-xs text-[color:var(--text-primary)] placeholder:text-[color:var(--text-muted)] focus:outline-none"
                 />
                 <button
@@ -1155,7 +1160,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                   disabled={!newTagInput.trim()}
                   className="px-2 py-0.5 rounded-md bg-[color:var(--accent)] text-[color:var(--on-accent)] text-11 font-medium disabled:opacity-35"
                 >
-                  添加
+                  {t('tasks.add')}
                 </button>
               </form>
             </div>
@@ -1193,8 +1198,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                   {m.name}
                 </button>
                 <div className="grid grid-cols-7 gap-0.5 text-center text-10 text-[color:var(--text-muted)]">
-                  {['一', '二', '三', '四', '五', '六', '日'].map((w) => (
-                    <span key={w} className="py-0.5">
+                  {Array.from({ length: 7 }, (_, index) => formatWeekday(new Date(2024, 0, index + 1), 'narrow')).map((w, index) => (
+                    <span key={index} className="py-0.5">
                       {w}
                     </span>
                   ))}
@@ -1237,16 +1242,16 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
           >
             {/* Weekday Header */}
             <div className="grid grid-cols-7 border-b border-[color:var(--border-hairline)] bg-[color:var(--sidebar)] shrink-0">
-              {['一', '二', '三', '四', '五', '六', '日'].map((d, idx) => (
+              {Array.from({ length: 7 }, (_, index) => formatWeekday(new Date(2024, 0, index + 1), isMobile ? 'narrow' : 'short')).map((day, idx) => (
                 <div
-                  key={d}
+                  key={idx}
                   className={`py-2 text-center text-11 font-medium ${
                     idx >= 5
                       ? 'text-[color:var(--priority-high)]'
                       : 'text-[color:var(--text-secondary)]'
                   }`}
                 >
-                  {isMobile ? d : `周${d}`}
+                  {day}
                 </div>
               ))}
             </div>
@@ -1295,12 +1300,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                       {cell.badge && !isMobile && (
                         <span
                           className={`text-10 font-medium px-1 rounded ${
-                            cell.badge === '休'
+                            cell.badge === 'off'
                               ? 'text-[#2DBE60] bg-[#2DBE60]/12'
                               : 'text-[color:var(--text-muted)]'
                           }`}
                         >
-                          {cell.badge}
+                          {t(cell.badge === 'off' ? 'calendar.offDay' : 'calendar.workDay')}
                         </span>
                       )}
                     </div>
@@ -1314,7 +1319,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                           : 'text-[color:var(--text-muted)]'
                       }`}
                     >
-                      {cell.festival || cell.lunar}
+                      {locale === 'en-US' ? lunarDay(cell.dateObj) : cell.festival || cell.lunar}
                     </div>
 
                     {cell.events.length > 0 && (
@@ -1337,7 +1342,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                                 color: colors.primary,
                               }}
                             >
-                              {ev.completed && <Check aria-label="已完成" className="inline-block h-2 w-2 mr-0.5" />}
+                              {ev.completed && <Check aria-label={t('tasks.completed')} className="inline-block h-2 w-2 mr-0.5" />}
                               <span className={ev.completed ? 'opacity-60' : ''}>{ev.title}</span>
                             </div>
                           );
@@ -1361,14 +1366,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                   {activeMonthCell.dateStr}
                 </span>
                 <span className="text-[color:var(--text-secondary)]">
-                  农历{activeMonthCell.lunar}
+                  {t('calendar.lunarDate', { date: locale === 'en-US' ? lunarDay(activeMonthCell.dateObj) : activeMonthCell.lunar })}
                   {activeMonthCell.festival ? ` · ${activeMonthCell.festival}` : ''}
                 </span>
               </div>
               <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-[color:var(--text-secondary)]">
                 {activeMonthCell.events.length > 0
                   ? activeMonthCell.events.map((event) => <button key={event.id} type="button" onClick={() => onOpenTask(event.id)} className="max-w-40 truncate hover:text-[color:var(--accent)]">{event.title}</button>)
-                  : '当日暂无排期'}
+                  : t('calendar.noSchedule')}
               </div>
             </div>
           )}
@@ -1405,7 +1410,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
             }}
           >
             <div className="py-2 text-center text-10 text-[color:var(--text-muted)]">
-              {isMobile ? '' : '时间'}
+              {isMobile ? '' : t('calendar.time')}
             </div>
             {visibleDays.map((d) => (
               <button
@@ -1427,12 +1432,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                   {!isMobile && (
                     <span
                       className={`text-10 ${
-                        d.badge === '休'
+                        d.badge === 'off'
                           ? 'text-[#2DBE60] font-medium'
                           : 'text-[color:var(--text-muted)]'
                       }`}
                     >
-                      {d.badge}
+                      {t(d.badge === 'off' ? 'calendar.offDay' : 'calendar.workDay')}
                     </span>
                   )}
                 </div>
@@ -1451,7 +1456,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                 </div>
                 {!isMobile && (
                   <div className="text-10 text-[color:var(--text-muted)] mt-0.5 whitespace-nowrap">
-                    {d.lunar}
+                    {locale === 'en-US' ? lunarDay(d.dateObj) : d.lunar}
                   </div>
                 )}
               </button>
@@ -1489,7 +1494,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
               className="grid shrink-0 border-b border-[color:var(--border-hairline)] bg-[color:var(--sidebar)]"
               style={{ gridTemplateColumns: `${isMobile ? '28px' : '54px'} repeat(${visibleDays.length}, minmax(0, 1fr))` }}
             >
-              <div className="pt-1 text-center text-10 text-[color:var(--text-muted)]">全天</div>
+              <div className="pt-1 text-center text-10 text-[color:var(--text-muted)]">{t('calendar.allDay')}</div>
               {visibleDays.map((day) => (
                 <div key={day.dayIndex} className="min-w-0 max-h-14 overflow-y-auto px-px py-0.5 space-y-0.5 border-l border-[color:var(--border-hairline)]">
                   {(byDay.get(day.dayIndex) ?? []).filter((block) => block.allDay).map((block) => {
@@ -1503,7 +1508,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                         className={`block w-full truncate rounded border-l-2 px-0.5 sm:px-1 py-0.5 text-left text-10 sm:text-10-5 leading-tight font-medium ${completed ? 'opacity-55' : ''}`}
                         style={{ backgroundColor: colors.background, color: colors.primary, borderLeftColor: colors.accent }}
                       >
-                        {completed && <Check className="inline-block mr-0.5 h-2.5 w-2.5" aria-label="已完成" />}
+                        {completed && <Check className="inline-block mr-0.5 h-2.5 w-2.5" aria-label={t('tasks.completed')} />}
                         {block.task.title}
                       </button>
                     );
@@ -1516,7 +1521,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                       className="block w-full truncate rounded border border-dashed border-[#D6D9DE] px-0.5 sm:px-1 py-0.5 text-left text-10 sm:text-10-5 leading-tight font-medium text-[color:var(--text-muted)] line-through dark:border-[#3A3D44] dark:text-[#7A808A]"
                       style={{ borderLeftStyle: 'solid', borderLeftWidth: 2, borderLeftColor: block.color }}
                     >
-                      <Ban className="mr-0.5 inline-block h-2.5 w-2.5" aria-label="已放弃" />
+                      <Ban className="mr-0.5 inline-block h-2.5 w-2.5" aria-label={t('tasks.abandoned')} />
                       {block.task.title}
                     </button>
                   ))}
@@ -1663,10 +1668,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                                 style={{ top: gTop, height: gHeight, left: gGutter, right: gGutter, borderColor: hexToRgba(gb.color, 0.5), borderLeftStyle: 'solid', borderLeftWidth: 3, borderLeftColor: gb.color, backgroundImage: GHOST_STRIPES }}
                               >
                                 <span className={`block truncate pl-1 pr-5 leading-tight text-[color:var(--text-muted)] line-through dark:text-[#7A808A] ${isDenseCol ? 'text-10' : 'text-11'}`}>{gb.task.title}</span>
-                                {!isDenseCol && !isMobile && gHeight >= 34 && <span className="block pl-1 text-10 text-[#A8ADB5] dark:text-[color:var(--text-muted)]">已放弃</span>}
+                                {!isDenseCol && !isMobile && gHeight >= 34 && <span className="block pl-1 text-10 text-[#A8ADB5] dark:text-[color:var(--text-muted)]">{t('tasks.abandoned')}</span>}
                                 <button
                                   type="button"
-                                  aria-label={`已放弃：${gb.task.title}，恢复或查看详情`}
+                                  aria-label={t('calendar.abandonedTaskAction', { title: gb.task.title })}
                                   onPointerDown={(event) => event.stopPropagation()}
                                   onClick={(event) => openGhostTask(event, gb)}
                                   className="pointer-events-auto absolute right-0 top-0 grid size-5 place-items-center text-[color:var(--text-muted)] hover:text-[color:var(--accent)] dark:text-[#7A808A]"
@@ -1741,7 +1746,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                               }}
                             >
                               {tb.continuesBefore && (
-                                <div aria-hidden="true" className="mb-0.5 text-10 font-semibold leading-none opacity-75 whitespace-nowrap" style={{ color: textColors.secondary }}>↑ 续</div>
+                                <div aria-hidden="true" className="mb-0.5 text-10 font-semibold leading-none opacity-75 whitespace-nowrap" style={{ color: textColors.secondary }}>{t('calendar.continued')}</div>
                               )}
                               <div className="flex items-start justify-between gap-0.5">
                                 <div className={`flex items-start gap-1 min-w-0 w-full ${onToggleTask ? (isDenseCol ? 'pl-3' : 'pl-4') : ''}`}>
@@ -1771,7 +1776,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                                       type="button"
                                       data-complete-toggle
                                       aria-pressed={completed}
-                                      aria-label={completed ? `撤销完成：${tb.task.title}` : `完成：${tb.task.title}`}
+                                      aria-label={completed ? t('calendar.undoTaskCompletion', { title: tb.task.title }) : t('calendar.completeTask', { title: tb.task.title })}
                                       onPointerDown={(event) => event.stopPropagation()}
                                       onPointerUp={(event) => event.stopPropagation()}
                                       onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
@@ -1783,7 +1788,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                                       {completed && shape.variant === 'icon' && <Check className="size-2.5" strokeWidth={3.2} style={{ color: isDark ? '#0F1012' : '#FFFFFF' }} aria-hidden="true" />}
                                     </button>
                                   );
-                                })() : completed && <span role="img" aria-label="已完成" className="absolute left-0.5 top-0.5 z-10 grid size-3 place-items-center rounded-full bg-white/85 dark:bg-black/45" style={{ color: textColors.primary }}><Check className="size-2" strokeWidth={3.2} /></span>}
+                                })() : completed && <span role="img" aria-label={t('tasks.completed')} className="absolute left-0.5 top-0.5 z-10 grid size-3 place-items-center rounded-full bg-white/85 dark:bg-black/45" style={{ color: textColors.primary }}><Check className="size-2" strokeWidth={3.2} /></span>}
                               </div>
 
                               {heightPx >= (isDenseCol ? 44 : 40) && (
@@ -1820,12 +1825,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                                 )}
 
                               {tb.continuesAfter && (
-                                <span aria-hidden="true" className="absolute right-1 bottom-0.5 text-10 font-semibold leading-none opacity-75" style={{ color: textColors.secondary }}>↓ 次日</span>
+                                <span aria-hidden="true" className="absolute right-1 bottom-0.5 text-10 font-semibold leading-none opacity-75" style={{ color: textColors.secondary }}>{t('calendar.continuesTomorrow')}</span>
                               )}
                               {/* Bottom 15-Minute Resize Handle */}
                               <div
                                 data-resize="end"
-                                title="拖动调整时长"
+                                title={t('calendar.resizeBlock')}
                                 className={`absolute left-0 right-0 bottom-0 h-2.5 cursor-ns-resize flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity ${tb.continuesAfter || tb.continuesBefore ? 'hidden' : ''}`}
                               >
                                 <span
@@ -1844,7 +1849,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                           type="button"
                           data-dense-overflow
                           onClick={(event) => openDenseList(event, overflowBlocks)}
-                          aria-label={`展开其余 ${overflowBlocks.length} 项任务`}
+                          aria-label={t('calendar.expandOtherTasks', { count: overflowBlocks.length })}
                           className="absolute right-1 top-1 z-20 grid h-5 min-w-5 place-items-center rounded-full bg-[color:var(--accent)] px-1 text-10 font-semibold text-[color:var(--on-accent)] shadow-sm hover:brightness-[0.97] dark:bg-[color:var(--accent)]"
                         >
                           +{overflowBlocks.length}
@@ -1867,7 +1872,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                     <span aria-hidden="true" className="font-semibold text-13">≡</span>
                     <span className="font-mono-num">{clockTime(band.start)}–{clockTime(band.end)}</span>
                     {band.folded && visibleDays.some((day) => day.isToday) && nowMinute >= band.start && nowMinute < band.end && (
-                      <span data-now-dot role="img" aria-label="当前时间在此区间" className="size-1.5 shrink-0 rounded-full bg-[color:var(--priority-high)]" />
+                      <span data-now-dot role="img" aria-label={t('calendar.currentTimeHere')} className="size-1.5 shrink-0 rounded-full bg-[color:var(--priority-high)]" />
                     )}
                     <ChevronDown className={`w-3 h-3 transition-transform ${band.folded ? '' : 'rotate-180'}`} />
                   </button>
@@ -1897,7 +1902,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
       {notice && (
         <div role="alert" className="absolute left-4 right-4 bottom-20 z-30 flex items-center justify-between gap-3 rounded-xl border border-[#E6E7EB] bg-[#FFFFFF] px-3.5 py-2 text-xs text-[color:var(--priority-high)] shadow-lg dark:border-[#26272C] dark:bg-[#17181B]">
           {notice}
-          <button type="button" onClick={() => setNotice('')} aria-label="关闭提示"><X className="h-4 w-4" /></button>
+          <button type="button" onClick={() => setNotice('')} aria-label={t('calendar.dismissNotice')}><X className="h-4 w-4" /></button>
         </div>
       )}
     </div>

@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import { useSyncExternalStore } from 'react';
 import type { WheelDirection } from './wheelPaging';
 
@@ -6,8 +7,8 @@ const key = 'dailyos:calendar-wheel-direction', eventName = 'dailyos:calendar-wh
 let fallback: WheelDirection = 'default';
 
 export const wheelDirectionOptions: readonly { value: WheelDirection; label: string }[] = [
-  { value: 'default', label: '默认（适配鼠标侧滚轮）' },
-  { value: 'reversed', label: '反向（传统方向）' },
+  { value: 'default', get label() { return t('calendar.wheelDefault'); } },
+  { value: 'reversed', get label() { return t('calendar.wheelReverse'); } },
 ];
 
 const normalize = (value: unknown): WheelDirection => (value === 'reversed' ? 'reversed' : 'default');

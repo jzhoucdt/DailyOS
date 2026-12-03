@@ -1,3 +1,4 @@
+import { useI18n } from '../../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { displayTime } from './focusClock';
@@ -24,6 +25,7 @@ interface DialProps {
 const TICKS = 60;
 
 export function FocusDial({ mode, seconds, plannedMinutes, active, paused, busy, size = 252, onChangeMinutes }: DialProps) {
+  const { t } = useI18n();
   const center = size / 2;
   const radius = center - 10;
   const total = plannedMinutes * 60;
@@ -32,7 +34,7 @@ export function FocusDial({ mode, seconds, plannedMinutes, active, paused, busy,
   const circumference = 2 * Math.PI * radius;
   const litTicks = mode === 'stopwatch' && active ? (seconds % 60) + 1 : 0;
   const minuteOfHour = Math.floor(seconds / 60) % 60;
-  const caption = paused ? '已暂停' : active ? (mode === 'pomodoro' ? '专注中' : '计时中') : mode === 'pomodoro' ? '准备开始' : '自由计时';
+  const caption = paused ? t('views.focus.paused') : active ? (mode === 'pomodoro' ? t('views.focus.focusing') : t('views.focus.timing')) : mode === 'pomodoro' ? t('views.focus.ready') : t('views.focus.freeTimer');
 
   const idleCountdown = mode === 'pomodoro' && !active;
   const reduceMotion = useReducedMotion();
@@ -119,7 +121,7 @@ export function FocusDial({ mode, seconds, plannedMinutes, active, paused, busy,
               <motion.div key="edit" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={readoutTransition}
                 className="absolute inset-0 flex flex-col items-center justify-center">
                 <div className="flex items-center gap-1.5">
-                  <input ref={inputRef} type="text" inputMode="numeric" maxLength={3} value={draft} aria-label="自定义专注时长（分钟）"
+                  <input ref={inputRef} type="text" inputMode="numeric" maxLength={3} value={draft} aria-label={t('views.focus.customMinutes')}
                     onChange={(e) => setDraft(e.target.value.replace(/\D/g, ''))}
                     onBlur={commitEditing}
                     onKeyDown={(e) => {
@@ -127,15 +129,15 @@ export function FocusDial({ mode, seconds, plannedMinutes, active, paused, busy,
                       else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelEditing(); }
                     }}
                     className="h-8 w-16 rounded-full bg-white px-2 text-center text-xl font-semibold tabular-nums text-[color:var(--text-primary)] outline-none ring-2 ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] dark:bg-[#17181B] dark:text-[color:var(--text-primary)]" />
-                  <span className="text-xs text-[color:var(--text-muted)]">分钟</span>
+                  <span className="text-xs text-[color:var(--text-muted)]">{t('views.common.minutes')}</span>
                 </div>
-                <span className="mt-0.5 text-10 leading-none text-[color:var(--text-muted)]">1–180 · 回车确认</span>
+                <span className="mt-0.5 text-10 leading-none text-[color:var(--text-muted)]">{t('views.focus.confirmMinutes')}</span>
               </motion.div>
             ) : (
               <motion.div key="readout" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={readoutTransition}
                 whileHover={idleCountdown && !busy && !reduceMotion ? { scale: 1.04 } : undefined}
                 role={idleCountdown ? 'button' : undefined} tabIndex={idleCountdown && !busy ? 0 : undefined}
-                title={idleCountdown ? '点击自定义专注时长' : undefined}
+                title={idleCountdown ? t('views.focus.customizeDuration') : undefined}
                 onClick={idleCountdown ? startEditing : undefined}
                 onKeyDown={idleCountdown ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); startEditing(); } } : undefined}
                 className={`absolute inset-0 flex items-center justify-center text-52 font-semibold tracking-tight font-mono-num tabular-nums leading-none text-[color:var(--text-primary)] ${idleCountdown && !busy ? 'cursor-pointer transition-colors hover:text-[color:var(--accent)]' : ''}`}>
@@ -144,7 +146,7 @@ export function FocusDial({ mode, seconds, plannedMinutes, active, paused, busy,
             )}
           </AnimatePresence>
         </div>
-        {mode === 'stopwatch' && active && <span className="mt-1.5 text-11 tabular-nums text-[color:var(--text-muted)]">{minuteOfHour} 分钟</span>}
+        {mode === 'stopwatch' && active && <span className="mt-1.5 text-11 tabular-nums text-[color:var(--text-muted)]">{t('views.focus.minuteCount', { count: minuteOfHour })}</span>}
         {mode === 'pomodoro' && !active && (
           <div className="mt-3 flex items-center gap-1">
             {PRESETS.map((minutes) => (

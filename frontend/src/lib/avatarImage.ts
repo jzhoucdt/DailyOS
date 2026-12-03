@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 const SIZE = 256;
 const MAX_BYTES = 40 * 1024;
 const storageKey = (userId: string) => `dailyos-avatar:${userId}`;
@@ -18,7 +19,7 @@ function loadImage(file: File): Promise<HTMLImageElement> {
     const url = URL.createObjectURL(file);
     const image = new Image();
     image.onload = () => { URL.revokeObjectURL(url); resolve(image); };
-    image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('无法读取这张图片，请换一张试试')); };
+    image.onerror = () => { URL.revokeObjectURL(url); reject(new Error(t('settings.avatar.readError'))); };
     image.src = url;
   });
 }
@@ -27,15 +28,15 @@ const approxBytes = (dataUrl: string) => Math.floor((dataUrl.length - dataUrl.in
 
 /** Center-crops the picked image to a 256x256 square and encodes it as a small WebP/JPEG data URL. */
 export async function fileToAvatarDataUrl(file: File): Promise<string> {
-  if (!file.type.startsWith('image/')) throw new Error('请选择图片文件');
+  if (!file.type.startsWith('image/')) throw new Error(t('settings.avatar.fileType'));
   const image = await loadImage(file);
   const side = Math.min(image.naturalWidth, image.naturalHeight);
-  if (!side) throw new Error('无法读取这张图片，请换一张试试');
+  if (!side) throw new Error(t('settings.avatar.readError'));
   const canvas = document.createElement('canvas');
   canvas.width = SIZE;
   canvas.height = SIZE;
   const context = canvas.getContext('2d');
-  if (!context) throw new Error('当前环境不支持图片处理');
+  if (!context) throw new Error(t('settings.avatar.unsupported'));
   context.fillStyle = '#FFFFFF';
   context.fillRect(0, 0, SIZE, SIZE);
   context.imageSmoothingQuality = 'high';

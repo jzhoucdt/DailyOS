@@ -1,4 +1,5 @@
 import type { ReminderTiming } from './reminderTiming';
+import type { ResolvedLocale } from '../i18n/types';
 
 interface TauriEvent<T> {
   event: string;
@@ -57,6 +58,8 @@ export const setWidgetPinned = (pinned: boolean): Promise<void | undefined> =>
   invoke<void>('set_widget_pinned', { pinned });
 export const getWidgetPinned = (): Promise<boolean | undefined> => invoke<boolean>('get_widget_pinned');
 export const showMainWindow = (): Promise<void | undefined> => invoke<void>('show_main_window');
+export const setDesktopLocale = (locale: ResolvedLocale): Promise<void | undefined> =>
+  invoke<void>('set_desktop_locale', { locale });
 export const checkForUpdates = (silent = false): Promise<string | null | undefined> => invoke('check_for_updates', { silent });
 export const downloadAndRunInstaller = (url: string, filename: string): Promise<string | undefined> =>
   invoke<string>('download_and_run_installer', { url, filename });

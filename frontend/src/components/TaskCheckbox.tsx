@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import React from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import type { Priority } from '../types';
@@ -17,9 +18,10 @@ export const TaskCheckbox: React.FC<TaskCheckboxProps> = ({
   priority,
   onChange,
   size = 'md',
-  label = '完成任务',
+  label,
   abandoned = false,
 }) => {
+  const { t } = useI18n();
   const color = PRIORITY_CONFIG[priority].color;
   const dim = size === 'sm' ? 'w-[calc(18*var(--u))] h-[calc(18*var(--u))]' : 'w-5 h-5';
   const reduced = useReducedMotion();
@@ -28,7 +30,7 @@ export const TaskCheckbox: React.FC<TaskCheckboxProps> = ({
     <motion.button
       type="button"
       onClick={onChange}
-      aria-label={label}
+      aria-label={label ?? t('tasks.completeTask')}
       aria-pressed={checked}
       whileTap={reduced ? undefined : { scale: 0.88 }}
       animate={checked && !reduced ? { scale: [0.82, 1.12, 1] } : { scale: 1 }}

@@ -1,3 +1,4 @@
+import { useI18n } from '../../../i18n';
 import { Monitor } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { getDesktopWidget, getLaunchAtLogin, setLaunchAtLogin, setWidgetOpacity, toggleDesktopWidget } from '../../../native/tauriBridge';
@@ -8,6 +9,7 @@ import type { SettingsEnv } from '../sections';
 import { field } from '../styles';
 
 export function LocalSection({ env, notify }: { env: SettingsEnv; notify: SettingsResult }) {
+  const { t } = useI18n();
   const desktop = env.isDesktop;
   const [widget, setWidget] = useState({ visible: false, opacity: 0.86 });
   const [launchAtLogin, setLaunchAtLoginState] = useState(false);
@@ -29,13 +31,13 @@ export function LocalSection({ env, notify }: { env: SettingsEnv; notify: Settin
   return (
     <>
       {desktop && (
-        <SettingsCard id='local-widget-heading' title='桌面小组件' icon={Monitor}>
-          <Toggle label='桌面小组件' checked={widget.visible} disabled={busy}
+        <SettingsCard id='local-widget-heading' title={t('settings.local.widget')} icon={Monitor}>
+          <Toggle label={t('settings.local.widget')} checked={widget.visible} disabled={busy}
             onChange={() => void run(async () => {
               const visible = await toggleDesktopWidget();
               if (visible !== undefined) setWidget((current) => ({ ...current, visible }));
             })} />
-          <label className={field}><span>小组件透明度</span>
+          <label className={field}><span>{t('settings.local.widgetOpacity')}</span>
             <div className='flex items-center gap-2'><input className='morandi-slider h-5 min-w-0 flex-1' type='range' min='0.35' max='1' step='0.01' value={widget.opacity}
               onChange={(event) => {
                 const opacity = Number(event.currentTarget.value);
@@ -46,8 +48,8 @@ export function LocalSection({ env, notify }: { env: SettingsEnv; notify: Settin
         </SettingsCard>
       )}
       {desktop && (
-        <SettingsCard id='local-launch-heading' title='启动'>
-          <Toggle label='登录 Windows 时启动' checked={launchAtLogin} disabled={busy}
+        <SettingsCard id='local-launch-heading' title={t('settings.local.startup')}>
+          <Toggle label={t('settings.local.launchAtLogin')} checked={launchAtLogin} disabled={busy}
             onChange={(enabled) => void run(async () => { await setLaunchAtLogin(enabled); setLaunchAtLoginState(enabled); })} />
         </SettingsCard>
       )}

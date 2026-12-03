@@ -1,3 +1,4 @@
+import { formatDate, t, useI18n } from '../../i18n';
 import { useEffect, useRef, useState } from 'react';
 import type { StatsWidgetConfig } from '../../types/domain';
 import { dayKey, formatDay, recentDays } from '../../utils/viewData';
@@ -6,9 +7,10 @@ import { dailyValues, donutSegments, kpiValue, metricLabel, type StatsContext } 
 interface Props { widget: StatsWidgetConfig; ctx: StatsContext }
 
 const muted = 'text-[color:var(--text-muted)]';
-const unitOf = (metric: string) => (metric === 'focus_minutes' ? '分钟' : metric === 'task_completion_rate' ? '%' : '项');
+const unitOf = (metric: string) => (metric === 'focus_minutes' ? t('views.common.minutes') : metric === 'task_completion_rate' ? '%' : t('views.common.items'));
 
 export function KpiWidget({ widget, ctx }: Props) {
+  useI18n();
   const { value, unit } = kpiValue(widget.metric, ctx);
   return (
     <div className="text-3xl font-semibold tabular-nums mt-2" style={{ color: widget.color }}>
@@ -18,6 +20,7 @@ export function KpiWidget({ widget, ctx }: Props) {
 }
 
 export function BarWidget({ widget, ctx }: Props) {
+  const { t } = useI18n();
   const [hovered, setHovered] = useState<number | null>(null);
   const range = widget.range ?? 7;
   const days = recentDays(ctx.now, range);
@@ -28,7 +31,7 @@ export function BarWidget({ widget, ctx }: Props) {
   return (
     <div>
       <div className={`h-5 text-xs tabular-nums ${muted}`}>
-        {hotDay ? `${formatDay(hotDay)} · ${values[hovered!]} ${unit}` : `${metricLabel('bar', widget.metric)} · 悬停查看明细`}
+        {hotDay ? `${formatDay(hotDay)} · ${values[hovered!]} ${unit}` : `${metricLabel('bar', widget.metric)} · ${t('views.stats.hoverForDetails')}`}
       </div>
       <div className="h-44 flex items-end gap-1.5 border-b border-[color:var(--border-hairline)]">
         {values.map((value, index) => (
@@ -42,7 +45,7 @@ export function BarWidget({ widget, ctx }: Props) {
       <div className="flex gap-1.5 pt-1.5">
         {days.map((date) => (
           <div key={dayKey(date)} className={`flex-1 text-center text-10 ${muted}`}>
-            {range > 7 ? date.getDate() : date.toLocaleDateString('zh-CN', { weekday: 'short' })}
+            {range > 7 ? date.getDate() : formatDate(date, { weekday: 'short' })}
           </div>
         ))}
       </div>
@@ -54,6 +57,7 @@ const R = 52;
 const C = 2 * Math.PI * R;
 
 export function DonutWidget({ widget, ctx }: Props) {
+  const { t } = useI18n();
   const segments = donutSegments(widget, ctx);
   const total = segments.reduce((sum, seg) => sum + seg.value, 0);
   const isRate = widget.metric === 'task_completion_rate';
@@ -73,11 +77,11 @@ export function DonutWidget({ widget, ctx }: Props) {
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
           <span className="text-2xl font-semibold tabular-nums text-[color:var(--text-primary)]">{isRate ? `${pct}%` : total}</span>
-          <span className={`text-11 ${muted}`}>{isRate ? '总达成率' : unitOf(widget.metric === 'focus_by_project' ? 'focus_minutes' : '')}</span>
+          <span className={`text-11 ${muted}`}>{isRate ? t('views.stats.overallRate') : unitOf(widget.metric === 'focus_by_project' ? 'focus_minutes' : '')}</span>
         </div>
       </div>
       <div className="w-full space-y-2 pt-3 border-t border-[color:var(--border-hairline)]">
-        {total === 0 ? <p className={`text-xs text-center ${muted}`}>暂无数据</p> : segments.map((seg) => (
+        {total === 0 ? <p className={`text-xs text-center ${muted}`}>{t('views.stats.noData')}</p> : segments.map((seg) => (
           <div key={seg.label} className="flex items-center justify-between text-xs">
             <span className="flex items-center gap-2 text-[color:var(--text-secondary)]">
               <span className="w-2 h-2 rounded-full bg-[#DCD8CE] dark:bg-[#33353B]" style={seg.color ? { backgroundColor: seg.color } : undefined} />{seg.label}
@@ -94,7 +98,8 @@ const HEAT_CELL = 14;
 const HEAT_GAP = 4;
 
 export function HeatmapWidget({ widget, ctx }: Props) {
-  const [hot, setHot] = useState<{ label: string; value: number } | null>(null);
+  const { t } = useI18n();
+  const [hot, setHot] = useState<{ date: Date; value: number } | null>(null);
   const [containerWidth, setContainerWidth] = useState(0);
   const wrapRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -120,8 +125,8 @@ export function HeatmapWidget({ widget, ctx }: Props) {
   return (
     <div>
       <div className={`h-5 flex items-center justify-between gap-2 text-xs tabular-nums ${muted}`}>
-        <span className="truncate">{hot ? `${hot.label} · ${hot.value} ${unit}` : metricLabel('heatmap', widget.metric)}</span>
-        <span className="shrink-0 text-11 opacity-80">近 {weeks} 周</span>
+        <span className="truncate">{hot ? `${formatDay(hot.date)} · ${hot.value} ${unit}` : metricLabel('heatmap', widget.metric)}</span>
+        <span className="shrink-0 text-11 opacity-80">{t('views.stats.lastWeeks', { count: weeks })}</span>
       </div>
       <div ref={wrapRef} className="w-full pb-1">
         <div className="grid grid-flow-col grid-rows-7 gap-[calc(4*var(--u))] w-max">
@@ -130,8 +135,8 @@ export function HeatmapWidget({ widget, ctx }: Props) {
             const level = value <= 0 ? 0 : Math.min(4, Math.ceil((value / max) * 4));
             const label = formatDay(date);
             return (
-              <div key={dayKey(date)} title={`${label}：${value} ${unit}`}
-                onMouseEnter={() => setHot({ label, value })} onMouseLeave={() => setHot(null)}
+              <div key={dayKey(date)} title={t('views.stats.heatTooltip', { date: label, value, unit })}
+                onMouseEnter={() => setHot({ date, value })} onMouseLeave={() => setHot(null)}
                 className={`w-[calc(14*var(--u))] h-[calc(14*var(--u))] rounded-[calc(3*var(--u))] cursor-pointer transition-transform hover:scale-110 ${level === 0 ? 'bg-[#F0EEE8] dark:bg-[#2A2926]' : ''}`}
                 style={level ? { backgroundColor: widget.color, opacity: opacities[level - 1] } : undefined} />
             );
@@ -139,10 +144,10 @@ export function HeatmapWidget({ widget, ctx }: Props) {
         </div>
       </div>
       <div className={`flex items-center justify-end gap-1.5 pt-2 text-11 ${muted}`}>
-        <span>少</span>
+        <span>{t('views.stats.less')}</span>
         <span className="w-3 h-3 rounded-[calc(4*var(--u))] bg-[#F0EEE8] dark:bg-[#2A2926]" />
         {opacities.map((opacity) => <span key={opacity} className="w-3 h-3 rounded-[calc(4*var(--u))]" style={{ backgroundColor: widget.color, opacity }} />)}
-        <span>多</span>
+        <span>{t('views.stats.more')}</span>
       </div>
     </div>
   );

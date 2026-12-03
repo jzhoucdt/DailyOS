@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 export const requestTimeoutMs = 15_000;
 
 export async function abortable<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T> {
@@ -26,7 +27,7 @@ export async function withRequestTimeout<T>(
   if (callerSignal?.aborted) forwardAbort();
   else callerSignal?.addEventListener('abort', forwardAbort, { once: true });
   const timer = setTimeout(() => {
-    controller.abort(new DOMException('请求超时，请稍后重试。', 'TimeoutError'));
+    controller.abort(new DOMException(t('error.timeout'), 'TimeoutError'));
   }, requestTimeoutMs);
   try {
     return await abortable(controller.signal, () => run(controller.signal));

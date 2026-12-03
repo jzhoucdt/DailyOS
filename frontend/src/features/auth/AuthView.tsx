@@ -1,5 +1,9 @@
+import { Globe } from 'lucide-react';
+import { useI18n, type MessageKey } from '../../i18n';
+import { ApiError } from '../../lib/apiClient';
+import { getAuthDevice, getClientId } from '../../lib/authDevice';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { apiClient, describeError } from '../../runtime';
+import { apiClient } from '../../runtime';
 import { useAliyunCaptcha, type AliyunConfig } from './useAliyunCaptcha';
 import { Turnstile } from './Turnstile';
 
@@ -19,20 +23,6 @@ function normalizePhone(value: string): string | null {
   return /^\+[1-9]\d{6,14}$/.test(number) ? number : null;
 }
 
-function deviceDetails() {
-  const agent = navigator.userAgent;
-  const names = [
-    ['Android', /Android/],
-    ['iPhone', /iPhone/],
-    ['iPad', /iPad/],
-    ['Windows', /Windows/],
-    ['macOS', /Macintosh/],
-    ['Linux', /Linux/],
-  ] as const;
-  const platform = names.find(([, pattern]) => pattern.test(agent))?.[0] ?? 'Web';
-  return { device_name: `DailyOS · ${platform}`, platform: platform.toLowerCase() };
-}
-
 
 interface AuthConfig extends AliyunConfig {
   auth_mode: 'password' | 'sms';
@@ -41,9 +31,54 @@ interface AuthConfig extends AliyunConfig {
   site_key: string;
 }
 
+const authDetails: Record<string, MessageKey> = {
+  'Phone must be in E.164 format': 'auth.invalidPhone',
+  'CAPTCHA verification is required': 'auth.captchaRequired',
+  'CAPTCHA provider unavailable': 'auth.captchaUnavailable',
+  'CAPTCHA verification failed': 'auth.captchaFailed',
+  'SMS login is disabled': 'auth.smsDisabled',
+  'Unsupported SMS template': 'auth.unsupportedTemplate',
+  'Please wait before requesting another code': 'auth.rateLimit',
+  'Daily SMS limit reached': 'auth.dailySmsLimit',
+  'SMS delivery failed': 'auth.smsFailed',
+  'Invalid verification code': 'auth.invalidCode',
+  'Invalid or expired verification code': 'auth.invalidCode',
+  'Password login is disabled': 'auth.passwordUnavailable',
+  'Invalid username, email or password': 'auth.invalidPassword',
+  'Account signup is disabled': 'auth.signupDisabled',
+  'That username or email is already in use': 'auth.accountExists',
+  'Provide a username or email': 'auth.accountIdentifierRequired',
+  'Username must be 1–64 letters, numbers, dots, underscores or hyphens': 'auth.usernameRules',
+  'Invalid email address': 'auth.invalidEmail',
+  'Password must be 8–1024 characters': 'auth.passwordLength',
+};
+
+class AuthInputError extends Error {
+  constructor(readonly key: MessageKey) {
+    super(key);
+  }
+}
+
+function authErrorKey(error: unknown): MessageKey {
+  if (error instanceof AuthInputError) return error.key;
+  if (error instanceof ApiError) {
+    const { body } = error;
+    const detail = typeof body === 'string' ? body : body && typeof body === 'object' && 'detail' in body ? body.detail : undefined;
+    if (typeof detail === 'string' && Object.hasOwn(authDetails, detail)) {
+      const key = authDetails[detail];
+      if (key) return key;
+    }
+    if (error.status === 429) return 'error.rateLimit';
+    if (error.status >= 500) return 'error.serviceDown';
+  }
+  if (error instanceof DOMException && error.name === 'TimeoutError') return 'error.timeout';
+  return 'auth.requestFailed';
+}
+
 const button = 'h-10 rounded-xl px-3 bg-[color:var(--accent)] text-[color:var(--on-accent)] text-xs font-medium hover:opacity-90 disabled:opacity-40';
 
 export function AuthView() {
+  const { isZh, setLanguage, t } = useI18n();
   const [server, setServer] = useState(() => apiClient.getConfiguredBaseUrl() || (apiClient.isNative() ? '' : window.location.origin));
   const [config, setConfig] = useState<AuthConfig>();
   const [identifier, setIdentifier] = useState('');
@@ -57,7 +92,7 @@ export function AuthView() {
   const [seconds, setSeconds] = useState(0);
   const [captchaToken, setCaptchaToken] = useState('');
   const [captchaReset, setCaptchaReset] = useState(0);
-  const [feedback, setFeedback] = useState<{ error: boolean; message: string }>();
+  const [feedback, setFeedback] = useState<{ error: boolean; message: MessageKey }>();
   const configRequest = useRef<AbortController | undefined>(undefined);
   const sms = config?.auth_mode === 'sms';
   const captchaAction = sms || signup;
@@ -73,15 +108,15 @@ export function AuthView() {
   }, [seconds]);
 
   async function connect(value: string): Promise<AuthConfig> {
-    if (!value.trim() && apiClient.isNative()) throw new Error('请输入服务器地址 / Enter your server URL');
+    if (!value.trim() && apiClient.isNative()) throw new AuthInputError('auth.serverRequired');
     configRequest.current?.abort();
     const request = new AbortController();
     configRequest.current = request;
-    apiClient.setBaseUrl(value);
+    try { apiClient.setBaseUrl(value); } catch { throw new AuthInputError('auth.invalidServer'); }
     const next = await apiClient.request<AuthConfig>(authPath + '/config', {
       auth: false, cache: 'no-store', signal: request.signal,
     });
-    if (!['password', 'sms'].includes(next?.auth_mode)) throw new Error('无法连接到 DailyOS / DailyOS server unavailable');
+    if (!['password', 'sms'].includes(next?.auth_mode)) throw new AuthInputError('auth.serverUnavailable');
     request.signal.throwIfAborted();
     setConfig(next);
     return next;
@@ -101,32 +136,33 @@ export function AuthView() {
       const smsMode = settings.auth_mode === 'sms';
       if (smsMode && action === 'login' && !sms) return false;
       const number = smsMode ? normalizePhone(phone) : null;
-      if (smsMode && !number) throw new Error('请输入含区号的手机号 / Enter a phone number with country code');
+      if (smsMode && !number) throw new AuthInputError('auth.invalidPhone');
       if ((action === 'send' || action === 'signup') && settings.provider !== 'none' && !token) {
-        throw new Error('请完成人机验证 / Complete CAPTCHA');
+        throw new AuthInputError('auth.captchaRequired');
       }
       const endpoint = action === 'send' ? '/sms/send' : action === 'signup' ? '/signup' : smsMode ? '/verify-code' : '/login';
       const credentials = action === 'send' ? { phone: number, captcha_verify_param: token }
         : action === 'signup' ? { username: username.trim() || undefined, email: email.trim() || undefined, password, captcha_verify_param: token }
-        : smsMode ? { phone: number, code, ...deviceDetails() } : { identifier, password, ...deviceDetails() };
+        : smsMode ? { phone: number, code } : { identifier, password };
       const result = await apiClient.request<LoginResult>(authPath + endpoint, {
-        method: 'POST', auth: false, cache: 'no-store', json: credentials,
+        method: 'POST', auth: false, cache: 'no-store',
+        json: action === 'send' ? credentials : { ...credentials, ...getAuthDevice(), client_id: getClientId() },
       });
       if (action === 'send') {
         setSeconds(60);
-        setFeedback({ error: false, message: '验证码已请求 / Verification code requested' });
+        setFeedback({ error: false, message: 'auth.smsSent' });
       } else if (action === 'signup') {
         setIdentifier(username.trim() || email.trim());
         setSignup(false);
         setPassword('');
-        setFeedback({ error: false, message: '账号已创建，请登录 / Account created. Sign in to continue.' });
+        setFeedback({ error: false, message: 'auth.accountCreated' });
       } else {
-        if (!result?.access_token || !result.refresh_token || !result.user?.id) throw new Error('Invalid login response');
+        if (!result?.access_token || !result.refresh_token || !result.user?.id) throw new AuthInputError('auth.credentialsMissing');
         apiClient.setTokens({ accessToken: result.access_token, refreshToken: result.refresh_token, userId: result.user.id });
       }
       return true;
     } catch (error) {
-      setFeedback({ error: true, message: describeError(error) });
+      setFeedback({ error: true, message: authErrorKey(error) });
       return false;
     } finally {
       if (action !== 'login') {
@@ -149,7 +185,7 @@ export function AuthView() {
 
   async function sendCode() {
     if (!normalizePhone(phone)) {
-      setFeedback({ error: true, message: '请输入含区号的手机号 / Enter a phone number with country code' });
+      setFeedback({ error: true, message: 'auth.invalidPhone' });
       return;
     }
     if (aliyun.enabled) {
@@ -161,7 +197,12 @@ export function AuthView() {
   }
 
   return (
-    <main className="grid min-h-dvh place-items-center bg-[color:var(--surface-inset)] p-4" aria-labelledby="auth-title">
+    <main className="relative grid min-h-dvh place-items-center bg-[color:var(--surface-inset)] p-4" aria-labelledby="auth-title">
+      <button type="button" aria-label={t('auth.switchLanguage')} title={t('auth.switchLanguage')}
+        className="absolute right-4 top-[max(1rem,env(safe-area-inset-top))] inline-flex items-center gap-1.5 rounded-full border border-[color:var(--border-hairline)] bg-[color:var(--surface)] px-3 py-1.5 text-xs font-medium text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)]"
+        onClick={() => { setLanguage(isZh ? 'en-US' : 'zh-CN'); setCaptchaToken(''); }}>
+        <Globe className="size-3.5" aria-hidden />{t('auth.targetLanguage')}
+      </button>
       <section className="w-full max-w-sm rounded-2xl bg-[color:var(--surface)] border border-[color:var(--border-hairline)] shadow-[var(--card-shadow)] p-5 sm:p-7">
         <header className="flex items-center gap-3 mb-6">
           <img src={`${import.meta.env.BASE_URL}icons/dailyos-logo.svg`} alt="" className="size-11 rounded-2xl shadow-sm" />
@@ -169,7 +210,7 @@ export function AuthView() {
         </header>
         <form className="grid gap-3.5" onSubmit={(event) => void submit(event)}>
           <label className={field}>
-            <span>服务器地址 / Server URL</span>
+            <span>{t('auth.serverAddress')}</span>
             <input className={input} inputMode="url" autoComplete="url" spellCheck={false} autoCapitalize="none"
               placeholder="https://dailyos.example.com" value={server} disabled={busy || aliyun.opening} onChange={(event) => {
                 configRequest.current?.abort();
@@ -183,35 +224,35 @@ export function AuthView() {
                 setFeedback(undefined);
               }} onBlur={() => {
                 if (!config && server.trim()) void connect(server).catch((error: unknown) => {
-                  if (!(error instanceof DOMException && error.name === 'AbortError')) setFeedback({ error: true, message: describeError(error) });
+                  if (!(error instanceof DOMException && error.name === 'AbortError')) setFeedback({ error: true, message: authErrorKey(error) });
                 });
               }} />
           </label>
           {sms ? <>
-            <label className={field}><span>手机号 / Phone number</span>
+            <label className={field}><span>{t('auth.phone')}</span>
               <input className={input} type="tel" autoComplete="tel" required value={phone} onChange={(event) => setPhone(event.target.value)} />
             </label>
             <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 items-end">
-              <label className={field}><span>验证码 / Code</span>
+              <label className={field}><span>{t('auth.code')}</span>
                 <input className={input} autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" required
                   value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} />
               </label>
               <button type="button" className={button} disabled={busy || seconds > 0 || aliyun.opening} onClick={() => void sendCode()}>
-                {seconds > 0 ? seconds + 's' : '获取验证码 / Send code'}
+                {seconds > 0 ? t('auth.resendCountdown', { count: seconds }) : t('auth.getCode')}
               </button>
             </div>
           </> : <>
             {signup ? <>
-              <label className={field}><span>用户名 / Username</span>
+              <label className={field}><span>{t('auth.username')}</span>
                 <input className={input} autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} />
               </label>
-              <label className={field}><span>邮箱 / Email</span>
+              <label className={field}><span>{t('auth.email')}</span>
                 <input className={input} type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} />
               </label>
-            </> : <label className={field}><span>用户名或邮箱 / Username or email</span>
+            </> : <label className={field}><span>{t('auth.usernameOrEmail')}</span>
               <input className={input} autoComplete="username" required value={identifier} onChange={(event) => setIdentifier(event.target.value)} />
             </label>}
-            <label className={field}><span>密码 / Password</span>
+            <label className={field}><span>{t('auth.password')}</span>
               <input className={input} type="password" required minLength={signup ? 8 : undefined}
                 autoComplete={signup ? 'new-password' : 'current-password'} value={password} onChange={(event) => setPassword(event.target.value)} />
             </label>
@@ -222,13 +263,13 @@ export function AuthView() {
           </>}
           {captchaAction && config?.provider === 'turnstile' && <Turnstile key={captchaReset} siteKey={config.site_key} onToken={setCaptchaToken} />}
           {feedback && <p className={'text-xs ' + (feedback.error ? 'text-[color:var(--priority-high)]' : 'text-[color:var(--text-secondary)]')}
-            role={feedback.error ? 'alert' : 'status'}>{feedback.message}</p>}
+            role={feedback.error ? 'alert' : 'status'}>{t(feedback.message)}</p>}
           <button className={button} type="submit" disabled={busy || aliyun.opening}>
-            {busy ? '处理中 / Working…' : signup ? '注册 / Sign up' : '登录 / Sign in'}
+            {busy ? t('auth.working') : signup ? t('auth.signUp') : t('auth.signIn')}
           </button>
           {!sms && config?.allow_signup && <button type="button" className="text-xs text-[color:var(--text-secondary)]"
             disabled={busy || aliyun.opening} onClick={() => { setSignup(!signup); setCaptchaToken(''); setFeedback(undefined); }}>
-            {signup ? '返回登录 / Back to sign in' : '创建账号 / Create account'}
+            {signup ? t('auth.backToSignIn') : t('auth.createAccount')}
           </button>}
         </form>
       </section>

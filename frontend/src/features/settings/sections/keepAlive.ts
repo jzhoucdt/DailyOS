@@ -1,3 +1,4 @@
+import { t } from '../../../i18n';
 import { useCallback, useEffect, useState } from 'react';
 import * as androidNative from '../../../native/androidBridge';
 import { messageFor, type SettingsResult } from '../common';
@@ -14,7 +15,7 @@ export function bridgeFn(name: string): BridgeFn | undefined {
 
 export function brandName(raw: string | undefined): string {
   const value = (raw ?? '').toLowerCase();
-  const brands: [string, string][] = [['xiaomi', '小米'], ['redmi', '小米'], ['huawei', '华为'], ['honor', '荣耀'], ['oppo', 'OPPO'], ['realme', 'realme'], ['oneplus', '一加'], ['vivo', 'vivo'], ['iqoo', 'iQOO'], ['samsung', '三星'], ['meizu', '魅族']];
+  const brands: [string, string][] = [['xiaomi', t('settings.deviceBrand.xiaomi')], ['redmi', t('settings.deviceBrand.xiaomi')], ['huawei', t('settings.deviceBrand.huawei')], ['honor', t('settings.deviceBrand.honor')], ['oppo', 'OPPO'], ['realme', 'realme'], ['oneplus', t('settings.deviceBrand.oneplus')], ['vivo', 'vivo'], ['iqoo', 'iQOO'], ['samsung', t('settings.deviceBrand.samsung')], ['meizu', t('settings.deviceBrand.meizu')]];
   return brands.find(([key]) => value.includes(key))?.[1] ?? (raw?.trim() || '');
 }
 

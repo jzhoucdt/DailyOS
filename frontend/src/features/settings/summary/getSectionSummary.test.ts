@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { useI18nStore } from '../../../i18n';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { countActiveTokens, getSectionSummary, getSummaries, keepAliveProgress, type SummaryContext } from './getSectionSummary';
 
 const base: SummaryContext = {
@@ -7,6 +8,8 @@ const base: SummaryContext = {
   sessions: { status: 'ready', count: 3 },
   tokens: { status: 'ready', count: 2 },
   theme: 'dark',
+  language: 'system',
+  locale: 'zh-CN',
   pomodoroMin: 25,
   homeLabel: '日历',
   pinnedCount: 4,
@@ -16,6 +19,7 @@ const base: SummaryContext = {
 const ctx = (patch: Partial<SummaryContext>): SummaryContext => ({ ...base, ...patch });
 
 describe('getSectionSummary (T2)', () => {
+  beforeEach(() => useI18nStore.getState().setLanguage('zh-CN'));
   it('shows the device and token counts', () => {
     expect(getSectionSummary('sessions', base)).toEqual({ text: '3 台设备' });
     expect(getSectionSummary('tokens', base)).toEqual({ text: '2 个令牌' });
@@ -61,7 +65,7 @@ describe('getSectionSummary (T2)', () => {
   });
 
   it('summarises appearance, navigation and profile', () => {
-    expect(getSectionSummary('appearance', base).text).toBe('深色 · 专注 25 分钟');
+    expect(getSectionSummary('appearance', base).text).toBe('跟随系统（简体中文） · 深色 · 专注 25 分钟');
     expect(getSectionSummary('navigation', base).text).toBe('日历 · 固定 4 项');
     expect(getSectionSummary('profile', base).text).toBe('测试用户');
     expect(getSectionSummary('profile', ctx({ profileName: '  ' })).text).toBe('未设置昵称');

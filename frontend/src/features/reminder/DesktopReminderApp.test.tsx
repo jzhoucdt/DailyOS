@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
+import { useI18nStore } from '../../i18n';
 import { DesktopReminderApp } from './DesktopReminderApp';
 import { listDesktopReminderCards } from '../../native/tauriBridge';
 
@@ -11,6 +12,8 @@ vi.mock('../../native/tauriBridge', () => ({
 }));
 
 it('uses the task schedule for a desktop card even when the reminder fires earlier', async () => {
+  const previousLanguage = useI18nStore.getState().preference;
+  useI18nStore.getState().setLanguage('zh-CN');
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -34,5 +37,6 @@ it('uses the task schedule for a desktop card even when the reminder fires earli
     container.remove();
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    useI18nStore.getState().setLanguage(previousLanguage);
   }
 });

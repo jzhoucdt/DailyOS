@@ -1,3 +1,4 @@
+import { useI18n } from '../../i18n';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, FocusEvent, KeyboardEvent, ReactNode, SyntheticEvent } from 'react';
 import { Plus } from 'lucide-react';
@@ -82,6 +83,7 @@ interface Options {
  * Escape, moving the caret, blurring or typing past a space leaves the text untouched.
  */
 export function useHashTagAutocomplete<T extends Field>({ value, tags, onValueChange, onSelectTag }: Options) {
+  const { t } = useI18n();
   const ref = useRef<T>(null);
   const [caret, setCaret] = useState(0);
   const [focused, setFocused] = useState(false);
@@ -150,7 +152,7 @@ export function useHashTagAutocomplete<T extends Field>({ value, tags, onValueCh
   };
 
   const popover: ReactNode = token && items.length > 0 ? (
-    <div role="listbox" aria-label="标签建议" style={pos ? { left: pos.left, top: pos.top } : { left: 0, top: '100%' }} className="absolute z-30 w-56 max-w-full rounded-xl border border-[#E6E7EB] bg-[#FFFFFF] p-1 shadow-lg dark:border-[#2E3036] dark:bg-[#1D1E22]">
+    <div role="listbox" aria-label={t('tasks.tagSuggestions')} style={pos ? { left: pos.left, top: pos.top } : { left: 0, top: '100%' }} className="absolute z-30 w-56 max-w-full rounded-xl border border-[#E6E7EB] bg-[#FFFFFF] p-1 shadow-lg dark:border-[#2E3036] dark:bg-[#1D1E22]">
       {items.map((item, i) => (
         <div
           key={item.kind === 'tag' ? item.tag.id : 'create'}
@@ -170,7 +172,7 @@ export function useHashTagAutocomplete<T extends Field>({ value, tags, onValueCh
           ) : (
             <>
               <Plus className="h-3 w-3 shrink-0" />
-              <span className="truncate">{`创建标签 "${item.name}"`}</span>
+              <span className="truncate">{t('tasks.createNamedTag', { name: item.name })}</span>
             </>
           )}
         </div>

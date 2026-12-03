@@ -120,9 +120,11 @@ class DeviceSession(UserOwned, Versioned, Base):
             ("device_sessions.user_id", "device_sessions.id"),
         ),
         Index("ix_device_sessions_user_id_family_id", "user_id", "family_id"),
+        Index("ix_device_sessions_user_id_client_id", "user_id", "client_id"),
     )
 
     id: Mapped[UUIDPrimaryKey]
+    client_id: Mapped[str | None] = mapped_column(String(128))
     device_name: Mapped[str] = mapped_column(Text)
     platform: Mapped[str] = mapped_column(String(32))
     refresh_token_hash: Mapped[str] = mapped_column(Text, unique=True)

@@ -1,4 +1,16 @@
 export type DeviceKind = 'phone' | 'desktop' | 'browser' | 'generic';
+export type SessionDeviceType = 'pc' | 'web' | 'android' | 'cli';
+
+export function getSessionDeviceType(deviceName: string, platform: string): SessionDeviceType | undefined {
+  const name = deviceName.trim();
+  if (/^DailyOS Desktop\b/i.test(name)) return 'pc';
+  if (/^DailyOS Web\b/i.test(name)) return 'web';
+  if (/^DailyOS Android\b/i.test(name)) return 'android';
+  if (/\bCLI\b/i.test(name) || platform.toLowerCase() === 'cli') return 'cli';
+  if (platform.toLowerCase() === 'web') return 'web';
+  if (platform.toLowerCase() === 'android') return 'android';
+  return undefined;
+}
 
 const phone = ['android', 'ios', 'iphone', 'ipad', 'mobile', 'harmony'];
 const desktop = ['windows', 'win32', 'macos', 'darwin', 'mac', 'linux', 'desktop', 'tauri'];

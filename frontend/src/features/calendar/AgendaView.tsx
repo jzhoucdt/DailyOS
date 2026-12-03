@@ -1,3 +1,4 @@
+import { t, useI18n } from '../../i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Ban, Check, ChevronDown } from 'lucide-react';
 import { calendarDay, calendarOffset, type CalendarBlock } from './calendarData';
@@ -19,10 +20,11 @@ interface Props {
 
 type AgendaRow = { block: CalendarBlock; ghost: boolean };
 
-const timeLabel = (block: CalendarBlock) => (block.allDay ? '全天' : `${clockTime(block.range.start)}–${clockTime(block.range.end)}`);
+const timeLabel = (block: CalendarBlock) => (block.allDay ? t('calendar.allDay') : `${clockTime(block.range.start)}–${clockTime(block.range.end)}`);
 
 /** Chronological agenda: the past 7 days through the next 30, grouped by date with a timeline rail. */
 export function AgendaView({ byDay, abandonedByDay, now, isDark, isMobile, opacityFor, onOpenTask, onRestoreTask }: Props) {
+  const { t, locale } = useI18n();
   const todayOffset = calendarOffset(now);
   const todayAnchor = useRef<HTMLElement>(null);
   const [openChips, setOpenChips] = useState<ReadonlySet<number>>(() => new Set());
@@ -38,7 +40,7 @@ export function AgendaView({ byDay, abandonedByDay, now, isDark, isMobile, opaci
       if (rows.length || ghosts.chip.length || i === 0) out.push({ day, rows, chip: ghosts.chip, inPlaceCount: ghosts.inPlace.length });
     }
     return out;
-  }, [byDay, abandonedByDay, now, todayOffset]);
+  }, [byDay, abandonedByDay, now, todayOffset, locale]);
 
   useEffect(() => {
     todayAnchor.current?.scrollIntoView({ block: 'start' });
@@ -56,21 +58,21 @@ export function AgendaView({ byDay, abandonedByDay, now, isDark, isMobile, opaci
         className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-dashed border-[#D6D9DE] bg-transparent px-3 py-2 text-left transition-colors hover:bg-[#F5F6F7] dark:border-[#3A3D44] dark:hover:bg-[#2A2926]"
         style={{ borderLeftStyle: 'solid', borderLeftWidth: 2, borderLeftColor: block.color }}>
         <span className="shrink-0 whitespace-nowrap text-11-5 font-medium tabular-nums text-[#A8ADB5] dark:text-[color:var(--text-muted)]">{timeLabel(block)}</span>
-        <Ban className="h-3 w-3 shrink-0 text-[#A8ADB5] dark:text-[color:var(--text-muted)]" aria-label="已放弃" />
+        <Ban className="h-3 w-3 shrink-0 text-[#A8ADB5] dark:text-[color:var(--text-muted)]" aria-label={t('tasks.abandoned')} />
         <span className="min-w-0 flex-1 truncate text-13-5 font-medium text-[color:var(--text-muted)] line-through dark:text-[#7A808A]">{block.task.title}</span>
       </button>
       <button type="button" onPointerDown={(event) => event.stopPropagation()}
         onClick={(event) => { event.stopPropagation(); onRestoreTask(block.task.id); }}
-        className="shrink-0 whitespace-nowrap rounded-lg border border-[#E6E7EB] px-2 py-1.5 text-xs font-medium text-[color:var(--accent)] transition-all hover:border-[color:var(--accent)] active:scale-[0.97] dark:border-[#26272C] dark:text-[color:var(--accent)]">恢复</button>
+        className="shrink-0 whitespace-nowrap rounded-lg border border-[#E6E7EB] px-2 py-1.5 text-xs font-medium text-[color:var(--accent)] transition-all hover:border-[color:var(--accent)] active:scale-[0.97] dark:border-[#26272C] dark:text-[color:var(--accent)]">{t('tasks.restore')}</button>
     </div>
   );
 
   return (
     <div className={`relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[color:var(--surface)] ${isMobile ? 'border-t border-[color:var(--border-hairline)]' : 'rounded-2xl border border-[color:var(--border-hairline)] shadow-[var(--card-shadow)]'}`}>
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#E6E7EB] px-4 py-2 dark:border-[#26272C]">
-        <span className="min-w-0 truncate text-xs text-[color:var(--text-muted)]">过去 7 天 · 未来 30 天</span>
+        <span className="min-w-0 truncate text-xs text-[color:var(--text-muted)]">{t('calendar.agendaRange')}</span>
         <button type="button" onClick={() => todayAnchor.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })}
-          className="shrink-0 whitespace-nowrap rounded-lg border border-[#E6E7EB] px-2.5 py-1 text-xs font-medium text-[color:var(--accent)] transition-all hover:border-[color:var(--accent)] active:scale-[0.97] dark:border-[#26272C] dark:text-[color:var(--accent)]">今天</button>
+          className="shrink-0 whitespace-nowrap rounded-lg border border-[#E6E7EB] px-2.5 py-1 text-xs font-medium text-[color:var(--accent)] transition-all hover:border-[color:var(--accent)] active:scale-[0.97] dark:border-[#26272C] dark:text-[color:var(--accent)]">{t('calendar.today')}</button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         {days.map(({ day, rows, chip, inPlaceCount }) => (
@@ -85,7 +87,7 @@ export function AgendaView({ byDay, abandonedByDay, now, isDark, isMobile, opaci
             </div>
             <div className="min-w-0 flex-1 space-y-1.5 pb-5 pt-1">
               {rows.length === 0 && chip.length === 0 ? (
-                <p className="py-1.5 text-xs text-[color:var(--text-muted)]">今天暂无日程</p>
+                <p className="py-1.5 text-xs text-[color:var(--text-muted)]">{t('calendar.agendaEmpty')}</p>
               ) : rows.map(({ block, ghost }) => {
                 if (ghost) return renderGhost(block);
                 const colors = getBlockTextColors(block.color, opacityFor(block.opacity), isDark);
@@ -98,7 +100,7 @@ export function AgendaView({ byDay, abandonedByDay, now, isDark, isMobile, opaci
                       {timeLabel(block)}
                     </span>
                     <span className="min-w-0 flex-1 truncate text-13-5 font-semibold" style={{ color: colors.primary }}>
-                      {completed && <Check className="mr-1 inline-block h-3 w-3" aria-label="已完成" />}{block.task.title}
+                      {completed && <Check className="mr-1 inline-block h-3 w-3" aria-label={t('tasks.completed')} />}{block.task.title}
                     </span>
                   </button>
                 );

@@ -1,6 +1,7 @@
+import { t } from './i18n';
 import { useState } from 'react';
 import { apiClient, db, describeError, syncEngine, useEntities, useUserId } from './runtime';
-import { currentDate, nextSortOrder, tagLabel, taskDraft } from './features/tasks/taskData';
+import { currentDate, logTaskStatusActivity, nextSortOrder, tagLabel, taskDraft } from './features/tasks/taskData';
 import { emptyTaskRange, rescheduleTaskDay, timingPatch } from './features/tasks/taskTiming';
 import { dayKey, habitCheckin, habitView, priorities, recentDays, toTaskView } from './utils/viewData';
 import { encodeSchedule, type HabitSchedule } from './features/habits/habitSchedule';
@@ -18,9 +19,6 @@ export function useWorkspaceData(now: Date) {
   }
   function deleteEntity<T extends SyncEntityType>(entityType: T, entityId: string) {
     return sync.enqueueMutation({ entityType, entityId, op: 'delete' });
-  }
-  function logTaskActivity(taskId: string, content: string) {
-    return upsertEntity('taskComment', crypto.randomUUID(), { taskId, content, kind: 'log' });
   }
   const records = useEntities('task').sort((a, b) => a.sortOrder - b.sortOrder);
   const projects = useEntities('project').sort((a, b) => a.sortOrder - b.sortOrder);
@@ -87,7 +85,7 @@ export function useWorkspaceData(now: Date) {
     if (task.status === 'abandoned' && !done) { await setAbandoned(id, false); return; }
     if (done === (task.status === 'completed')) return;
     await upsertEntity('task', id, { status: done ? 'completed' : 'todo', completedAt: done ? new Date().toISOString() : null });
-    await logTaskActivity(id, done ? '完成了任务' : '重新打开任务').catch(report);
+    await logTaskStatusActivity(userId, id, done ? 'completed' : 'reopened').catch(report);
   }
 
   async function setAbandoned(id: string, abandoned: boolean) {
@@ -96,7 +94,7 @@ export function useWorkspaceData(now: Date) {
     const next = abandoned ? 'abandoned' : 'todo';
     if (task.status === next) return;
     await upsertEntity('task', id, { status: next, completedAt: null });
-    await logTaskActivity(id, abandoned ? '放弃了任务' : '恢复了任务').catch(report);
+    await logTaskStatusActivity(userId, id, abandoned ? 'abandoned' : 'restored').catch(report);
   }
 
   const abandonTask = (id: string) => setAbandoned(id, true);
@@ -187,11 +185,11 @@ export function useWorkspaceData(now: Date) {
 
   async function upsertTag(name: string, colorHex: string | null, tagId?: string) {
     const clean = name.replace(/^#+/, '').trim();
-    if (!clean) throw new Error('标签名称不能为空');
+    if (!clean) throw new Error(t('workspace.tagNameRequired'));
     const key = tagLabel(clean).toLowerCase();
     if (tagId) {
-      if (!tags.some((tag) => tag.id === tagId)) throw new Error('标签不存在');
-      if (tags.some((tag) => tag.id !== tagId && tagLabel(tag.name).toLowerCase() === key)) throw new Error('已存在同名标签');
+      if (!tags.some((tag) => tag.id === tagId)) throw new Error(t('workspace.tagMissing'));
+      if (tags.some((tag) => tag.id !== tagId && tagLabel(tag.name).toLowerCase() === key)) throw new Error(t('workspace.tagDuplicate'));
       await upsertEntity('tag', tagId, { name: clean, colorHex });
       return tagId;
     }
@@ -213,9 +211,9 @@ export function useWorkspaceData(now: Date) {
 
   async function upsertProject(name: string, colorHex: string, projectId?: string) {
     const clean = name.trim();
-    if (!clean) throw new Error('清单名称不能为空');
+    if (!clean) throw new Error(t('workspace.listNameRequired'));
     if (projectId) {
-      if (!projects.some((project) => project.id === projectId)) throw new Error('清单不存在');
+      if (!projects.some((project) => project.id === projectId)) throw new Error(t('workspace.listMissing'));
       await upsertEntity('project', projectId, { name: clean, colorHex });
       return projectId;
     }
@@ -276,7 +274,7 @@ export function useWorkspaceData(now: Date) {
 
   async function saveHabit(input: { id?: string; name: string; category: string; color: string; schedule: HabitSchedule; targetCount: number; reminderTime: string | null }) {
     const name = input.name.trim();
-    if (!name) throw new Error('习惯名称不能为空');
+    if (!name) throw new Error(t('workspace.habitNameRequired'));
     const previous = input.id ? allHabitRecords.find((item) => item.id === input.id) : undefined;
     const body = {
       name, colorHex: input.color,
@@ -298,11 +296,12 @@ export function useWorkspaceData(now: Date) {
   }
 
   async function addHabit(habit: Omit<Habit, 'id'>) {
-    const count = Number(habit.targetLabel.match(/\d+/)?.[0]) || 1;
+    const count = habit.targetCount ?? (Number(habit.targetLabel.match(/\d+/)?.[0]) || 1);
+    const frequency = habit.schedule
+      ? encodeSchedule(habit.schedule, undefined, habit.category)
+      : { type: /周|\bweek(?:ly)?\b/i.test(habit.targetLabel) ? 'weekly' : 'daily', category: habit.category };
     await upsertEntity('habit', crypto.randomUUID(), {
-      name: habit.name, colorHex: habit.color, icon: 'sparkles', frequency: {
-        type: habit.targetLabel.includes('周') ? 'weekly' : 'daily', category: habit.category,
-      },
+      name: habit.name, colorHex: habit.color, icon: 'sparkles', frequency,
       targetCount: Math.min(100, count), reminderTime: null, sortOrder: nextSortOrder(habitRecords), archivedAt: null,
     });
   }

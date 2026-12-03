@@ -1,3 +1,4 @@
+import { useI18n } from '../../i18n';
 import { useMemo } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEntities } from '../../runtime';
@@ -27,6 +28,7 @@ function dayOf(iso: string | null, task: Task): number | null {
 
 /** Lightweight Gantt: tasks grouped by list on the left, 14 horizontal day columns on the right. */
 export function TimelineGanttView({ anchorOffset, now, isMobile, onOpenTask, onShift, onToday }: Props) {
+  const { t, locale } = useI18n();
   const themeMode = useResolvedTheme();
   const themeOverrides = useCustomThemeStore((state) => state.theme[themeMode]);
   const defaultColor = effectiveColors(themeMode, themeOverrides).accent;
@@ -34,7 +36,7 @@ export function TimelineGanttView({ anchorOffset, now, isMobile, onOpenTask, onS
   const projects = useEntities('project');
   const colWidth = isMobile ? 40 : 48;
   const labelWidth = isMobile ? 96 : 150;
-  const days = useMemo(() => Array.from({ length: DAYS }, (_, index) => calendarDay(anchorOffset + index, now)), [anchorOffset, now]);
+  const days = useMemo(() => Array.from({ length: DAYS }, (_, index) => calendarDay(anchorOffset + index, now)), [anchorOffset, now, locale]);
   const last = anchorOffset + DAYS - 1;
 
   const groups = useMemo(() => {
@@ -48,14 +50,14 @@ export function TimelineGanttView({ anchorOffset, now, isMobile, onOpenTask, onS
       if (end < anchorOffset || start > last) continue;
       const project = task.projectId ? projects.find((item) => item.id === task.projectId) : undefined;
       const key = project?.id ?? 'inbox';
-      const group = byProject.get(key) ?? { id: key, name: project?.name ?? '收集箱', color: project?.colorHex ?? defaultColor, order: project ? project.sortOrder + 1 : 0, items: [] };
+      const group = byProject.get(key) ?? { id: key, name: project?.name ?? t('tasks.inbox'), color: project?.colorHex ?? defaultColor, order: project ? project.sortOrder + 1 : 0, items: [] };
       group.items.push({ task, start, end });
       byProject.set(key, group);
     }
     return [...byProject.values()]
       .sort((a, b) => a.order - b.order)
       .map((group) => ({ ...group, items: group.items.sort((a, b) => a.start - b.start || a.end - b.end) }));
-  }, [tasks, projects, anchorOffset, last, defaultColor]);
+  }, [tasks, projects, anchorOffset, last, defaultColor, t]);
 
   const gridLines = { backgroundImage: 'linear-gradient(to right, var(--border-hairline) 1px, transparent 1px)', backgroundSize: `${colWidth}px 100%` };
   const todayIndex = calendarOffset(now) - anchorOffset;
@@ -63,17 +65,17 @@ export function TimelineGanttView({ anchorOffset, now, isMobile, onOpenTask, onS
   return (
     <div className={`flex min-h-0 flex-1 flex-col overflow-hidden bg-[color:var(--surface)] ${isMobile ? 'border-t border-[color:var(--border-hairline)]' : 'rounded-2xl border border-[color:var(--border-hairline)] shadow-[var(--card-shadow)]'}`}>
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#E6E7EB] px-3 py-2 dark:border-[#26272C]">
-        <span className="min-w-0 truncate text-xs text-[color:var(--text-muted)]">轻量甘特图 · 14 天</span>
+        <span className="min-w-0 truncate text-xs text-[color:var(--text-muted)]">{t('calendar.ganttRange')}</span>
         <div className="inline-flex shrink-0 items-center gap-1">
-          <button type="button" aria-label="向前 7 天" onClick={() => onShift(-7)} className="rounded-lg border border-[#E6E7EB] p-1.5 text-[color:var(--text-secondary)] transition-all hover:bg-[#FAFAFA] active:scale-[0.97] dark:border-[#26272C] dark:hover:bg-[#1D1E22]"><ChevronLeft className="h-3.5 w-3.5" /></button>
-          <button type="button" onClick={onToday} className="whitespace-nowrap rounded-lg border border-[#E6E7EB] px-2.5 py-1 text-xs font-medium text-[color:var(--accent)] transition-all hover:border-[color:var(--accent)] active:scale-[0.97] dark:border-[#26272C] dark:text-[color:var(--accent)]">今天</button>
-          <button type="button" aria-label="向后 7 天" onClick={() => onShift(7)} className="rounded-lg border border-[#E6E7EB] p-1.5 text-[color:var(--text-secondary)] transition-all hover:bg-[#FAFAFA] active:scale-[0.97] dark:border-[#26272C] dark:hover:bg-[#1D1E22]"><ChevronRight className="h-3.5 w-3.5" /></button>
+          <button type="button" aria-label={t('calendar.backWeek')} onClick={() => onShift(-7)} className="rounded-lg border border-[#E6E7EB] p-1.5 text-[color:var(--text-secondary)] transition-all hover:bg-[#FAFAFA] active:scale-[0.97] dark:border-[#26272C] dark:hover:bg-[#1D1E22]"><ChevronLeft className="h-3.5 w-3.5" /></button>
+          <button type="button" onClick={onToday} className="whitespace-nowrap rounded-lg border border-[#E6E7EB] px-2.5 py-1 text-xs font-medium text-[color:var(--accent)] transition-all hover:border-[color:var(--accent)] active:scale-[0.97] dark:border-[#26272C] dark:text-[color:var(--accent)]">{t('calendar.today')}</button>
+          <button type="button" aria-label={t('calendar.forwardWeek')} onClick={() => onShift(7)} className="rounded-lg border border-[#E6E7EB] p-1.5 text-[color:var(--text-secondary)] transition-all hover:bg-[#FAFAFA] active:scale-[0.97] dark:border-[#26272C] dark:hover:bg-[#1D1E22]"><ChevronRight className="h-3.5 w-3.5" /></button>
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         <div style={{ width: labelWidth + colWidth * DAYS }}>
           <div className="sticky top-0 z-20 flex border-b border-[#E6E7EB] bg-[#FAFAFA] dark:border-[#26272C] dark:bg-[#121316]">
-            <div className="sticky left-0 z-30 shrink-0 bg-[#FAFAFA] px-3 py-2 text-11 text-[color:var(--text-muted)] dark:bg-[#121316] dark:text-[color:var(--text-muted)]" style={{ width: labelWidth }}>清单 / 任务</div>
+            <div className="sticky left-0 z-30 shrink-0 bg-[#FAFAFA] px-3 py-2 text-11 text-[color:var(--text-muted)] dark:bg-[#121316] dark:text-[color:var(--text-muted)]" style={{ width: labelWidth }}>{t('calendar.listOrTask')}</div>
             {days.map((day) => (
               <div key={day.dayIndex} className={`shrink-0 py-1.5 text-center ${day.isToday ? 'bg-[color:color-mix(in_srgb,var(--accent)_8%,transparent)]' : ''}`} style={{ width: colWidth }}>
                 <div className="whitespace-nowrap text-10 text-[color:var(--text-muted)]">{day.weekday}</div>
@@ -81,7 +83,7 @@ export function TimelineGanttView({ anchorOffset, now, isMobile, onOpenTask, onS
               </div>
             ))}
           </div>
-          {groups.length === 0 && <p className="px-4 py-10 text-center text-xs text-[color:var(--text-muted)]">这 14 天内暂无排期任务</p>}
+          {groups.length === 0 && <p className="px-4 py-10 text-center text-xs text-[color:var(--text-muted)]">{t('calendar.ganttEmpty')}</p>}
           {groups.map((group) => (
             <section key={group.id}>
               <div className="sticky left-0 flex items-center gap-2 px-3 py-1.5 text-xs font-semibold text-[color:var(--text-primary)]" style={{ width: labelWidth }}>

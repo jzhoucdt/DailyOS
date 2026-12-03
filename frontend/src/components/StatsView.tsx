@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, GripVertical, Plus, RotateCcw, Settings2, Undo2, X } from 'lucide-react';
 import { useFlipList } from '../lib/useFlipList';
@@ -6,7 +7,7 @@ import type { HabitCheckin, StatsWidgetConfig, StatsWidgetType } from '../types/
 import { BarWidget, DonutWidget, HeatmapWidget, KpiWidget } from '../features/stats/StatsWidgets';
 import { StatsWidgetEditor } from '../features/stats/StatsWidgetEditor';
 import {
-  TYPE_LABEL, defaultCanvas, loadLocalCanvas, newWidget, normalizeCanvas, saveLocalCanvas, type StatsContext,
+  TYPE_LABEL, defaultCanvas, loadLocalCanvas, newWidget, normalizeCanvas, saveLocalCanvas, widgetTitle, type StatsContext,
 } from '../features/stats/statsCanvas';
 
 interface StatsViewProps {
@@ -28,6 +29,7 @@ const iconBtn = 'p-1.5 rounded-lg text-[color:var(--text-secondary)] hover:bg-[c
 export const StatsView: React.FC<StatsViewProps> = ({
   tasks, habits, focusLogs, customLists, checkins, now, isMobile = false, savedCanvas, onSaveCanvas,
 }) => {
+  const { t } = useI18n();
   const [canvas, setCanvas] = useState<StatsWidgetConfig[]>(() => loadLocalCanvas() ?? normalizeCanvas(savedCanvas) ?? defaultCanvas());
   const [editing, setEditing] = useState(false);
   const [editor, setEditor] = useState<StatsWidgetConfig | null>(null);
@@ -71,7 +73,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
     if (!previous) return;
     setHistory((items) => items.slice(0, -1));
     persist(previous);
-    showToast('已撤销上一步画布操作');
+    showToast(t('views.stats.undoToast'));
   };
   const undoRef = useRef(undo);
   undoRef.current = undo;
@@ -140,33 +142,33 @@ export const StatsView: React.FC<StatsViewProps> = ({
     <div className="w-full max-w-[1120px] mx-auto min-w-0 flex flex-col">
       <div className="flex flex-wrap items-start justify-between gap-3 mb-5 shrink-0">
         <div>
-          <h1 className="text-22 font-semibold tracking-tight text-[color:var(--text-primary)]">统计报表</h1>
-          <p className="text-13 text-[color:var(--text-secondary)] mt-0.5">自由组合专注、任务与习惯图表，配置会跨设备同步</p>
+          <h1 className="text-22 font-semibold tracking-tight text-[color:var(--text-primary)]">{t('views.stats.reports')}</h1>
+          <p className="text-13 text-[color:var(--text-secondary)] mt-0.5">{t('views.stats.description')}</p>
         </div>
         <div className="relative flex items-center gap-2">
           <button type="button" aria-haspopup="menu" aria-expanded={addOpen} onClick={() => setAddOpen((open) => !open)}
             className={`${toolBtn} bg-[color:var(--accent)] text-[color:var(--on-accent)] hover:opacity-95`}>
-            <Plus className="w-3.5 h-3.5" />添加图表
+            <Plus className="w-3.5 h-3.5" />{t('views.stats.addChart')}
           </button>
           <button type="button" aria-pressed={editing} onClick={() => setEditing((on) => !on)}
             className={`${toolBtn} border border-[color:var(--border-hairline)] ${editing ? 'bg-[#2DBE60] text-white border-transparent' : 'bg-[color:var(--surface)] text-[color:var(--text-primary)]'}`}>
-            {editing ? '完成' : '编辑画布'}
+            {editing ? t('views.common.done') : t('views.stats.editCanvas')}
           </button>
           {history.length > 0 && (
-            <button type="button" onClick={undo} title="撤销 (Ctrl+Z)" aria-label="撤销上一步画布操作"
+            <button type="button" onClick={undo} title={t('views.stats.undoShortcut')} aria-label={t('views.stats.undoLast')}
               className={`${toolBtn} border border-[color:var(--border-hairline)] bg-[color:var(--surface)] text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)]`}>
-              <Undo2 className="w-3.5 h-3.5" />撤销
+              <Undo2 className="w-3.5 h-3.5" />{t('views.stats.undo')}
             </button>
           )}
           <button type="button" onClick={() => commit(defaultCanvas())}
             className={`${toolBtn} border border-[color:var(--border-hairline)] bg-[color:var(--surface)] text-[color:var(--text-secondary)]`}>
-            <RotateCcw className="w-3.5 h-3.5" />恢复默认
+            <RotateCcw className="w-3.5 h-3.5" />{t('views.stats.restoreDefaults')}
           </button>
           {addOpen && (
             <div role="menu" className="absolute right-0 top-full mt-1 z-20 w-40 rounded-xl bg-[color:var(--surface)] border border-[color:var(--border-hairline)] shadow-[var(--card-shadow)] py-1">
               {(Object.keys(TYPE_LABEL) as StatsWidgetType[]).map((type) => (
                 <button key={type} type="button" role="menuitem" onClick={() => add(type)}
-                  className="w-full text-left px-3 py-2 text-xs text-[color:var(--text-primary)] hover:bg-[color:var(--surface-hover)]">{TYPE_LABEL[type]}</button>
+                  className="w-full text-left px-3 py-2 text-xs text-[color:var(--text-primary)] hover:bg-[color:var(--surface-hover)]">{t(TYPE_LABEL[type])}</button>
               ))}
             </div>
           )}
@@ -175,15 +177,15 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
       {canvas.length === 0 ? (
         <div className="rounded-2xl bg-[color:var(--surface)] border border-[color:var(--border-hairline)] py-16 px-6 text-center">
-          <p className="text-sm font-medium text-[color:var(--text-primary)]">画布是空的</p>
-          <p className="text-xs text-[color:var(--text-muted)] mt-1.5">点击「添加图表」放入第一个图表，或恢复默认布局。</p>
+          <p className="text-sm font-medium text-[color:var(--text-primary)]">{t('views.stats.emptyCanvas')}</p>
+          <p className="text-xs text-[color:var(--text-muted)] mt-1.5">{t('views.stats.emptyCanvasHint')}</p>
         </div>
       ) : (
         <div className={`grid gap-4 ${isMobile ? 'grid-cols-1' : 'grid-cols-2'}`}>
           {canvas.map((widget, index) => (
             <div key={widget.id} ref={flip.ref(widget.id)}
               className={`min-w-0 ${widget.span === 2 && !isMobile ? 'col-span-2' : ''}`}>
-            <section aria-label={widget.title}
+            <section aria-label={widgetTitle(widget)}
               draggable={editing}
               onMouseDown={(e) => { pressedInteractive.current = !!(e.target as HTMLElement).closest('button, input, select, textarea, a'); }}
               onDragStart={(e) => {
@@ -208,18 +210,18 @@ export const StatsView: React.FC<StatsViewProps> = ({
               <header className="flex items-center justify-between gap-2 mb-3">
                 <div className="flex items-center gap-1.5 min-w-0">
                   {editing && (
-                    <span aria-hidden="true" title="拖动排序" className="shrink-0 -ml-1 p-0.5 rounded-md text-[color:var(--text-muted)] hover:text-[color:var(--accent)] cursor-grab active:cursor-grabbing touch-none">
+                    <span aria-hidden="true" title={t('views.stats.dragToReorder')} className="shrink-0 -ml-1 p-0.5 rounded-md text-[color:var(--text-muted)] hover:text-[color:var(--accent)] cursor-grab active:cursor-grabbing touch-none">
                       <GripVertical className="w-4 h-4" />
                     </span>
                   )}
-                  <h2 className="text-sm font-semibold text-[color:var(--text-primary)] truncate">{widget.title}</h2>
+                  <h2 className="text-sm font-semibold text-[color:var(--text-primary)] truncate">{widgetTitle(widget)}</h2>
                 </div>
                 {editing && (
                   <div className="flex items-center shrink-0">
-                    <button type="button" onClick={() => setEditor(widget)} aria-label="配置图表" title="配置" className={iconBtn}><Settings2 className="w-3.5 h-3.5" /></button>
-                    <button type="button" onClick={() => move(index, -1)} disabled={index === 0} aria-label="上移" title="上移" className={iconBtn}><ChevronUp className="w-3.5 h-3.5" /></button>
-                    <button type="button" onClick={() => move(index, 1)} disabled={index === canvas.length - 1} aria-label="下移" title="下移" className={iconBtn}><ChevronDown className="w-3.5 h-3.5" /></button>
-                    <button type="button" onClick={() => remove(widget.id)} aria-label="删除图表" title="删除" className={`${iconBtn} hover:!text-[color:var(--priority-high)]`}><X className="w-3.5 h-3.5" /></button>
+                    <button type="button" onClick={() => setEditor(widget)} aria-label={t('views.stats.configureChart')} title={t('views.stats.configure')} className={iconBtn}><Settings2 className="w-3.5 h-3.5" /></button>
+                    <button type="button" onClick={() => move(index, -1)} disabled={index === 0} aria-label={t('views.stats.moveUp')} title={t('views.stats.moveUp')} className={iconBtn}><ChevronUp className="w-3.5 h-3.5" /></button>
+                    <button type="button" onClick={() => move(index, 1)} disabled={index === canvas.length - 1} aria-label={t('views.stats.moveDown')} title={t('views.stats.moveDown')} className={iconBtn}><ChevronDown className="w-3.5 h-3.5" /></button>
+                    <button type="button" onClick={() => remove(widget.id)} aria-label={t('views.stats.deleteChart')} title={t('views.common.delete')} className={`${iconBtn} hover:!text-[color:var(--priority-high)]`}><X className="w-3.5 h-3.5" /></button>
                   </div>
                 )}
               </header>

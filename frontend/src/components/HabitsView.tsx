@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import React, { useState, useSyncExternalStore } from 'react';
 import type { Habit } from '../types';
 import type { HabitCheckin } from '../types/domain';
@@ -33,6 +34,7 @@ type FormState = { habit?: Habit } | null;
 export const HabitsView: React.FC<HabitsViewProps> = ({
   habits, days, checkins, now, onToggleDate, onSaveHabit, onSetArchived, onDeleteHabit, isMobile = false,
 }) => {
+  const { t } = useI18n();
   const docked = useSyncExternalStore(subscribeDesktop, getDesktop, () => false);
   const [tab, setTab] = useState<HabitTab>('active');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -64,13 +66,13 @@ export const HabitsView: React.FC<HabitsViewProps> = ({
       {docked && (
         <div className="flex-1 min-w-0 overflow-y-auto bg-[#FAFAFA]/60 dark:bg-[#1C1B19]">
           {selected ? detail() : (
-            <div className="h-full flex items-center justify-center text-sm text-[color:var(--text-muted)]">选择一个习惯查看详情</div>
+            <div className="h-full flex items-center justify-center text-sm text-[color:var(--text-muted)]">{t('views.habits.selectHabit')}</div>
           )}
         </div>
       )}
 
       {!docked && (
-        <HalfSheet open={drawerOpen && Boolean(selected)} onDismiss={() => setDrawerOpen(false)} title="习惯详情" initialFocus={false}>
+        <HalfSheet open={drawerOpen && Boolean(selected)} onDismiss={() => setDrawerOpen(false)} title={t('views.habits.details')} initialFocus={false}>
           {detail(() => setDrawerOpen(false))}
         </HalfSheet>
       )}

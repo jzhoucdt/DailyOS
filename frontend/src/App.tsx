@@ -1,3 +1,4 @@
+import { t, useI18n, type MessageKey } from './i18n';
 import { liveQuery } from 'dexie';
 import { Ban, BarChart3, Calendar, CalendarDays, Camera, Check, CheckCircle2, Filter, Inbox, Moon, MoreHorizontal, Pencil, PanelLeftClose, PanelLeftOpen, Plus, RotateCcw, Settings2, Sparkles, Sun, SunMedium, Timer, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type FormEvent } from 'react';
@@ -39,14 +40,14 @@ import type { ListId, NavTab, Task } from './types';
 import { useWorkspaceData } from './useWorkspaceData';
 import { dayKey, formatDay, lunarDay, shiftDay, toFocusLogs } from './utils/viewData';
 
-const railItems: { id: NavTab; label: string; icon: ComponentType<{ className?: string }> }[] = [
-  { id: 'tasks', label: '任务清单', icon: CheckCircle2 },
-  { id: 'calendar', label: '日历视图', icon: Calendar },
-  { id: 'focus', label: '番茄专注', icon: Timer },
-  { id: 'habits', label: '习惯打卡', icon: Sparkles },
-  { id: 'stats', label: '统计报表', icon: BarChart3 },
-  { id: 'filters', label: '筛选器', icon: Filter },
-  { id: 'settings', label: '设置', icon: Settings2 },
+const railItems: { id: NavTab; label: MessageKey; icon: ComponentType<{ className?: string }> }[] = [
+  { id: 'tasks', label: 'app.nav.tasks', icon: CheckCircle2 },
+  { id: 'calendar', label: 'app.nav.calendar', icon: Calendar },
+  { id: 'focus', label: 'app.nav.focus', icon: Timer },
+  { id: 'habits', label: 'app.nav.habits', icon: Sparkles },
+  { id: 'stats', label: 'app.nav.stats', icon: BarChart3 },
+  { id: 'filters', label: 'app.nav.filters', icon: Filter },
+  { id: 'settings', label: 'app.nav.settings', icon: Settings2 },
 ];
 declare global { interface Window { __dailyosHandleBack?: () => boolean } }
 
@@ -74,19 +75,20 @@ function useSyncStatus(userId: string) {
     window.addEventListener('offline', update);
     return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update); };
   }, []);
-  return counts.conflicts ? `冲突提示 · ${counts.conflicts}` : !online || counts.pending ? `待同步 · ${counts.pending}` : '在线同步';
+  return counts.conflicts ? t('app.sync.conflicts', { count: counts.conflicts }) : !online || counts.pending ? t('app.sync.pending', { count: counts.pending }) : t('app.sync.online');
 }
 
 function getGreeting(hour: number, name: string) {
-  if (hour >= 5 && hour < 9) return { headline: `早安，${name}`, subtitle: '晨光正好，从容开启今天' };
-  if (hour >= 9 && hour < 12) return { headline: `上午好，${name}`, subtitle: '专注当下，慢慢推进' };
-  if (hour >= 12 && hour < 14) return { headline: `午安，${name}`, subtitle: '小憩片刻，留点余白' };
-  if (hour >= 14 && hour < 18) return { headline: `下午好，${name}`, subtitle: '不疾不徐，稳步收尾' };
-  if (hour >= 18 && hour < 23) return { headline: `晚上好，${name}`, subtitle: '卸下忙碌，轻声复盘' };
-  return { headline: `夜深了，${name}`, subtitle: '今日辛苦了，早点休息' };
+  if (hour >= 5 && hour < 9) return { headline: t('app.greeting.early', { name }), subtitle: t('app.greeting.earlyNote') };
+  if (hour >= 9 && hour < 12) return { headline: t('app.greeting.morning', { name }), subtitle: t('app.greeting.morningNote') };
+  if (hour >= 12 && hour < 14) return { headline: t('app.greeting.noon', { name }), subtitle: t('app.greeting.noonNote') };
+  if (hour >= 14 && hour < 18) return { headline: t('app.greeting.afternoon', { name }), subtitle: t('app.greeting.afternoonNote') };
+  if (hour >= 18 && hour < 23) return { headline: t('app.greeting.evening', { name }), subtitle: t('app.greeting.eveningNote') };
+  return { headline: t('app.greeting.late', { name }), subtitle: t('app.greeting.lateNote') };
 }
 
 function Workspace() {
+  const { t } = useI18n();
   const userId = useUserId();
   const preferences = usePreferences();
   const navPrefs = useNavPrefs();
@@ -121,7 +123,7 @@ function Workspace() {
   const focus = useFocusSession();
   const isFocusRunning = focus.active?.status === 'running';
   const syncStatus = useSyncStatus(userId);
-  const userName = profile?.nickname?.trim() || '朋友';
+  const userName = profile?.nickname?.trim() || t('app.friend');
   const dataAvatar = preferences.avatarDataUrl || readLocalAvatar(userId) || undefined;
   const serverAvatar = avatar && avatar.fileId === profile?.avatarFileId ? avatar.url : undefined;
   const isCustomAvatar = Boolean(dataAvatar || serverAvatar);
@@ -174,9 +176,9 @@ function Workspace() {
     setUpdateBusy(true);
     try {
       const result = await downloadAndInstallUpdate(update);
-      setUpdateToast(result.message ?? (result.ok ? '已开始下载更新' : '下载失败，请稍后重试'));
+      setUpdateToast(result.message ?? (result.ok ? t('app.update.started') : t('app.update.failed')));
     } catch (error) {
-      setUpdateToast(`下载失败：${error instanceof Error ? error.message : '请稍后重试'}`);
+      setUpdateToast(t('app.update.error', { message: error instanceof Error ? error.message : t('app.retryLater') }));
     } finally {
       setUpdateBusy(false);
     }
@@ -189,8 +191,8 @@ function Workspace() {
       if (!latest || compareSemver(latest.version, APP_VERSION) <= 0 || isUpdateDismissed(latest.version)) return;
       setUpdate(latest);
       const version = latest.version.replace(/^v/i, '');
-      const title = `DailyOS v${version} 已发布`;
-      const body = latest.notes ? latest.notes.slice(0, 120) : '点击应用内的更新卡片下载新版本。';
+      const title = t('app.update.released', { version });
+      const body = latest.notes ? latest.notes.slice(0, 120) : t('app.update.downloadNote');
       if (platform === 'windows') void sendNativeToast(title, body);
       else void deliverWebTaskReminder('app-update', title, body).catch(() => false);
     });
@@ -404,12 +406,12 @@ function Workspace() {
             </button>
             <div className="rounded-2xl bg-[color:var(--surface)] border border-[color:var(--border-hairline)] divide-y divide-[color:var(--border-hairline)]">
               <button type="button" onClick={toggleDark} className="w-full px-4 py-3.5 flex items-center justify-between text-sm text-[color:var(--text-primary)]">
-                <span className="flex items-center gap-3">{isDark ? <Sun className="w-4 h-4 text-[#F59E0B]" /> : <Moon className="w-4 h-4 text-[color:var(--accent)]" />}<span>{isDark ? '切换浅色模式' : '切换深色模式'}</span></span>
-                <span className="text-xs text-[color:var(--text-muted)]">{isDark ? '深色' : '浅色'}</span>
+                <span className="flex items-center gap-3">{isDark ? <Sun className="w-4 h-4 text-[#F59E0B]" /> : <Moon className="w-4 h-4 text-[color:var(--accent)]" />}<span>{isDark ? t('app.theme.toLight') : t('app.theme.toDark')}</span></span>
+                <span className="text-xs text-[color:var(--text-muted)]">{isDark ? t('app.theme.dark') : t('app.theme.light')}</span>
               </button>
             </div>
             {customLists.length > 0 && <div className="rounded-2xl bg-[color:var(--surface)] border border-[color:var(--border-hairline)] p-4 space-y-2.5">
-              <div className="text-xs font-semibold text-[color:var(--text-secondary)]">自定义清单</div>
+              <div className="text-xs font-semibold text-[color:var(--text-secondary)]">{t('app.lists.custom')}</div>
               {customLists.map((list) => <button key={list.id} type="button" onClick={() => { setActiveList(list.id); setActiveTab('tasks'); }}
                 className="w-full py-2 flex items-center justify-between text-sm text-[color:var(--text-primary)]">
                 <span className="flex items-center gap-2.5"><span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: list.color }} />{list.name}</span>
@@ -427,12 +429,12 @@ function Workspace() {
           </div>
         ) : workspaceView}
       </main>
-      <button type="button" onClick={() => requestTask()} aria-label="快速添加任务"
+      <button type="button" onClick={() => requestTask()} aria-label={t('app.nav.quickTask')}
         tabIndex={activeTab === 'tasks' || activeTab === 'filters' ? -1 : undefined}
         className={`${activeTab === 'tasks' || activeTab === 'filters' ? 'invisible pointer-events-none ' : ''}absolute right-4 bottom-[calc(4.7rem+env(safe-area-inset-bottom))] z-20 w-11 h-11 rounded-2xl bg-[color:var(--accent)] text-[color:var(--on-accent)] shadow-lg flex items-center justify-center hover:scale-105 active:scale-95 transition-transform`}>
         <Plus className="w-5 h-5" />
       </button>
-      <nav aria-label="移动端底部导航" className="absolute bottom-0 left-0 right-0 h-[calc(3.75rem+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] z-20 bg-[color:color-mix(in_srgb,var(--surface)_92%,transparent)] backdrop-blur-md border-t border-[color:var(--border-hairline)] grid items-center px-1" style={{ gridTemplateColumns: `repeat(${mobileItems.length + 1}, minmax(0, 1fr))` }}>
+      <nav aria-label={t('app.nav.mobile')} className="absolute bottom-0 left-0 right-0 h-[calc(3.75rem+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] z-20 bg-[color:color-mix(in_srgb,var(--surface)_92%,transparent)] backdrop-blur-md border-t border-[color:var(--border-hairline)] grid items-center px-1" style={{ gridTemplateColumns: `repeat(${mobileItems.length + 1}, minmax(0, 1fr))` }}>
         {mobileItems.map(({ id, label, icon: Icon }) => {
           const active = !mobileMoreOpen && activeTab === id;
           return <button key={id} type="button" aria-current={active ? 'page' : undefined} onClick={() => setActiveTab(id)}
@@ -441,7 +443,7 @@ function Workspace() {
           </button>;
         })}
         <button type="button" onClick={openMore} aria-expanded={mobileMoreOpen} className={`flex flex-col items-center justify-center h-full gap-1 active:scale-[0.97] transition-all ${isMoreTabActive ? 'text-[color:var(--accent)]' : 'text-[color:var(--text-muted)]'}`}>
-          <MoreHorizontal className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]" /><span className="text-11 font-medium whitespace-nowrap">更多</span>
+          <MoreHorizontal className="w-[calc(19*var(--u))] h-[calc(19*var(--u))]" /><span className="text-11 font-medium whitespace-nowrap">{t('app.nav.more')}</span>
         </button>
       </nav>
     </div>
@@ -460,8 +462,8 @@ function Workspace() {
                     setDraftUserName(userName);
                     setProfileMenuOpen((v) => !v);
                   }}
-                  title={`${userName} · 点击修改头像与昵称`}
-                  aria-label="打开个人资料设置"
+                  title={t('app.profile.edit', { name: userName })}
+                  aria-label={t('app.profile.open')}
                   className="relative w-[40px] h-[40px] shrink-0 rounded-full overflow-hidden ring-1 ring-[#DDDEE3] dark:ring-[#2E3036] shadow-xs hover:ring-[color:var(--accent)] transition-all"
                 >
                   <img
@@ -503,7 +505,7 @@ function Workspace() {
                       <div className="flex items-center gap-2">
                         <label className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[color:var(--surface-inset)] border border-[color:var(--border-hairline)] text-xs text-[#585C66] dark:text-[#B4B8C2] hover:border-[color:var(--accent)] cursor-pointer transition-colors">
                           <Camera className="w-3.5 h-3.5" />
-                          <span>更换头像</span>
+                          <span>{t('app.profile.changeAvatar')}</span>
                           <input
                             type="file"
                             accept="image/*"
@@ -515,7 +517,7 @@ function Workspace() {
                           <button
                             type="button"
                             onClick={handleResetAvatar}
-                            title="恢复默认头像"
+                            title={t('app.profile.resetAvatar')}
                             className="px-2.5 py-1.5 rounded-xl border border-[color:var(--border-hairline)] text-xs text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)] transition-colors"
                           >
                             <RotateCcw className="w-3.5 h-3.5" />
@@ -525,7 +527,7 @@ function Workspace() {
 
                       <form onSubmit={handleSaveUserName} className="space-y-2 pt-1 border-t border-[color:var(--border-hairline)]">
                         <label className="block text-11 text-[color:var(--text-secondary)]">
-                          称呼 / 用户名
+                          {t('app.profile.displayName')}
                         </label>
                         <div className="flex items-center gap-1.5">
                           <input
@@ -533,7 +535,7 @@ function Workspace() {
                             value={draftUserName}
                             onChange={(e) => setDraftUserName(e.target.value)}
                             maxLength={12}
-                            placeholder="输入你的称呼"
+                            placeholder={t('app.profile.namePlaceholder')}
                             className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-[color:var(--surface-inset)] border border-[color:var(--border-hairline)] text-xs text-[color:var(--text-primary)] focus:outline-none focus:border-[color:var(--accent)]"
                           />
                           <button
@@ -550,7 +552,7 @@ function Workspace() {
               </div>
 
               {/* Main Navigation Icons */}
-              <nav aria-label="主功能导航" className="flex flex-col items-center gap-[8px] w-full">
+              <nav aria-label={t('app.nav.main')} className="flex flex-col items-center gap-[8px] w-full">
                 {railNav.map((item) => {
                   const Icon = item.icon;
                   const active = activeTab === item.id;
@@ -559,8 +561,8 @@ function Workspace() {
                       key={item.id}
                       type="button"
                       onClick={() => setActiveTab(item.id)}
-                      title={item.label}
-                      aria-label={item.label}
+                      title={t(item.label)}
+                      aria-label={t(item.label)}
                       aria-current={active ? 'page' : undefined} className={`relative w-[44px] h-[44px] shrink-0 rounded-[12px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--accent)] active:scale-[0.97] transition-all ${
                         active
                           ? 'bg-[color:var(--surface)] text-[color:var(--accent)] shadow-xs'
@@ -582,8 +584,8 @@ function Workspace() {
               {isTaskWorkspace && (<button
                 type="button"
                 onClick={() => setSidebarOpen((v) => !v)}
-                title={sidebarOpen ? '收起清单栏' : '展开清单栏'}
-                aria-label={sidebarOpen ? '收起清单栏' : '展开清单栏'}
+                title={sidebarOpen ? t('app.sidebar.collapse') : t('app.sidebar.expand')}
+                aria-label={sidebarOpen ? t('app.sidebar.collapse') : t('app.sidebar.expand')}
                 className="relative w-[44px] h-[44px] shrink-0 rounded-[12px] flex items-center justify-center text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)] before:absolute before:inset-[3px] before:rounded-[10px] before:transition-colors hover:before:bg-[#F5F6F8]/60 dark:hover:before:bg-[#17181B]/60 [&>svg]:relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--accent)] active:scale-[0.97] transition-all"
               >
                 {sidebarOpen ? (
@@ -597,7 +599,7 @@ function Workspace() {
 
           {/* 2. Collapsible Lists / Filters Sidebar */}
           {sidebarOpen && isTaskWorkspace && (
-            <aside aria-label="任务清单导航" className="w-[264px] max-lg:w-[204px] shrink-0 bg-[color:var(--sidebar)] border-r border-[color:var(--border-hairline)] flex flex-col justify-between py-4 px-3.5 select-none overflow-y-auto overflow-x-hidden overscroll-y-contain">
+            <aside aria-label={t('app.nav.taskLists')} className="w-[264px] max-lg:w-[204px] shrink-0 bg-[color:var(--sidebar)] border-r border-[color:var(--border-hairline)] flex flex-col justify-between py-4 px-3.5 select-none overflow-y-auto overflow-x-hidden overscroll-y-contain">
               <div className="space-y-6">
                 {/* Sidebar Header with Time-Aware Greeting, Light/Dark Toggle & Sleep Mode Pill Button */}
                 <div className="space-y-3 px-1">
@@ -608,7 +610,7 @@ function Workspace() {
                         setDraftUserName(userName);
                         setProfileMenuOpen(true);
                       }}
-                      title="点击修改称呼"
+                      title={t('app.profile.editDisplayName')}
                       className="text-left min-w-0 group"
                     >
                       <div className="text-15 font-semibold tracking-tight text-[color:var(--text-primary)] truncate group-hover:text-[color:var(--accent)] transition-colors">
@@ -621,8 +623,8 @@ function Workspace() {
                     <button
                       type="button"
                       onClick={() => toggleDark()}
-                      title={isDark ? '切换浅色模式' : '切换深色模式'}
-                      aria-label={isDark ? '切换浅色模式' : '切换深色模式'}
+                      title={isDark ? t('app.theme.toLight') : t('app.theme.toDark')}
+                      aria-label={isDark ? t('app.theme.toLight') : t('app.theme.toDark')}
                       className="p-1.5 rounded-lg text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)] hover:bg-[color:var(--surface)] transition-colors shrink-0"
                     >
                       {isDark ? (
@@ -636,34 +638,34 @@ function Workspace() {
                 {/* Smart Lists */}
                 <div className="space-y-0.5">
                   <div className="px-2.5 pb-1.5 text-11 font-medium text-[color:var(--text-muted)]">
-                    智能清单
+                    {t('app.lists.smart')}
                   </div>
                   {(
                     [
                       {
                         id: 'today' as const,
-                        label: '今天',
+                        label: t('app.lists.today'),
                         icon: SunMedium,
                         count: todayCount,
                         subHint: undefined,
                       },
                       {
                         id: 'next7' as const,
-                        label: '近 7 天',
+                        label: t('app.lists.next7'),
                         icon: CalendarDays,
                         count: next7Count,
                         subHint: undefined,
                       },
                       {
                         id: 'inbox' as const,
-                        label: '收集箱',
+                        label: t('app.lists.inbox'),
                         icon: Inbox,
                         count: inboxCount,
                         subHint: undefined,
                       },
                       {
                         id: 'filter' as const,
-                        label: '筛选器',
+                        label: t('app.lists.filter'),
                         icon: Filter,
                         count: openTasks.filter((t) => t.priority === 'high').length,
                         subHint: undefined,
@@ -673,7 +675,7 @@ function Workspace() {
                         count: records.filter((record) => record.status === 'todo' && matchSmartFilter(record, filter.query, today)).length,
                         subHint: undefined,
                       })),
-                      { id: 'abandoned', label: '已放弃', icon: Ban, count: abandonedCount, subHint: undefined },
+                      { id: 'abandoned', label: t('app.lists.abandoned'), icon: Ban, count: abandonedCount, subHint: undefined },
                     ]
                   ).map((item) => {
                     const Icon = item.icon;
@@ -718,8 +720,8 @@ function Workspace() {
                 {/* Custom Lists with Morandi Color Dots */}
                 <div className="space-y-0.5">
                   <div className="px-2.5 pb-1.5 flex items-center justify-between text-11 font-medium text-[color:var(--text-muted)]">
-                    <span>我的清单</span>
-                    <button type="button" onClick={() => setProjectDialog({})} title="添加清单" aria-label="添加清单"
+                    <span>{t('app.lists.my')}</span>
+                    <button type="button" onClick={() => setProjectDialog({})} title={t('app.lists.add')} aria-label={t('app.lists.add')}
                       className="p-0.5 rounded-md hover:bg-[#ECEEF1]/70 dark:hover:bg-[#242320] hover:text-[color:var(--text-primary)] transition-colors">
                       <Plus className="w-3.5 h-3.5" />
                     </button>
@@ -755,7 +757,7 @@ function Workspace() {
                           {count}
                         </span>
                       </button>
-                      <button type="button" aria-label={`管理清单 ${list.name}`} aria-haspopup="menu"
+                      <button type="button" aria-label={t('app.lists.manage', { name: list.name })} aria-haspopup="menu"
                         onClick={(event) => { event.stopPropagation(); const rect = event.currentTarget.getBoundingClientRect(); setProjectMenu({ id: list.id, x: rect.left, y: rect.bottom + 4 }); }}
                         className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-[color:var(--text-secondary)] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-[#ECEEF1] dark:hover:bg-[#212226] outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] transition-all">
                         <MoreHorizontal className="w-4 h-4" />
@@ -768,8 +770,8 @@ function Workspace() {
                 {/* Tags */}
                 <div className="space-y-0.5">
                   <div className="px-2.5 pb-1.5 flex items-center justify-between text-11 font-medium text-[color:var(--text-muted)]">
-                    <span>标签</span>
-                    <button type="button" onClick={() => setTagDialogOpen(true)} title="添加标签" aria-label="添加标签"
+                    <span>{t('app.tags.title')}</span>
+                    <button type="button" onClick={() => setTagDialogOpen(true)} title={t('app.tags.add')} aria-label={t('app.tags.add')}
                       className="p-0.5 rounded-md hover:bg-[#ECEEF1]/70 dark:hover:bg-[#242320] hover:text-[color:var(--text-primary)] transition-colors">
                       <Plus className="w-3.5 h-3.5" />
                     </button>
@@ -795,7 +797,7 @@ function Workspace() {
                         </span>
                         <span className="text-xs text-[color:var(--text-muted)] tabular-nums ml-2 shrink-0 group-hover:opacity-0 group-focus-within:opacity-0 transition-opacity">{tag.count}</span>
                       </button>
-                      <button type="button" aria-label={`管理标签 ${tag.label.replace(/^#/, '')}`} aria-haspopup="menu"
+                      <button type="button" aria-label={t('app.tags.manage', { name: tag.label.replace(/^#/, '') })} aria-haspopup="menu"
                         onClick={(event) => { event.stopPropagation(); const rect = event.currentTarget.getBoundingClientRect(); setTagMenu({ id: tag.id, x: rect.left, y: rect.bottom + 4 }); }}
                         className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-[color:var(--text-secondary)] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-[#ECEEF1] dark:hover:bg-[#212226] outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] transition-all">
                         <MoreHorizontal className="w-4 h-4" />
@@ -828,15 +830,15 @@ function Workspace() {
   return (
     <div className="h-dvh md:h-screen w-full overflow-hidden flex flex-col bg-[color:var(--canvas)] text-[color:var(--text-primary)] transition-colors duration-200">
       <a href="#workspace" onClick={(event) => { event.preventDefault(); document.getElementById('workspace')?.focus(); }}
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[80] focus:rounded-xl focus:bg-white focus:p-2 focus:text-[color:var(--text-primary)]">跳至主要内容</a>
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[80] focus:rounded-xl focus:bg-white focus:p-2 focus:text-[color:var(--text-primary)]">{t('app.nav.skip')}</a>
       {isMobile ? mobileView : desktopView}
       {isMobile && <MobileNavDrawer open={mobileDrawerOpen} onClose={() => setMobileDrawerOpen(false)}
         userName={userName} avatarUrl={userAvatar} avatarCustom={isCustomAvatar} onOpenSettings={() => setActiveTab('settings')}
         smartItems={[
-          { id: 'today', label: '今天', icon: SunMedium, count: todayCount },
-          { id: 'next7', label: '近 7 天', icon: CalendarDays, count: next7Count },
-          { id: 'inbox', label: '收集箱', icon: Inbox, count: inboxCount },
-          { id: 'filter', label: '筛选器', icon: Filter, count: openTasks.filter((task) => task.priority === 'high').length },
+          { id: 'today', label: t('app.lists.today'), icon: SunMedium, count: todayCount },
+          { id: 'next7', label: t('app.lists.next7'), icon: CalendarDays, count: next7Count },
+          { id: 'inbox', label: t('app.lists.inbox'), icon: Inbox, count: inboxCount },
+          { id: 'filter', label: t('app.lists.filter'), icon: Filter, count: openTasks.filter((task) => task.priority === 'high').length },
           ...filters.map((filter) => ({ id: filter.id, label: filter.name, icon: Filter,
             count: records.filter((record) => record.status === 'todo' && matchSmartFilter(record, filter.query, today)).length })),
         ]}
@@ -866,21 +868,21 @@ function Workspace() {
           style={{ left: Math.max(8, Math.min(projectMenu.x, window.innerWidth - 148)), top: Math.max(8, Math.min(projectMenu.y, window.innerHeight - 96)) }}>
           <button type="button" role="menuitem" onClick={() => { setProjectDialog({ id: projectMenu.id }); setProjectMenu(null); }}
             className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[color:var(--text-primary)] hover:bg-[color:var(--surface-hover)] outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] transition-colors">
-            <Pencil className="w-3.5 h-3.5" />编辑清单
+            <Pencil className="w-3.5 h-3.5" />{t('app.lists.edit')}
           </button>
           <button type="button" role="menuitem" onClick={() => { requestDeleteProject(projectMenu.id); setProjectMenu(null); }}
             className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[color:var(--priority-high)] hover:bg-[color:var(--surface-hover)] outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] transition-colors">
-            <Trash2 className="w-3.5 h-3.5" />删除清单
+            <Trash2 className="w-3.5 h-3.5" />{t('app.lists.delete')}
           </button>
         </div>
       </>}
-      <HalfSheet open={deletingProject !== null} onDismiss={() => setDeletingProject(null)} title="删除清单" placement="bottom">
+      <HalfSheet open={deletingProject !== null} onDismiss={() => setDeletingProject(null)} title={t('app.lists.delete')} placement="bottom">
         {deletingProject && <div className="px-5 pt-2 pb-5 space-y-4">
-          <h2 className="text-sm font-semibold text-[color:var(--text-primary)]">删除清单</h2>
-          <p className="text-13 leading-relaxed text-[#585C66] dark:text-[#B4B0A8]">{`删除清单「${deletingProject.name}」后，其中的 ${deletingProject.count} 个任务不会被删除，将移至收集箱。`}</p>
+          <h2 className="text-sm font-semibold text-[color:var(--text-primary)]">{t('app.lists.delete')}</h2>
+          <p className="text-13 leading-relaxed text-[#585C66] dark:text-[#B4B0A8]">{t('app.lists.deleteDescription', { name: deletingProject.name, count: deletingProject.count })}</p>
           <div className="flex justify-end gap-2">
             <button type="button" data-sheet-autofocus onClick={() => setDeletingProject(null)}
-              className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-[color:var(--text-secondary)] hover:bg-[color:var(--surface-hover)] outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] transition-colors">取消</button>
+              className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-[color:var(--text-secondary)] hover:bg-[color:var(--surface-hover)] outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] transition-colors">{t('app.cancel')}</button>
             <button type="button"
               onClick={() => {
                 const target = deletingProject;
@@ -889,7 +891,7 @@ function Workspace() {
                   setDeletingProject(null);
                 }).catch(report);
               }}
-              className="px-3.5 py-1.5 rounded-lg bg-[color:var(--priority-high)] text-white text-xs font-medium hover:opacity-90 outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--priority-high)_40%,transparent)] active:scale-[0.97] transition-all">确认删除</button>
+              className="px-3.5 py-1.5 rounded-lg bg-[color:var(--priority-high)] text-white text-xs font-medium hover:opacity-90 outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--priority-high)_40%,transparent)] active:scale-[0.97] transition-all">{t('app.confirmDelete')}</button>
           </div>
         </div>}
       </HalfSheet>
@@ -899,21 +901,21 @@ function Workspace() {
           style={{ left: Math.max(8, Math.min(tagMenu.x, window.innerWidth - 148)), top: Math.max(8, Math.min(tagMenu.y, window.innerHeight - 96)) }}>
           <button type="button" role="menuitem" onClick={() => { setEditingTagId(tagMenu.id); setTagMenu(null); }}
             className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[color:var(--text-primary)] hover:bg-[color:var(--surface-hover)] outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] transition-colors">
-            <Pencil className="w-3.5 h-3.5" />编辑标签
+            <Pencil className="w-3.5 h-3.5" />{t('app.tags.edit')}
           </button>
           <button type="button" role="menuitem" onClick={() => { requestDeleteTag(tagMenu.id); setTagMenu(null); }}
             className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[color:var(--priority-high)] hover:bg-[color:var(--surface-hover)] outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] transition-colors">
-            <Trash2 className="w-3.5 h-3.5" />删除标签
+            <Trash2 className="w-3.5 h-3.5" />{t('app.tags.delete')}
           </button>
         </div>
       </>}
-      <HalfSheet open={deletingTag !== null} onDismiss={() => setDeletingTag(null)} title="删除标签" placement="bottom">
+      <HalfSheet open={deletingTag !== null} onDismiss={() => setDeletingTag(null)} title={t('app.tags.delete')} placement="bottom">
         {deletingTag && <div className="px-5 pt-2 pb-5 space-y-4">
-          <h2 className="text-sm font-semibold text-[color:var(--text-primary)]">删除标签</h2>
-          <p className="text-13 leading-relaxed text-[#585C66] dark:text-[#B4B0A8]">{`删除标签「${deletingTag.label.replace(/^#+/, '')}」后，关联的 ${deletingTag.count} 个任务不会被删除，仅移除此标签。`}</p>
+          <h2 className="text-sm font-semibold text-[color:var(--text-primary)]">{t('app.tags.delete')}</h2>
+          <p className="text-13 leading-relaxed text-[#585C66] dark:text-[#B4B0A8]">{t('app.tags.deleteDescription', { name: deletingTag.label.replace(/^#+/, ''), count: deletingTag.count })}</p>
           <div className="flex justify-end gap-2">
             <button type="button" data-sheet-autofocus onClick={() => setDeletingTag(null)}
-              className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-[color:var(--text-secondary)] hover:bg-[color:var(--surface-hover)] outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] transition-colors">取消</button>
+              className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-[color:var(--text-secondary)] hover:bg-[color:var(--surface-hover)] outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] transition-colors">{t('app.cancel')}</button>
             <button type="button"
               onClick={() => {
                 const target = deletingTag;
@@ -922,25 +924,25 @@ function Workspace() {
                   setDeletingTag(null);
                 }).catch(report);
               }}
-              className="px-3.5 py-1.5 rounded-lg bg-[color:var(--priority-high)] text-white text-xs font-medium hover:opacity-90 outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--priority-high)_40%,transparent)] active:scale-[0.97] transition-all">确认删除</button>
+              className="px-3.5 py-1.5 rounded-lg bg-[color:var(--priority-high)] text-white text-xs font-medium hover:opacity-90 outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--priority-high)_40%,transparent)] active:scale-[0.97] transition-all">{t('app.confirmDelete')}</button>
           </div>
         </div>}
       </HalfSheet>
       {data.notice && <div role="alert" className="fixed z-[75] top-3 right-4 max-w-[calc(100%-2rem)] rounded-xl border border-[color:var(--border-hairline)] bg-[color:var(--surface)] px-3 py-2 text-xs text-[color:var(--priority-high)] shadow-sm flex items-center gap-2">
-        <span className="min-w-0 break-words line-clamp-2">{data.notice}</span><button type="button" aria-label="关闭提示" className="shrink-0" onClick={() => data.setNotice('')}><X className="w-4 h-4" /></button>
+        <span className="min-w-0 break-words line-clamp-2">{data.notice}</span><button type="button" aria-label={t('app.notice.dismiss')} className="shrink-0" onClick={() => data.setNotice('')}><X className="w-4 h-4" /></button>
       </div>}
       {updateToast && <div role="status" className={`fixed z-[75] right-4 max-w-[calc(100%-2rem)] rounded-xl border border-[color:var(--border-hairline)] bg-[color:var(--surface)] px-3.5 py-2 text-xs text-[color:var(--text-primary)] shadow-[var(--card-shadow)] animate-fade-in ${isMobile ? 'bottom-52' : 'bottom-44'}`}>{updateToast}</div>}
-      {update && <div role="dialog" aria-label="发现新版本" className={`fixed z-[70] right-4 w-[min(22rem,calc(100%-2rem))] rounded-2xl border border-[color:var(--border-hairline)] bg-[color:var(--surface)] p-4 shadow-[var(--card-shadow)] animate-fade-in ${isMobile ? 'bottom-20' : 'bottom-5'}`}>
+      {update && <div role="dialog" aria-label={t('app.update.available')} className={`fixed z-[70] right-4 w-[min(22rem,calc(100%-2rem))] rounded-2xl border border-[color:var(--border-hairline)] bg-[color:var(--surface)] p-4 shadow-[var(--card-shadow)] animate-fade-in ${isMobile ? 'bottom-20' : 'bottom-5'}`}>
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <div className="text-sm font-semibold text-[color:var(--text-primary)]">发现新版本 v{update.version.replace(/^v/i, '')}</div>
+            <div className="text-sm font-semibold text-[color:var(--text-primary)]">{t('app.update.availableVersion', { version: update.version.replace(/^v/i, '') })}</div>
             {update.notes && <p className="mt-1 text-xs leading-relaxed text-[color:var(--text-secondary)] whitespace-pre-line line-clamp-4">{update.notes}</p>}
           </div>
-          <button type="button" aria-label="关闭" className="shrink-0 p-0.5 rounded-md text-[color:var(--text-muted)] hover:text-[color:var(--text-primary)] transition-colors" onClick={() => { dismissUpdate(update.version); setUpdate(null); }}><X className="w-4 h-4" /></button>
+          <button type="button" aria-label={t('app.close')} className="shrink-0 p-0.5 rounded-md text-[color:var(--text-muted)] hover:text-[color:var(--text-primary)] transition-colors" onClick={() => { dismissUpdate(update.version); setUpdate(null); }}><X className="w-4 h-4" /></button>
         </div>
         <div className="mt-3 flex items-center gap-2">
-          <button type="button" className="px-3.5 py-1.5 rounded-lg bg-[color:var(--accent)] text-[color:var(--on-accent)] text-xs font-medium hover:opacity-90 active:scale-[0.97] transition-all disabled:opacity-40 disabled:cursor-not-allowed" disabled={updateBusy} onClick={() => void installUpdate()}>{updateBusy ? '正在下载安装程序...' : '立即下载更新'}</button>
-          <button type="button" className="px-3.5 py-1.5 rounded-lg border border-[color:var(--border-hairline)] text-xs font-medium text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)] active:scale-[0.97] transition-all" onClick={() => { dismissUpdate(update.version); setUpdate(null); }}>稍后</button>
+          <button type="button" className="px-3.5 py-1.5 rounded-lg bg-[color:var(--accent)] text-[color:var(--on-accent)] text-xs font-medium hover:opacity-90 active:scale-[0.97] transition-all disabled:opacity-40 disabled:cursor-not-allowed" disabled={updateBusy} onClick={() => void installUpdate()}>{updateBusy ? t('app.update.installing') : t('app.update.download')}</button>
+          <button type="button" className="px-3.5 py-1.5 rounded-lg border border-[color:var(--border-hairline)] text-xs font-medium text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)] active:scale-[0.97] transition-all" onClick={() => { dismissUpdate(update.version); setUpdate(null); }}>{t('app.update.later')}</button>
         </div>
       </div>}
       <VersionHintBanner bottomClass={isMobile ? 'bottom-20' : 'bottom-5'} />

@@ -1,9 +1,10 @@
+import { formatDate, useI18n } from '../../i18n';
 import { useState } from 'react';
 import { Archive, ArchiveRestore, ChevronLeft, ChevronRight, Pencil, Trash2, X } from 'lucide-react';
 import type { Habit } from '../../types';
 import type { HabitCheckin } from '../../types/domain';
 import { dayKey } from '../../utils/viewData';
-import { WEEKDAY_LABELS } from './habitSchedule';
+import { formatHabitDays, weekdayLabels } from './habitSchedule';
 import { checkinDates, monthStats } from './habitStats';
 
 interface Props {
@@ -21,6 +22,7 @@ const card = 'rounded-2xl bg-[color:var(--surface)] border border-[color:var(--b
 const action = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs text-[color:var(--text-secondary)] hover:bg-[color:var(--surface-hover)] active:scale-[0.97] transition-all';
 
 export function HabitDetailPane({ habit, checkins, now, onToggleDate, onToggleArchive, onEdit, onDelete, onClose }: Props) {
+  const { t } = useI18n();
   const [month, setMonth] = useState(() => new Date(now.getFullYear(), now.getMonth(), 1));
   const [confirming, setConfirming] = useState(false);
   const dates = checkinDates(checkins, habit.id);
@@ -34,8 +36,8 @@ export function HabitDetailPane({ habit, checkins, now, onToggleDate, onToggleAr
   const shiftMonth = (delta: number) => setMonth((value) => new Date(value.getFullYear(), value.getMonth() + delta, 1));
   const log = [...dates.entries()].filter(([key]) => key.startsWith(stats.prefix)).sort(([a], [b]) => b.localeCompare(a)).slice(0, 8);
   const statCards: [string, string][] = [
-    ['月打卡', `${stats.monthDone}天`], ['总打卡', `${dates.size}天`],
-    ['月完成率', `${stats.rate}%`], ['当前连续', `${habit.streak}天`],
+    [t('views.habits.monthCheckins'), formatHabitDays(stats.monthDone)], [t('views.habits.totalCheckins'), formatHabitDays(dates.size)],
+    [t('views.habits.monthRate'), `${stats.rate}%`], [t('views.habits.currentStreak'), formatHabitDays(habit.streak)],
   ];
 
   return (
@@ -46,20 +48,20 @@ export function HabitDetailPane({ habit, checkins, now, onToggleDate, onToggleAr
           <h2 className="text-17 font-semibold text-[color:var(--text-primary)] truncate">{habit.name}</h2>
           <p className="text-xs text-[color:var(--text-secondary)] truncate">{habit.targetLabel}</p>
         </div>
-        {onClose && <button type="button" onClick={onClose} aria-label="关闭详情" className="p-1.5 text-[color:var(--text-muted)] hover:text-[color:var(--text-primary)]"><X className="w-4 h-4" /></button>}
+        {onClose && <button type="button" onClick={onClose} aria-label={t('views.habits.closeDetails')} className="p-1.5 text-[color:var(--text-muted)] hover:text-[color:var(--text-primary)]"><X className="w-4 h-4" /></button>}
       </div>
       <div className="flex flex-wrap items-center gap-1">
-        <button type="button" onClick={() => onEdit(habit)} className={action}><Pencil className="w-3.5 h-3.5" />编辑</button>
+        <button type="button" onClick={() => onEdit(habit)} className={action}><Pencil className="w-3.5 h-3.5" />{t('views.common.edit')}</button>
         <button type="button" onClick={() => onToggleArchive(habit)} className={action}>
-          {habit.archived ? <ArchiveRestore className="w-3.5 h-3.5" /> : <Archive className="w-3.5 h-3.5" />}{habit.archived ? '恢复' : '归档'}
+          {habit.archived ? <ArchiveRestore className="w-3.5 h-3.5" /> : <Archive className="w-3.5 h-3.5" />}{habit.archived ? t('views.habits.restore') : t('views.habits.archive')}
         </button>
         {confirming ? (
           <>
-            <button type="button" onClick={() => onDelete(habit)} className={`${action} !text-[color:var(--priority-high)]`}>确认删除</button>
-            <button type="button" onClick={() => setConfirming(false)} className={action}>取消</button>
+            <button type="button" onClick={() => onDelete(habit)} className={`${action} !text-[color:var(--priority-high)]`}>{t('views.habits.confirmDelete')}</button>
+            <button type="button" onClick={() => setConfirming(false)} className={action}>{t('views.common.cancel')}</button>
           </>
         ) : (
-          <button type="button" onClick={() => setConfirming(true)} className={`${action} hover:!text-[color:var(--priority-high)]`}><Trash2 className="w-3.5 h-3.5" />删除</button>
+          <button type="button" onClick={() => setConfirming(true)} className={`${action} hover:!text-[color:var(--priority-high)]`}><Trash2 className="w-3.5 h-3.5" />{t('views.common.delete')}</button>
         )}
       </div>
       <div className="grid grid-cols-2 gap-3">
@@ -72,19 +74,19 @@ export function HabitDetailPane({ habit, checkins, now, onToggleDate, onToggleAr
       </div>
       <div className={`${card} p-4`}>
         <div className="flex items-center justify-between mb-3">
-          <button type="button" onClick={() => shiftMonth(-1)} aria-label="上个月" className="p-1 text-[color:var(--text-secondary)]"><ChevronLeft className="w-4 h-4" /></button>
-          <span className="text-sm font-semibold text-[color:var(--text-primary)] tabular-nums">{month.getFullYear()}年{month.getMonth() + 1}月</span>
-          <button type="button" onClick={() => shiftMonth(1)} disabled={isCurrentMonth} aria-label="下个月" className="p-1 text-[color:var(--text-secondary)] disabled:opacity-30"><ChevronRight className="w-4 h-4" /></button>
+          <button type="button" onClick={() => shiftMonth(-1)} aria-label={t('views.habits.previousMonth')} className="p-1 text-[color:var(--text-secondary)]"><ChevronLeft className="w-4 h-4" /></button>
+          <span className="text-sm font-semibold text-[color:var(--text-primary)] tabular-nums">{formatDate(month, { year: 'numeric', month: 'long' })}</span>
+          <button type="button" onClick={() => shiftMonth(1)} disabled={isCurrentMonth} aria-label={t('views.habits.nextMonth')} className="p-1 text-[color:var(--text-secondary)] disabled:opacity-30"><ChevronRight className="w-4 h-4" /></button>
         </div>
         <div className="grid grid-cols-7 gap-y-1.5 text-center">
-          {WEEKDAY_LABELS.map((label) => <span key={label} className="text-10 text-[color:var(--text-muted)]">{label}</span>)}
+          {weekdayLabels().map((label) => <span key={label} className="text-10 text-[color:var(--text-muted)]">{label}</span>)}
           {cells.map((day, index) => {
             if (day === null) return <span key={`blank-${index}`} />;
             const key = keyOf(day);
             const done = dates.has(key);
             const future = key > today;
             return (
-              <button key={key} type="button" disabled={future} onClick={() => onToggleDate(habit.id, key)} aria-pressed={done} aria-label={`${month.getMonth() + 1}月${day}日打卡`}
+              <button key={key} type="button" disabled={future} onClick={() => onToggleDate(habit.id, key)} aria-pressed={done} aria-label={t('views.habits.checkinDate', { date: formatDate(new Date(`${key}T00:00:00`), { month: 'short', day: 'numeric' }) })}
                 className={`mx-auto w-8 h-8 grid place-items-center rounded-full text-xs tabular-nums transition-all ${done ? 'text-white font-medium' : 'text-[color:var(--text-primary)] hover:bg-[color:var(--surface-hover)]'} ${future ? 'opacity-30' : 'active:scale-[0.92]'} ${key === today && !done ? 'ring-1 ring-[color:var(--accent)]' : ''}`}
                 style={done ? { backgroundColor: habit.color } : undefined}>
                 <span className="habit-day-number">{day}</span>
@@ -94,17 +96,17 @@ export function HabitDetailPane({ habit, checkins, now, onToggleDate, onToggleAr
         </div>
       </div>
       <div className={`${card} p-4`}>
-        <h3 className="text-sm font-semibold text-[color:var(--text-primary)] mb-2">本月打卡日志</h3>
+        <h3 className="text-sm font-semibold text-[color:var(--text-primary)] mb-2">{t('views.habits.monthHistory')}</h3>
         {log.length ? (
           <ul className="divide-y divide-[color:color-mix(in_srgb,var(--border-hairline)_80%,transparent)]">
             {log.map(([key, row]) => (
               <li key={key} className="flex items-center justify-between gap-3 py-2 text-xs">
-                <span className="tabular-nums text-[color:var(--text-primary)]">{Number(key.slice(5, 7))}月{Number(key.slice(8))}日{row.count > 1 ? ` · ${row.count} 次` : ''}</span>
+                <span className="tabular-nums text-[color:var(--text-primary)]">{formatDate(new Date(`${key}T00:00:00`), { month: 'short', day: 'numeric' })}{row.count > 1 ? ` · ${t('views.habits.checkinCount', { count: row.count })}` : ''}</span>
                 <span className="truncate text-[color:var(--text-muted)]">{row.note ?? ''}</span>
               </li>
             ))}
           </ul>
-        ) : <p className="text-xs text-[color:var(--text-muted)] py-3 text-center">这个月还没有打卡记录</p>}
+        ) : <p className="text-xs text-[color:var(--text-muted)] py-3 text-center">{t('views.habits.emptyMonth')}</p>}
       </div>
     </div>
   );

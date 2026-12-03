@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import type { ResolvedLocale } from '../../i18n';
 import { useEntities, usePreferences } from '../../runtime';
 import { generateYearCalendar, getDayMeta as referenceDayMeta } from '../../utils/calendarLayout';
 import { localDateTime, timezone } from '../tasks/taskData';
@@ -47,10 +48,12 @@ export function calendarDay(offset: number, now: Date) {
 }
 
 const lunarYearMonthFormat = new Intl.DateTimeFormat('zh-Hans-u-ca-chinese', { year: 'numeric', month: 'long' });
+const englishLunarMonthFormat = new Intl.DateTimeFormat('en-US-u-ca-chinese', { month: 'long', year: 'numeric' });
 const lunarMonthAlias: Record<string, string> = { 一月: '正月', 十一月: '冬月', 十二月: '腊月' };
 
 /** Lunar year + month for week/month headers, e.g. '丙午年十月'. Day view keeps the exact lunar day. */
-export function lunarYearMonth(date: Date): string {
+export function lunarYearMonth(date: Date, locale: ResolvedLocale = 'zh-CN'): string {
+  if (locale === 'en-US') return englishLunarMonthFormat.format(date);
   const parts = lunarYearMonthFormat.formatToParts(date);
   const yearName = parts.find((part) => (part.type as string) === 'yearName')?.value ?? '';
   const rawMonth = parts.find((part) => part.type === 'month')?.value ?? '';

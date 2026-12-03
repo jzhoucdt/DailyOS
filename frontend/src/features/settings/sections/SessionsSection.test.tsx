@@ -1,15 +1,22 @@
+import { useI18nStore } from '../../../i18n';
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ revokeSession: vi.fn(), sessionId: undefined as string | undefined }));
+const mocks = vi.hoisted(() => ({
+  request: vi.fn(), revokeSession: vi.fn(), revokeOtherSessions: vi.fn(), sessionId: undefined as string | undefined,
+}));
 
 vi.mock('../../../runtime', () => ({
-  apiClient: { revokeSession: mocks.revokeSession, getSessionId: () => mocks.sessionId },
+  apiClient: {
+    request: mocks.request, revokeSession: mocks.revokeSession, revokeOtherSessions: mocks.revokeOtherSessions,
+    getSessionId: () => mocks.sessionId,
+  },
   describeError: (error: unknown) => (error instanceof Error ? error.message : String(error)),
 }));
 
 import type { LoadStatus, SecurityData, ServerSession } from '../security/useSecurityData';
+import { useSecurityData } from '../security/useSecurityData';
 import { SessionsSection } from './SessionsSection';
 
 const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -26,8 +33,13 @@ function Harness({ initial, status = 'ready' }: { initial: ServerSession[]; stat
   const [sessions, setSessions] = useState(initial);
   const data: SecurityData = {
     sessions, tokens: [], sessionsStatus: status, tokensStatus: 'ready',
-    setSessions, setTokens: () => undefined, retrySessions, retryTokens: () => undefined,
+    setSessions, setTokens: () => undefined, revokeOtherSessions: async () => 0, retrySessions, retryTokens: () => undefined,
   };
+  return <SessionsSection data={data} notify={notify} />;
+}
+
+function ConnectedHarness() {
+  const data = useSecurityData();
   return <SessionsSection data={data} notify={notify} />;
 }
 
@@ -41,8 +53,11 @@ describe('SessionsSection (T5)', () => {
   const confirmMessages = () => container.textContent?.split('移除此设备？该设备将需要重新登录').length ?? 1;
 
   beforeEach(() => {
+    useI18nStore.getState().setLanguage('zh-CN');
     environment.IS_REACT_ACT_ENVIRONMENT = true;
     mocks.revokeSession.mockReset();
+    mocks.revokeOtherSessions.mockReset();
+    mocks.request.mockReset();
     mocks.sessionId = undefined;
     notify.mockReset();
     retrySessions.mockReset();
@@ -120,5 +135,55 @@ describe('SessionsSection (T5)', () => {
     expect(container.textContent).toContain('部分登录安全信息暂时无法读取。');
     await click(buttons('重试')[0]);
     expect(retrySessions).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows localized badges based on the device labels', async () => {
+    await mount([
+      { ...session('pc', 'windows'), device_name: 'DailyOS Desktop (Windows)' },
+      { ...session('web', 'windows'), device_name: 'DailyOS Web (Edge)' },
+      { ...session('android'), device_name: 'DailyOS Android' },
+      { ...session('cli', 'linux'), device_name: 'DailyOS CLI' },
+    ]);
+    const labels = () => Array.from(container.querySelectorAll('li strong + span'), (badge) => badge.textContent);
+    expect(labels()).toEqual(['电脑', '网页', '安卓', '命令行']);
+    await act(async () => useI18nStore.getState().setLanguage('en-US'));
+    expect(labels()).toEqual(['PC', 'Web', 'Android', 'CLI']);
+  });
+
+  it('refreshes the session list after confirming revocation and keeps the current row', async () => {
+    const current = session('current');
+    const other = session('other');
+    mocks.sessionId = current.id;
+    mocks.request
+      .mockImplementation((path: string) => Promise.resolve(path.endsWith('/sessions') ? [current, other] : []));
+    mocks.revokeOtherSessions.mockImplementation(async () => {
+      mocks.request.mockImplementation((path: string) => Promise.resolve(path.endsWith('/sessions') ? [current] : []));
+      return { revoked_count: 1 };
+    });
+    await act(async () => root.render(<ConnectedHarness />));
+    await click(buttons('清理其他设备')[0]);
+    await click(buttons('取消')[0]);
+    expect(mocks.revokeOtherSessions).not.toHaveBeenCalled();
+    await click(buttons('清理其他设备')[0]);
+    await click(buttons('确认清理')[0]);
+    expect(mocks.revokeOtherSessions).toHaveBeenCalledExactlyOnceWith();
+    expect(mocks.request.mock.calls.filter(([path]) => path === '/api/v1/auth/sessions')).toHaveLength(2);
+    expect(container.textContent).toContain('设备-current');
+    expect(container.textContent).not.toContain('设备-other');
+    expect(buttons('清理其他设备')).toHaveLength(0);
+    expect(notify).toHaveBeenCalledWith('已清理 1 个其他设备会话。');
+  });
+
+  it('keeps other sessions visible and reports a bulk revocation failure', async () => {
+    mocks.sessionId = 'current';
+    mocks.request.mockImplementation((path: string) => Promise.resolve(path.endsWith('/sessions')
+      ? [session('current'), session('other')] : []));
+    mocks.revokeOtherSessions.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => root.render(<ConnectedHarness />));
+    await click(buttons('清理其他设备')[0]);
+    await click(buttons('确认清理')[0]);
+    expect(container.textContent).toContain('设备-other');
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('offline');
+    expect(buttons('确认清理')[0]?.disabled).toBe(false);
   });
 });

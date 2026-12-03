@@ -1,3 +1,4 @@
+import { useI18n } from '../../../i18n';
 import { useMemo } from 'react';
 import { APP_VERSION } from '../../../lib/appUpdater';
 import { webTaskReminderPermission } from '../../../native/webNotifications';
@@ -12,6 +13,7 @@ import { countActiveTokens, getSummaries, type SectionSummary } from './getSecti
 
 /** Reads state the page already holds; never issues a request of its own. */
 export function useSummaries(ids: readonly SectionId[], env: SettingsEnv, security: SecurityData, keepAlive: KeepAliveStatus, updateVersion: string | null) {
+  const { preference: language, locale } = useI18n();
   const userId = useUserId();
   const profile = useEntities('userProfile').find((entry) => entry.id === userId);
   const preferences = usePreferences();
@@ -26,6 +28,8 @@ export function useSummaries(ids: readonly SectionId[], env: SettingsEnv, securi
     sessions: { status: security.sessionsStatus, count: security.sessions.length },
     tokens: { status: security.tokensStatus, count: countActiveTokens(security.tokens) },
     theme,
+    language,
+    locale,
     pomodoroMin: preferences.defaultPomodoroMin,
     homeLabel,
     pinnedCount: nav.pinned.length,
@@ -34,6 +38,6 @@ export function useSummaries(ids: readonly SectionId[], env: SettingsEnv, securi
     keepAlive,
     appVersion: APP_VERSION,
     updateVersion,
-  }), [ids, env, profile?.nickname, security.sessionsStatus, security.sessions, security.tokensStatus, security.tokens, theme,
+  }), [ids, env, profile?.nickname, security.sessionsStatus, security.sessions, security.tokensStatus, security.tokens, theme, language, locale,
     preferences.defaultPomodoroMin, preferences.reminderStyle, homeLabel, nav.pinned.length, permission, keepAlive, updateVersion]);
 }

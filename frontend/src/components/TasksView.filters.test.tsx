@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { TasksView } from './TasksView';
+import { useI18nStore } from '../i18n';
 
 const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
@@ -16,6 +17,7 @@ describe('filters page layout', () => {
   }
 
   beforeEach(() => {
+    useI18nStore.getState().setLanguage('zh-CN');
     environment.IS_REACT_ACT_ENVIRONMENT = true;
     container = document.createElement('div');
     document.body.append(container);
@@ -24,6 +26,7 @@ describe('filters page layout', () => {
 
   afterEach(async () => {
     await act(async () => root.unmount());
+    useI18nStore.getState().setLanguage('system');
     container.remove();
     delete environment.IS_REACT_ACT_ENVIRONMENT;
   });

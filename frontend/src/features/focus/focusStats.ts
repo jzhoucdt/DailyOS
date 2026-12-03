@@ -1,3 +1,4 @@
+import { formatDate, getLocale, t } from '../../i18n';
 import type { FocusSession } from '../../types/domain';
 import { currentDate, localDateTime } from '../tasks/taskData';
 
@@ -27,19 +28,23 @@ export function sessionClockRange(session: FocusSession): { start: string; end: 
   return { start, end, startMinute: toMinute(start), endMinute: toMinute(end) };
 }
 
-/** `2h37m`, `45m`, `16h 12m` (spaced) depending on `spaced`. */
+/** Display durations in the selected language, with compact English units by default. */
 export function formatDuration(totalSeconds: number, spaced = false): string {
   const minutes = Math.max(0, Math.round(totalSeconds / 60));
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
+  if (getLocale() === 'zh-CN') {
+    return hours === 0
+      ? t('views.focus.minuteCount', { count: rest })
+      : t('views.focus.hourMinutes', { hours, minutes: rest });
+  }
   if (hours === 0) return `${rest}m`;
   return spaced ? `${hours}h ${rest}m` : `${hours}h${String(rest).padStart(2, '0')}m`;
 }
 
 export function dayLabel(day: string, today = currentDate()): string {
-  if (day === today) return '今天';
-  const [, month, date] = day.split('-').map(Number);
-  return `${month}月${date}日`;
+  if (day === today) return t('views.common.today');
+  return formatDate(new Date(`${day}T00:00:00`), { month: 'short', day: 'numeric' });
 }
 
 export interface FocusOverview {

@@ -1,3 +1,5 @@
+import type { LanguagePreference } from '../i18n/types';
+
 export interface VersionedEntity {
   id: string;
   version: number;
@@ -41,6 +43,8 @@ export interface StatsWidgetConfig {
 }
 
 export interface UserPreferences extends UserOwnedEntity {
+  language?: LanguagePreference;
+  language_updated_at?: string | null;
   theme: ThemePreference;
   weekViewOpacity: number;
   weekViewColor?: string | null;

@@ -1,11 +1,12 @@
+import { t, type MessageKey } from '../../i18n';
 import { upsertEntity } from '../../runtime';
 import type { JsonObject, Project, Task, TaskPriority } from '../../types/domain';
 
 export const priorityOptions = [
-  { value: 0, label: '无优先级', color: 'var(--priority-none)' },
-  { value: 1, label: '低优先级', color: 'var(--priority-low)' },
-  { value: 2, label: '中优先级', color: 'var(--priority-medium)' },
-  { value: 3, label: '高优先级', color: 'var(--priority-high)' },
+  { value: 0, get label() { return t('tasks.noPriority'); }, color: 'var(--priority-none)' },
+  { value: 1, get label() { return t('tasks.lowPriority'); }, color: 'var(--priority-low)' },
+  { value: 2, get label() { return t('tasks.mediumPriority'); }, color: 'var(--priority-medium)' },
+  { value: 3, get label() { return t('tasks.highPriority'); }, color: 'var(--priority-high)' },
 ] as const;
 
 export const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -98,11 +99,27 @@ export async function logTaskActivity(userId: string, taskId: string, content: s
   await upsertEntity('taskComment', crypto.randomUUID(), { userId, taskId, content, kind: 'log' });
 }
 
+const taskStatusActivities = {
+  completed: { content: '完成了任务', key: 'tasks.activityCompleted' },
+  reopened: { content: '重新打开任务', key: 'tasks.activityReopened' },
+  abandoned: { content: '放弃了任务', key: 'tasks.activityAbandoned' },
+  restored: { content: '恢复了任务', key: 'tasks.activityRestored' },
+} satisfies Record<string, { content: string; key: MessageKey }>;
+
+export function logTaskStatusActivity(userId: string, taskId: string, activity: keyof typeof taskStatusActivities) {
+  return logTaskActivity(userId, taskId, taskStatusActivities[activity].content);
+}
+
+export function formatTaskActivity(content: string): string {
+  const activity = Object.values(taskStatusActivities).find((item) => item.content === content);
+  return activity ? t(activity.key) : content;
+}
+
 export async function toggleCompletion(task: Task) {
   const completed = task.status !== 'completed';
   await upsertEntity('task', task.id, {
     status: completed ? 'completed' : 'todo',
     completedAt: completed ? new Date().toISOString() : null,
   });
-  await logTaskActivity(task.userId, task.id, completed ? '完成了任务' : '重新打开任务');
+  await logTaskStatusActivity(task.userId, task.id, completed ? 'completed' : 'reopened');
 }

@@ -6,17 +6,21 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
+import java.util.Locale
 import java.util.TimeZone
 
 class ReminderTest {
     private val utc = TimeZone.getTimeZone("UTC")
+    private val zhStrings = defaultReminderTimeStrings(Locale.SIMPLIFIED_CHINESE)
+    private val enStrings = defaultReminderTimeStrings(Locale.US)
 
     @Test
     fun timedNotificationsDisplayTheTaskStartForBothAlertTimes() {
         val start = millis("2026-12-02T21:15:00Z")
         for (trigger in listOf(millis("2026-12-02T21:10:00Z"), start)) {
             val reminder = JSONObject().put("at", trigger).put("displayAt", start)
-            assertEquals("今天, 21:15", formatReminderTime(reminder, trigger, utc))
+            assertEquals("今天, 21:15", formatReminderTime(reminder, trigger, utc, zhStrings, Locale.SIMPLIFIED_CHINESE))
+            assertEquals("Today, 21:15", formatReminderTime(reminder, trigger, utc, enStrings, Locale.US))
         }
     }
 
@@ -26,8 +30,10 @@ class ReminderTest {
         val start = millis("2026-12-03T05:00:00Z")
         val reminder = JSONObject().put("at", now).put("displayAt", start)
             .put("isAllDay", true).put("displayTimezone", "America/New_York")
-        assertEquals("明天, 全天", formatReminderTime(reminder, now, utc))
-        assertEquals("12月3日, 全天", formatReminderTime(reminder, millis("2026-12-01T12:00:00Z"), utc))
+        assertEquals("明天, 全天", formatReminderTime(reminder, now, utc, zhStrings, Locale.SIMPLIFIED_CHINESE))
+        assertEquals("12月3日, 全天", formatReminderTime(reminder, millis("2026-12-01T12:00:00Z"), utc, zhStrings, Locale.SIMPLIFIED_CHINESE))
+        assertEquals("Tomorrow, All day", formatReminderTime(reminder, now, utc, enStrings, Locale.US))
+        assertEquals("Dec 3, All day", formatReminderTime(reminder, millis("2026-12-01T12:00:00Z"), utc, enStrings, Locale.US))
     }
 
     @Test
@@ -35,9 +41,10 @@ class ReminderTest {
         val now = millis("2026-12-02T21:30:00Z")
         val start = millis("2026-12-02T21:15:00Z")
         val snoozed = JSONObject().put("id", "snooze:task").put("at", now)
-        assertEquals("今天, 21:30", formatReminderTime(snoozed, now, utc))
+        assertEquals("今天, 21:30", formatReminderTime(snoozed, now, utc, zhStrings, Locale.SIMPLIFIED_CHINESE))
         snoozed.put("displayAt", start)
-        assertEquals("今天, 21:15", formatReminderTime(snoozed, now, utc))
+        assertEquals("今天, 21:15", formatReminderTime(snoozed, now, utc, zhStrings, Locale.SIMPLIFIED_CHINESE))
+        assertEquals("Today, 21:15", formatReminderTime(snoozed, now, utc, enStrings, Locale.US))
     }
 
     @Test

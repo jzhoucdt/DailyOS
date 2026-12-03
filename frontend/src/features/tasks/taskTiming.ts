@@ -1,3 +1,4 @@
+import { formatDate, t } from '../../i18n';
 import type { DateTimeRangeValue } from '../../components/DateTimeRangeSheet';
 import type { Task } from '../../types/domain';
 import { localDateTime, taskDay, timezone, toIso } from './taskData';
@@ -19,10 +20,11 @@ export function taskRange(task: Task, due = false): DateTimeRangeValue {
   const date = start.slice(0, 10);
   return { date, startTime: task.isAllDay ? '' : start.slice(11, 16), endTime: task.isAllDay ? '' : end.slice(11, 16), endDate: end && end.slice(0, 10) !== date ? end.slice(0, 10) : undefined, reminderOffsets: task.reminderOffsets ?? [], rrule: task.rrule };
 }
-export function formatTaskRange(range: DateTimeRangeValue, empty = '日期'): string {
+export function formatTaskRange(range: DateTimeRangeValue, empty = t('tasks.date')): string {
   if (!range.date) return empty;
-  const day = range.date.slice(5).replace('-', '/');
-  const endDay = range.endDate && range.endDate !== range.date ? `${range.endDate.slice(5).replace('-', '/')} ` : '';
+  const displayDay = (value: string) => formatDate(new Date(`${value}T12:00:00`), { month: 'numeric', day: 'numeric' });
+  const day = displayDay(range.date);
+  const endDay = range.endDate && range.endDate !== range.date ? `${displayDay(range.endDate)} ` : '';
   return range.endTime ? `${day} · ${range.startTime}–${endDay}${range.endTime}` : range.startTime ? `${day} · ${range.startTime}` : day;
 }
 export function timingPatch(range: DateTimeRangeValue, mode: 'due' | 'block' | 'create', task?: Task): Partial<Task> {

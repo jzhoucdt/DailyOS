@@ -1,19 +1,21 @@
+import { useI18n } from '../../i18n';
 import { useState } from 'react';
 import { ChevronDown, Minus, Plus } from 'lucide-react';
-import { formatSchedule, WEEKDAY_LABELS, type HabitSchedule } from './habitSchedule';
+import { formatSchedule, formatWeeklyFrequency, weekdayLabel, weekdayLabels, type HabitSchedule } from './habitSchedule';
 
 const stepBtn = 'w-8 h-8 rounded-full border border-[color:var(--border-hairline)] flex items-center justify-center text-[color:var(--text-secondary)] disabled:opacity-30 active:scale-[0.95]';
 const ALL_DAYS = [1, 2, 3, 4, 5, 6, 7];
 
 type Mode = 'day' | 'week' | 'interval';
-const MODES: { id: Mode; label: string }[] = [{ id: 'day', label: '按天' }, { id: 'week', label: '按周' }, { id: 'interval', label: '按时间间隔' }];
+const MODES = [{ id: 'day', label: 'views.habits.byDay' }, { id: 'week', label: 'views.habits.byWeek' }, { id: 'interval', label: 'views.habits.byInterval' }] as const;
 
 export function Stepper({ value, min, max, label, onChange }: { value: number; min: number; max: number; label: string; onChange: (value: number) => void }) {
+  const { t } = useI18n();
   return (
     <div className='inline-flex items-center gap-3'>
-      <button type='button' aria-label={`减少${label}`} disabled={value <= min} onClick={() => onChange(value - 1)} className={stepBtn}><Minus className='w-3.5 h-3.5' /></button>
+      <button type='button' aria-label={t('views.habits.decrease', { label })} disabled={value <= min} onClick={() => onChange(value - 1)} className={stepBtn}><Minus className='w-3.5 h-3.5' /></button>
       <span className='w-6 text-center text-sm font-semibold tabular-nums text-[color:var(--text-primary)]'>{value}</span>
-      <button type='button' aria-label={`增加${label}`} disabled={value >= max} onClick={() => onChange(value + 1)} className={stepBtn}><Plus className='w-3.5 h-3.5' /></button>
+      <button type='button' aria-label={t('views.habits.increase', { label })} disabled={value >= max} onClick={() => onChange(value + 1)} className={stepBtn}><Plus className='w-3.5 h-3.5' /></button>
     </div>
   );
 }
@@ -33,6 +35,7 @@ function withDays(s: HabitSchedule, days: number[]): HabitSchedule {
 }
 
 export function HabitFrequencyPicker({ schedule, onChange }: { schedule: HabitSchedule; onChange: (next: HabitSchedule) => void }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const mode = modeOf(schedule);
   const days = selectedDays(schedule);
@@ -53,33 +56,33 @@ export function HabitFrequencyPicker({ schedule, onChange }: { schedule: HabitSc
       {open && (
         <>
           <div className='fixed inset-0 z-10' aria-hidden='true' onClick={() => setOpen(false)} />
-          <div role='dialog' aria-label='重复频率' className='absolute right-0 top-full z-20 mt-2 w-[296px] max-w-[calc(100vw-2.5rem)] space-y-3 rounded-2xl border border-[color:var(--border-hairline)] bg-[color:var(--surface)] p-3.5 shadow-xl'>
+          <div role='dialog' aria-label={t('views.habits.repeatFrequency')} className='absolute right-0 top-full z-20 mt-2 w-[296px] max-w-[calc(100vw-2.5rem)] space-y-3 rounded-2xl border border-[color:var(--border-hairline)] bg-[color:var(--surface)] p-3.5 shadow-xl'>
             <div className='grid grid-cols-3 gap-1 rounded-xl bg-[#F5F6F8] dark:bg-[#0F1012] p-1'>
               {MODES.map((item) => (
                 <button key={item.id} type='button' aria-pressed={mode === item.id} onClick={() => switchMode(item.id)}
-                  className={`rounded-lg py-1.5 text-xs font-medium transition-colors ${mode === item.id ? 'bg-[color:var(--surface)] text-[color:var(--accent)] shadow-xs' : 'text-[color:var(--text-secondary)]'}`}>{item.label}</button>
+                  className={`rounded-lg py-1.5 text-xs font-medium transition-colors ${mode === item.id ? 'bg-[color:var(--surface)] text-[color:var(--accent)] shadow-xs' : 'text-[color:var(--text-secondary)]'}`}>{t(item.label)}</button>
               ))}
             </div>
             {mode === 'day' && (
               <div className='flex items-center justify-between'>
-                {WEEKDAY_LABELS.map((label, index) => {
+                {weekdayLabels().map((label, index) => {
                   const day = index + 1;
                   const on = days.includes(day);
-                  return <button key={label} type='button' aria-pressed={on} aria-label={`周${label}`} onClick={() => toggleDay(day)}
+                  return <button key={label} type='button' aria-pressed={on} aria-label={weekdayLabel(day, 'long')} onClick={() => toggleDay(day)}
                     className={`w-8 h-8 rounded-full text-xs font-medium transition-colors ${on ? 'bg-[color:var(--accent)] text-[color:var(--on-accent)]' : 'border border-[#DCD8CE] dark:border-[#33353B] text-[color:var(--text-secondary)]'}`}>{label}</button>;
                 })}
               </div>
             )}
             {mode === 'week' && (
               <div className='flex items-center justify-between'>
-                <span className='text-sm text-[color:var(--text-primary)]'>每周 {schedule.weeklyDays} 天</span>
-                <Stepper value={schedule.weeklyDays} min={1} max={6} label='每周天数' onChange={(weeklyDays) => onChange({ ...schedule, weeklyDays })} />
+                <span className='text-sm text-[color:var(--text-primary)]'>{formatWeeklyFrequency(schedule.weeklyDays)}</span>
+                <Stepper value={schedule.weeklyDays} min={1} max={6} label={t('views.habits.daysPerWeek')} onChange={(weeklyDays) => onChange({ ...schedule, weeklyDays })} />
               </div>
             )}
             {mode === 'interval' && (
               <div className='flex items-center justify-between'>
-                <span className='text-sm text-[color:var(--text-primary)]'>每 {schedule.intervalDays} 天一次</span>
-                <Stepper value={schedule.intervalDays} min={2} max={30} label='间隔天数' onChange={(intervalDays) => onChange({ ...schedule, intervalDays })} />
+                <span className='text-sm text-[color:var(--text-primary)]'>{t('views.habits.eachInterval', { count: schedule.intervalDays })}</span>
+                <Stepper value={schedule.intervalDays} min={2} max={30} label={t('views.habits.intervalDays')} onChange={(intervalDays) => onChange({ ...schedule, intervalDays })} />
               </div>
             )}
           </div>

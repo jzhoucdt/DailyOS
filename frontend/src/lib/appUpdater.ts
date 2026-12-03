@@ -1,7 +1,8 @@
+import { t } from '../i18n';
 import { isAndroidCapacitor } from '../native/androidBridge';
 import { downloadAndRunInstaller, isTauri } from '../native/tauriBridge';
 
-export const APP_VERSION = '0.1.10';
+export const APP_VERSION = '0.1.11';
 
 export type UpdatePlatform = 'windows' | 'android';
 
@@ -108,13 +109,13 @@ export async function downloadAndInstallUpdate(release: ReleaseInfo): Promise<{ 
     try {
       const filename = new URL(release.download_url).pathname.split('/').pop() || 'DailyOS-setup.exe';
       const installedPath = await downloadAndRunInstaller(release.download_url, filename);
-      if (installedPath) return { ok: true, message: '已下载并启动安装程序' };
+      if (installedPath) return { ok: true, message: t('settings.updater.installerStarted') };
     } catch { /* command missing or failed: fall back to the browser download below */ }
   }
   try {
     openDownloadUrl(release.download_url);
-    return { ok: true, message: '已打开下载链接，请在下载完成后运行安装包' };
+    return { ok: true, message: t('settings.updater.linkOpened') };
   } catch {
-    return { ok: false, message: '无法打开下载链接，请稍后重试' };
+    return { ok: false, message: t('settings.updater.linkFailed') };
   }
 }

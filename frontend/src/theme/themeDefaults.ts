@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 export type ThemeMode = 'light' | 'dark';
 
 export const coreKeys = ['accent', 'canvas', 'sidebar', 'surface', 'text', 'border'] as const;
@@ -36,16 +37,16 @@ export const defaultColors: Record<ThemeMode, ThemeColors> = {
 };
 
 export const themeLabels: Record<ThemeKey, string> = {
-  accent: '品牌主色',
-  canvas: '主画布背景',
-  sidebar: '侧边栏 / 次级表面',
-  surface: '卡片 / 浮层背景',
-  text: '主文字色',
-  border: '边框色',
-  priorityHigh: '高优先级',
-  priorityMedium: '中优先级',
-  priorityLow: '低优先级',
-  priorityNone: '无优先级',
+  get accent() { return t('settings.themeColors.accent'); },
+  get canvas() { return t('settings.themeColors.canvas'); },
+  get sidebar() { return t('settings.themeColors.sidebar'); },
+  get surface() { return t('settings.themeColors.surface'); },
+  get text() { return t('settings.themeColors.text'); },
+  get border() { return t('settings.themeColors.border'); },
+  get priorityHigh() { return t('settings.themeColors.priorityHigh'); },
+  get priorityMedium() { return t('settings.themeColors.priorityMedium'); },
+  get priorityLow() { return t('settings.themeColors.priorityLow'); },
+  get priorityNone() { return t('settings.themeColors.priorityNone'); },
 };
 
 export interface AccentPreset {
@@ -56,10 +57,10 @@ export interface AccentPreset {
 }
 
 export const accentPresets: readonly AccentPreset[] = [
-  { id: 'indigo', label: 'DailyOS 靛紫', light: '#5A4FD8', dark: '#8C84FF' },
-  { id: 'sky', label: '晴空蓝', light: '#2F6FED', dark: '#6EA2FF' },
-  { id: 'teal', label: '松石青', light: '#0F8F8A', dark: '#3CC4BC' },
-  { id: 'amber', label: '暖琥珀', light: '#C2670A', dark: '#F5A524' },
-  { id: 'rose', label: '玫瑰红', light: '#D6336C', dark: '#FF7A9E' },
-  { id: 'graphite', label: '极简石墨', light: '#3F434B', dark: '#B8BDC7' },
+  { id: 'indigo', get label() { return t('settings.themePresets.indigo'); }, light: '#5A4FD8', dark: '#8C84FF' },
+  { id: 'sky', get label() { return t('settings.themePresets.sky'); }, light: '#2F6FED', dark: '#6EA2FF' },
+  { id: 'teal', get label() { return t('settings.themePresets.teal'); }, light: '#0F8F8A', dark: '#3CC4BC' },
+  { id: 'amber', get label() { return t('settings.themePresets.amber'); }, light: '#C2670A', dark: '#F5A524' },
+  { id: 'rose', get label() { return t('settings.themePresets.rose'); }, light: '#D6336C', dark: '#FF7A9E' },
+  { id: 'graphite', get label() { return t('settings.themePresets.graphite'); }, light: '#3F434B', dark: '#B8BDC7' },
 ] as const;

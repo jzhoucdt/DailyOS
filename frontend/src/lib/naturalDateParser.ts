@@ -1,3 +1,5 @@
+import { t, type MessageKey } from '../i18n';
+import { describeRepeat } from '../features/tasks/repeatMeta';
 import type { JsonObject } from '../types/domain';
 
 export interface ParsedQuickAdd {
@@ -15,10 +17,20 @@ const dateKey = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1
 const addDays = (base: Date, days: number) => new Date(base.getFullYear(), base.getMonth(), base.getDate() + days);
 const WEEK_CHARS = '一二三四五六日天';
 const BYDAY = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
-const RELATIVE: Record<string, number> = { 今天: 0, 明天: 1, 后天: 2 };
+const TODAY = { days: 0, label: 'calendar.today' } as const;
+const TOMORROW = { days: 1, label: 'calendar.tomorrow' } as const;
+const RELATIVE: Partial<Record<string, { days: number; label: MessageKey }>> = {
+  今天: TODAY,
+  明天: TOMORROW,
+  后天: { days: 2, label: 'calendar.dayAfterTomorrow' },
+  下周: { days: 7, label: 'calendar.nextWeek' },
+  today: TODAY,
+  tomorrow: TOMORROW,
+  'next week': { days: 7, label: 'calendar.nextWeek' },
+};
 
 /**
- * Recognises common Chinese scheduling phrases at any position of a quick-add title:
+ * Recognises Chinese scheduling phrases and basic English relative dates in quick-add titles.
  * 今天 / 明天 / 后天, 每天, 每周一..每周日, 每月, 艾宾浩斯, 法定工作日, 法定节假日, plus an optional HH:MM.
  * Returns null when nothing is recognised or when nothing would be left for the title.
  */
@@ -43,28 +55,29 @@ export function parseNaturalInput(input: string, now: Date = new Date()): Parsed
     const todayIndex = (now.getDay() + 6) % 7;
     date = dateKey(addDays(now, (weekday - todayIndex + 7) % 7));
     rrule = { freq: 'weekly', interval: 1, byday: [BYDAY[weekday]!] };
-    labels.push(`每周${weekly[1] === '天' ? '日' : weekly[1]}`);
+    labels.push(describeRepeat(rrule));
   } else if (take(/艾宾浩斯/)) {
     rrule = { freq: 'ebbinghaus', ebbinghaus_step: 0 };
-    labels.push('艾宾浩斯');
+    labels.push(t('repeat.ebbinghausShort'));
   } else if (take(/法定工作日/)) {
     rrule = { freq: 'workday' };
-    labels.push('法定工作日');
+    labels.push(t('repeat.workday'));
   } else if (take(/法定节假日/)) {
     rrule = { freq: 'holiday' };
-    labels.push('法定节假日');
+    labels.push(t('repeat.holiday'));
   } else if (take(/每天/)) {
     rrule = { freq: 'daily', interval: 1 };
-    labels.push('每天');
+    labels.push(t('repeat.daily'));
   } else if (take(/每月/)) {
     rrule = { freq: 'monthly', interval: 1 };
-    labels.push('每月');
+    labels.push(t('repeat.monthly'));
   }
 
-  const relative = take(/今天|明天|后天/);
-  if (relative) {
-    date = dateKey(addDays(now, RELATIVE[relative[0]] ?? 0));
-    labels.unshift(relative[0]);
+  const relative = take(/今天|明天|后天|下周|\b(?:today|tomorrow|next\s+week)\b/i);
+  const relativeDate = relative && RELATIVE[relative[0].toLowerCase().replace(/\s+/g, ' ')];
+  if (relativeDate) {
+    date = dateKey(addDays(now, relativeDate.days));
+    labels.unshift(t(relativeDate.label));
   }
 
   const clock = /(\d{1,2})[:：](\d{2})/.exec(rest);
@@ -78,5 +91,6 @@ export function parseNaturalInput(input: string, now: Date = new Date()): Parsed
   const title = rest.replace(/\s+/g, ' ').trim();
   if (!title) return null;
   if ((rrule || startTime) && !date) date = dateKey(now);
-  return { title, date, startTime, rrule, label: `${labels.join(' ')}${rrule ? ' · 重复' : ''}` };
+  const schedule = labels.join(' ');
+  return { title, date, startTime, rrule, label: rrule ? t('repeat.parsed', { schedule }) : schedule };
 }

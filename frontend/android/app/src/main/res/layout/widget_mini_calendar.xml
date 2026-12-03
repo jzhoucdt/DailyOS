@@ -1,5 +1,5 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_vertical" android:padding="14dp" android:background="@drawable/widget_background">
     <TextView android:id="@+id/widget_month" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/widget_muted" android:textSize="13sp" />
     <TextView android:id="@+id/widget_day" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/widget_text" android:textSize="30sp" android:textStyle="bold" />
-    <TextView android:id="@+id/widget_focus" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/widget_accent" android:textSize="13sp" />
+    <TextView android:id="@+id/widget_focus" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/widget_focus_status" android:textColor="@color/widget_accent" android:textSize="13sp" />
 </LinearLayout>

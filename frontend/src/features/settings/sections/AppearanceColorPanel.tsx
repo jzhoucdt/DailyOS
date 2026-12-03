@@ -1,3 +1,4 @@
+import { useI18n } from '../../../i18n';
 import { Check, ChevronDown, ClipboardPaste, Copy, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { exportThemeJson, effectiveColors } from '../../../theme/customTheme';
@@ -45,6 +46,7 @@ function ColorControl({ mode, themeKey }: { mode: ThemeMode; themeKey: ThemeKey 
 }
 
 export function AppearanceColorPanel({ mode, notify }: { mode: ThemeMode; notify: (message: string) => void }) {
+  const { t } = useI18n();
   const theme = useCustomThemeStore((state) => state.theme);
   const applyPreset = useCustomThemeStore((state) => state.applyPreset);
   const resetMode = useCustomThemeStore((state) => state.resetMode);
@@ -55,17 +57,17 @@ export function AppearanceColorPanel({ mode, notify }: { mode: ThemeMode; notify
   const [error, setError] = useState('');
 
   const accent = effectiveColors(mode, theme[mode]).accent.toUpperCase();
-  const modeLabel = mode === 'dark' ? '深色模式配色' : '浅色模式配色';
+  const modeLabel = mode === 'dark' ? t('settings.colors.darkPalette') : t('settings.colors.lightPalette');
   const customised = Object.keys(theme[mode]).length > 0;
 
   async function copyJson() {
     try {
       await navigator.clipboard.writeText(exportThemeJson(theme));
-      notify('主题 JSON 已复制到剪贴板。');
+      notify(t('settings.colors.copied'));
     } catch {
       setImporting(true);
       setText(exportThemeJson(theme));
-      notify('无法访问剪贴板，已在下方展示 JSON，请手动复制。');
+      notify(t('settings.colors.copyFailed'));
     }
   }
 
@@ -75,13 +77,13 @@ export function AppearanceColorPanel({ mode, notify }: { mode: ThemeMode; notify
     setError('');
     setText('');
     setImporting(false);
-    notify('主题已导入。');
+    notify(t('settings.colors.imported'));
   }
 
   return (
     <div className='grid gap-3.5 border-t border-[color:var(--border-hairline)] pt-3.5'>
       <fieldset className='min-w-0'>
-        <legend className={`${caption} mb-2`}>快捷主色预设</legend>
+        <legend className={`${caption} mb-2`}>{t('settings.colors.presets')}</legend>
         <div className='grid grid-cols-3 gap-1.5 sm:grid-cols-6'>
           {accentPresets.map((preset) => {
             const swatch = mode === 'dark' ? preset.dark : preset.light;
@@ -101,8 +103,8 @@ export function AppearanceColorPanel({ mode, notify }: { mode: ThemeMode; notify
 
       <div className='grid gap-2'>
         <div className={`flex items-center justify-between gap-2 ${caption}`}>
-          <span>当前模式核心配色</span>
-          <span className='rounded-md bg-[color:var(--accent-soft)] px-1.5 py-0.5 text-11 font-medium text-[color:var(--accent)]'>正在编辑：{modeLabel}</span>
+          <span>{t('settings.colors.core')}</span>
+          <span className='rounded-md bg-[color:var(--accent-soft)] px-1.5 py-0.5 text-11 font-medium text-[color:var(--accent)]'>{t('settings.colors.editing', { mode: modeLabel })}</span>
         </div>
         <div className='grid gap-2 sm:grid-cols-2'>
           {coreKeys.map((key) => <ColorControl key={`${mode}-${key}`} mode={mode} themeKey={key} />)}
@@ -112,7 +114,7 @@ export function AppearanceColorPanel({ mode, notify }: { mode: ThemeMode; notify
       <div className='grid gap-2'>
         <button type='button' aria-expanded={advanced} onClick={() => setAdvanced((open) => !open)}
           className={`flex items-center justify-between rounded-xl px-1 py-1 text-left ${caption}`}>
-          <span>高级：优先级四色</span>
+          <span>{t('settings.colors.advanced')}</span>
           <ChevronDown size={15} aria-hidden className={`transition-transform ${advanced ? 'rotate-180' : ''}`} />
         </button>
         {advanced && (
@@ -123,27 +125,27 @@ export function AppearanceColorPanel({ mode, notify }: { mode: ThemeMode; notify
       </div>
 
       <div className='flex flex-wrap gap-2'>
-        <button type='button' className={quietButton} disabled={!customised} onClick={() => { resetMode(mode); notify(`已恢复${modeLabel}为出厂默认。`); }}>
-          <RotateCcw size={15} aria-hidden />恢复当前模式默认配色
+        <button type='button' className={quietButton} disabled={!customised} onClick={() => { resetMode(mode); notify(t('settings.colors.restored', { mode: modeLabel })); }}>
+          <RotateCcw size={15} aria-hidden />{t('settings.colors.reset')}
         </button>
         <button type='button' className={quietButton} onClick={() => void copyJson()}>
-          <Copy size={15} aria-hidden />复制主题 JSON
+          <Copy size={15} aria-hidden />{t('settings.colors.copy')}
         </button>
         <button type='button' className={quietButton} aria-expanded={importing} onClick={() => { setImporting((open) => !open); setError(''); }}>
-          <ClipboardPaste size={15} aria-hidden />粘贴导入 JSON
+          <ClipboardPaste size={15} aria-hidden />{t('settings.colors.paste')}
         </button>
       </div>
 
       {importing && (
         <div className='grid gap-2'>
-          <textarea aria-label='主题 JSON' rows={6} spellCheck={false} value={text} onChange={(event) => setText(event.target.value)}
+          <textarea aria-label={t('settings.colors.json')} rows={6} spellCheck={false} value={text} onChange={(event) => setText(event.target.value)}
             placeholder={'{"light":{"accent":"#2F6FED"},"dark":{"accent":"#6EA2FF"}}'}
             className='w-full resize-y rounded-xl border border-[color:var(--border-hairline)] bg-[color:var(--surface-inset)] px-3 py-2 font-mono-num text-12 text-[color:var(--text-primary)] outline-none focus:border-[color:var(--accent)]' />
           {error && <p role='alert' className='text-12 text-[color:var(--priority-high)]'>{error}</p>}
-          <button type='button' className={quietButton} disabled={!text.trim()} onClick={runImport}>应用导入</button>
+          <button type='button' className={quietButton} disabled={!text.trim()} onClick={runImport}>{t('settings.colors.import')}</button>
         </div>
       )}
-      <p className='text-11 text-[color:var(--text-muted)]'>浅色与深色配色各自独立保存，出厂默认为 {defaultColors[mode].accent}。</p>
+      <p className='text-11 text-[color:var(--text-muted)]'>{t('settings.colors.paletteDefaults', { color: defaultColors[mode].accent })}</p>
     </div>
   );
 }

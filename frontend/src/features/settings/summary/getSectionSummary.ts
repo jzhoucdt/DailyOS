@@ -1,3 +1,5 @@
+import { t, type LanguagePreference, type ResolvedLocale } from '../../../i18n';
+import { languageLabelKeys } from '../languageLabels';
 import type { SectionId, SettingsEnv } from '../sections';
 import type { LoadStatus } from '../security/useSecurityData';
 
@@ -20,6 +22,8 @@ export interface SummaryContext {
   sessions: { status: LoadStatus; count: number };
   tokens: { status: LoadStatus; count: number };
   theme: 'system' | 'light' | 'dark';
+  language: LanguagePreference;
+  locale: ResolvedLocale;
   pomodoroMin: number;
   homeLabel: string;
   pinnedCount: number;
@@ -30,7 +34,9 @@ export interface SummaryContext {
   updateVersion?: string | null;
 }
 
-export const THEME_LABELS = { system: '跟随系统', light: '浅色', dark: '深色' } as const;
+const themeLabelKeys = {
+  system: 'settings.appearance.themeSystem', light: 'settings.appearance.themeLight', dark: 'settings.appearance.themeDark',
+} as const;
 /** Auto-start has no readable status, so only the three observable keep-alive items are counted. */
 export const KEEP_ALIVE_TOTAL = 3;
 
@@ -48,36 +54,43 @@ export function keepAliveProgress(status: KeepAliveSnapshot | undefined) {
 }
 
 function countSummary(data: { status: LoadStatus; count: number }, format: (count: number) => string): SectionSummary {
-  if (data.status === 'error') return { text: '读取失败', tone: 'danger' };
-  if (data.status === 'loading') return { text: '读取中…' };
+  if (data.status === 'error') return { text: t('settings.summary.loadError'), tone: 'danger' };
+  if (data.status === 'loading') return { text: t('settings.summary.loading') };
   return { text: format(data.count) };
 }
 
 function remindersSummary(ctx: SummaryContext): SectionSummary {
   if (ctx.env.isAndroid) {
     const progress = keepAliveProgress(ctx.keepAlive);
-    if (!progress.known) return { text: '任务通知与后台保活' };
-    return { text: `已授权 ${progress.granted}/${progress.total}`, tone: progress.granted < progress.total ? 'warn' : 'normal' };
+    if (!progress.known) return { text: t('settings.summary.background') };
+    const { granted, total } = progress;
+    return { text: t('settings.summary.granted', { granted, total }), tone: granted < total ? 'warn' : 'normal' };
   }
-  if (ctx.env.isDesktop) return { text: ctx.reminderStyle === 'toast' ? '系统通知提醒' : '桌面卡片提醒' };
-  if (ctx.webPermission === 'granted') return { text: '通知已开启' };
-  if (ctx.webPermission === 'denied') return { text: '通知已被浏览器禁用', tone: 'warn' };
-  return { text: '通知未开启' };
+  if (ctx.env.isDesktop) return { text: ctx.reminderStyle === 'toast' ? t('settings.summary.systemReminders') : t('settings.summary.desktopReminders') };
+  if (ctx.webPermission === 'granted') return { text: t('settings.summary.webGranted') };
+  if (ctx.webPermission === 'denied') return { text: t('settings.summary.webDenied'), tone: 'warn' };
+  return { text: t('settings.summary.webDefault') };
 }
 
 /** Pure: reads already-held state only and never triggers a request. */
 export function getSectionSummary(id: SectionId, ctx: SummaryContext): SectionSummary {
   switch (id) {
-    case 'profile': return { text: ctx.profileName?.trim() || '未设置昵称' };
-    case 'sessions': return countSummary(ctx.sessions, (count) => `${count} 台设备`);
-    case 'tokens': return countSummary(ctx.tokens, (count) => `${count} 个令牌`);
-    case 'appearance': return { text: `${THEME_LABELS[ctx.theme]} · 专注 ${ctx.pomodoroMin} 分钟` };
-    case 'navigation': return { text: `${ctx.homeLabel} · 固定 ${ctx.pinnedCount} 项` };
+    case 'profile': return { text: ctx.profileName?.trim() || t('settings.summary.noName') };
+    case 'sessions': return countSummary(ctx.sessions, (count) => count === 1 ? t('settings.summary.oneDevice', { count }) : t('settings.summary.devices', { count }));
+    case 'tokens': return countSummary(ctx.tokens, (count) => count === 1 ? t('settings.summary.oneToken', { count }) : t('settings.summary.tokens', { count }));
+    case 'appearance': {
+      const nativeLabel = t(languageLabelKeys[ctx.locale]);
+      const language = ctx.language === 'system'
+        ? t('settings.summary.systemLanguage', { system: t(languageLabelKeys.system), language: nativeLabel })
+        : t(languageLabelKeys[ctx.language]);
+      return { text: t('settings.summary.appearance', { language, theme: t(themeLabelKeys[ctx.theme]), count: ctx.pomodoroMin }) };
+    }
+    case 'navigation': return { text: t('settings.summary.navigation', { home: ctx.homeLabel, count: ctx.pinnedCount }) };
     case 'reminders': return remindersSummary(ctx);
-    case 'local': return { text: '桌面小组件与开机启动' };
+    case 'local': return { text: t('settings.summary.desktop') };
     case 'about':
       return ctx.updateVersion
-        ? { text: `v${ctx.appVersion} · 发现新版本 v${ctx.updateVersion}`, tone: 'warn' }
+        ? { text: t('settings.summary.updateFound', { version: ctx.appVersion, update: ctx.updateVersion }), tone: 'warn' }
         : { text: `v${ctx.appVersion}` };
     default: return { text: '' };
   }

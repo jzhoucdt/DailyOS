@@ -1,3 +1,4 @@
+import { useI18n } from '../../i18n';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Timer } from 'lucide-react';
 import { animate, motion, useMotionValue, useReducedMotion } from 'motion/react';
@@ -8,6 +9,7 @@ import { useFocusNow } from './useFocusSession';
 const UI_SCALE = 1.1;
 
 export function FloatingFocusPill({ session, onReturn }: { session: FocusSession; onReturn: () => void }) {
+  const { t } = useI18n();
   const now = useFocusNow(session.status === 'running', session.id);
   const reduced = useReducedMotion();
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
@@ -60,7 +62,7 @@ export function FloatingFocusPill({ session, onReturn }: { session: FocusSession
   }
 
   return <motion.div ref={setFrame} className="pointer-events-none fixed inset-x-3 top-20 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-[35] md:inset-x-5 md:bottom-5" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-    <motion.button ref={setButton} type="button" className="pointer-events-auto absolute left-0 top-0 flex touch-none select-none items-center gap-2 rounded-xl border border-[color:var(--border-hairline)] bg-[color:var(--surface)] px-2.5 py-1.5 text-sm font-semibold text-[color:var(--text-primary)] shadow-[var(--card-shadow)]" style={{ x, y }} aria-label="返回专注计时"
+    <motion.button ref={setButton} type="button" className="pointer-events-auto absolute left-0 top-0 flex touch-none select-none items-center gap-2 rounded-xl border border-[color:var(--border-hairline)] bg-[color:var(--surface)] px-2.5 py-1.5 text-sm font-semibold text-[color:var(--text-primary)] shadow-[var(--card-shadow)]" style={{ x, y }} aria-label={t('views.focus.returnToTimer')}
       onPointerDown={(event) => {
         if (event.button !== 0 || !event.isPrimary) return;
         snap.current?.stop();

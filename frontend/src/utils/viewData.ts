@@ -1,16 +1,17 @@
+import { formatDate, formatWeekday, getLocale, t } from '../i18n';
 import type { DailyFocusStat, FocusLog, Habit, Task } from '../types';
 import type { Attachment, FocusSession, Habit as HabitRecord, HabitCheckin, Subtask, Tag, Task as TaskRecord, TaskComment } from '../types/domain';
-import { localDateTime, taskDay, tagLabel, timezone } from '../features/tasks/taskData';
+import { formatTaskActivity, localDateTime, taskDay, tagLabel, timezone } from '../features/tasks/taskData';
 import { formatSchedule, parseSchedule } from '../features/habits/habitSchedule';
 
 const dateFormat = new Intl.DateTimeFormat('sv-SE', { year: 'numeric', month: '2-digit', day: '2-digit' });
-const dateHeadline = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' });
 const chineseCalendar = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', { month: 'long', day: 'numeric' });
+const englishLunarCalendar = new Intl.DateTimeFormat('en-US-u-ca-chinese', { month: 'long', day: 'numeric' });
 
 export const priorities = ['none', 'low', 'medium', 'high'] as const;
 export const dayKey = (date: Date) => dateFormat.format(date);
-export const formatDay = (date: Date) => dateHeadline.format(date);
-export const lunarDay = (date: Date) => chineseCalendar.format(date);
+export const formatDay = (date: Date) => formatDate(date, { month: 'long', day: 'numeric', weekday: 'short' });
+export const lunarDay = (date: Date) => (getLocale() === 'en-US' ? englishLunarCalendar : chineseCalendar).format(date);
 
 export function shiftDay(date: Date, days: number): Date {
   const result = new Date(date);
@@ -34,15 +35,16 @@ export function toTaskView(
   return {
     id: task.id, title: task.title, description: task.content ?? '', completed: task.status === 'completed', status: task.status,
     priority: priorities[task.priority], listId: task.projectId ?? 'inbox', dueDate,
-    dueLabel: dueDay ? [dueDate === dayKey(now) ? '今天' : formatDay(dueDay), dueTime].filter(Boolean).join(' · ') : '',
+    dueLabel: dueDay ? [dueDate === dayKey(now) ? t('calendar.today') : formatDay(dueDay), dueTime].filter(Boolean).join(' · ') : '',
     lunarTag: dueDay ? lunarDay(dueDay) : '', tags: labels,
     rrule: task.rrule, reminderOffsets: task.reminderOffsets,
     subtasks: subtasks.filter((item) => item.taskId === task.id).sort((a, b) => a.sortOrder - b.sortOrder)
       .map(({ id, title, isCompleted }) => ({ id, title, completed: isCompleted })),
     comments: comments.filter((item) => item.taskId === task.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
       .map(({ id, content, kind, createdAt }) => ({
-        id, content, timestamp: new Date(createdAt).toLocaleString('zh-CN'),
-        author: kind === 'ai_note' ? 'AI' : kind === 'log' ? '系统' : '我',
+        id, content: kind === 'log' ? formatTaskActivity(content) : content,
+        timestamp: formatDate(new Date(createdAt), { dateStyle: 'short', timeStyle: 'short' }),
+        author: kind === 'ai_note' ? 'AI' : kind === 'log' ? t('tasks.systemAuthor') : t('tasks.me'),
         type: kind === 'ai_note' ? 'ai-extract' : kind === 'log' ? 'activity' : 'note',
       })),
     attachments: attachments.filter((item) => item.taskId === task.id).map(({ id, filename, mimeType, sizeBytes }) => ({
@@ -55,7 +57,7 @@ export function toTaskView(
 export function toFocusLogs(sessions: FocusSession[], tasks: TaskRecord[]): FocusLog[] {
   const titles = new Map(tasks.map(({ id, title }) => [id, title]));
   return sessions.filter(({ status, actualSeconds }) => status === 'completed' && actualSeconds >= 60).map((session) => ({
-    id: session.id, taskId: session.taskId ?? undefined, taskTitle: titles.get(session.taskId ?? '') ?? '自由专注',
+    id: session.id, taskId: session.taskId ?? undefined, taskTitle: titles.get(session.taskId ?? '') ?? t('tasks.freeFocus'),
     durationMinutes: session.actualSeconds / 60, mode: session.mode,
     timestamp: session.endedAt ?? session.startedAt, note: session.note ?? undefined,
   })).sort((a, b) => b.timestamp.localeCompare(a.timestamp));
@@ -65,8 +67,8 @@ export function focusByDay(logs: FocusLog[], days: Date[]): DailyFocusStat[] {
   return days.map((date) => {
     const dayLogs = logs.filter((log) => dayKey(new Date(log.timestamp)) === dayKey(date));
     return {
-      day: date.toLocaleDateString('zh-CN', { weekday: 'short' }),
-      date: date.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' }),
+      day: formatWeekday(date),
+      date: formatDate(date, { month: 'numeric', day: 'numeric' }),
       minutes: Math.round(dayLogs.reduce((total, log) => total + log.durationMinutes, 0)),
       sessions: dayLogs.length,
     };
@@ -100,11 +102,11 @@ export function habitView(habit: HabitRecord, rows: HabitCheckin[], days: Date[]
   const schedule = parseSchedule(habit.frequency);
   return {
     id: habit.id, name: habit.name, color: habit.colorHex ?? '#2DBE60', streak, bestStreak,
-    category: typeof habit.frequency.category === 'string' ? habit.frequency.category : '日常习惯',
+    category: typeof habit.frequency.category === 'string' ? habit.frequency.category : t('tasks.defaultHabitCategory'),
     targetLabel: formatSchedule(schedule, target), completedToday: currentCount >= target,
     targetCount: target, reminderTime: habit.reminderTime, icon: habit.icon, archived: Boolean(habit.archivedAt), schedule,
     weekHistory: days.map((date) => rows.some((row) => row.habitId === habit.id && row.checkinDate === dayKey(date) && row.count > 0)),
-    note: target > 1 || weekly ? `${weekly ? '本周' : '今天'} ${currentCount} / ${target} 次` : '',
+    note: target > 1 || weekly ? t('tasks.habitProgress', { period: t(weekly ? 'calendar.thisWeek' : 'calendar.today'), completed: currentCount, target }) : '',
   };
 }
 

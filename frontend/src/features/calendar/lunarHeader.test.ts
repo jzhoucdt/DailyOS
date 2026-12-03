@@ -11,4 +11,8 @@ describe('week/month lunar header', () => {
     expect(lunarYearMonth(new Date(2026, 1, 20))).toBe('丙午年正月');
     expect(lunarYearMonth(new Date(2026, 11, 25))).toBe('丙午年冬月');
   });
+
+  it('shows the lunar month and year in English in the English locale', () => {
+    expect(lunarYearMonth(new Date(2026, 11, 3), 'en-US')).toMatch(/^Tenth Month 2026/);
+  });
 });

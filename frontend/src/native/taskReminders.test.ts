@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useI18nStore } from '../i18n';
 import type { Task } from '../types/domain';
 import { deliverReminder, reconcileAndroidReminders, scheduleForegroundReminders, taskReminders } from './taskReminders';
 import { END_REMINDER } from '../features/tasks/reminderMeta';
 import { clearReminderCardsForTask, dismissReminderCard, getReminderCards, snoozeReminderCard } from './reminderBus';
 import { getReminderDiagnostic, setReminderDiagnostic } from './reminderDiagnostics';
 import { formatReminderTime } from './reminderTiming';
+
+beforeEach(() => useI18nStore.getState().setLanguage('zh-CN'));
+afterEach(() => useI18nStore.getState().setLanguage('system'));
 
 const now = Date.parse('2026-11-30T09:00:00Z');
 const dueAt = '2026-11-30T10:00:00Z';

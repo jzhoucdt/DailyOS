@@ -1,3 +1,4 @@
+import { t, useI18n } from '../../i18n';
 import type { Habit, Task } from '../../types';
 import type { FocusSession } from '../../types/domain';
 import { focusOverview, formatDuration, groupSessionsByDay, sessionClockRange } from './focusStats';
@@ -12,26 +13,27 @@ interface Props {
 }
 
 export function sessionTitle(session: FocusSession, tasks: Task[], habits: Habit[], habitLinks: Record<string, string>): string {
-  if (session.taskId) return tasks.find((task) => task.id === session.taskId)?.title ?? '关联任务';
+  if (session.taskId) return tasks.find((task) => task.id === session.taskId)?.title ?? t('views.focus.linkedTask');
   const habitId = habitLinks[session.id];
-  if (habitId) return habits.find((habit) => habit.id === habitId)?.name ?? '关联习惯';
-  return '自由专注';
+  if (habitId) return habits.find((habit) => habit.id === habitId)?.name ?? t('views.focus.linkedHabit');
+  return t('views.focus.freeFocus');
 }
 
 export function FocusOverviewPane({ sessions, tasks, habits, habitLinks, onOpen }: Props) {
+  const { t } = useI18n();
   const overview = focusOverview(sessions);
   const groups = groupSessionsByDay(sessions);
   const cards = [
-    { label: '今日番茄', value: String(overview.todayCount) },
-    { label: '今日专注时长', value: formatDuration(overview.todaySeconds, true) },
-    { label: '总番茄', value: String(overview.totalCount) },
-    { label: '总专注时长', value: formatDuration(overview.totalSeconds, true) },
+    { label: t('views.focus.todayPomodoros'), value: String(overview.todayCount) },
+    { label: t('views.focus.todayDuration'), value: formatDuration(overview.todaySeconds, true) },
+    { label: t('views.focus.totalPomodoros'), value: String(overview.totalCount) },
+    { label: t('views.focus.totalDuration'), value: formatDuration(overview.totalSeconds, true) },
   ];
 
   return (
     <div className="space-y-6 min-w-0">
       <section>
-        <h2 className="text-sm font-semibold text-[color:var(--text-primary)] mb-3">概览</h2>
+        <h2 className="text-sm font-semibold text-[color:var(--text-primary)] mb-3">{t('views.focus.overview')}</h2>
         <div className="grid grid-cols-2 gap-3">
           {cards.map((card) => (
             <div key={card.label} className="rounded-2xl bg-[color:var(--surface)] border border-[color:var(--border-hairline)] px-4 py-3.5">
@@ -43,9 +45,9 @@ export function FocusOverviewPane({ sessions, tasks, habits, habitLinks, onOpen 
       </section>
 
       <section>
-        <h2 className="text-sm font-semibold text-[color:var(--text-primary)] mb-3">专注记录</h2>
+        <h2 className="text-sm font-semibold text-[color:var(--text-primary)] mb-3">{t('views.focus.history')}</h2>
         {groups.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-[color:var(--border-hairline)] py-10 text-center text-xs text-[color:var(--text-muted)]">还没有专注记录，开始第一次专注吧</p>
+          <p className="rounded-2xl border border-dashed border-[color:var(--border-hairline)] py-10 text-center text-xs text-[color:var(--text-muted)]">{t('views.focus.emptyHistory')}</p>
         ) : groups.map((group) => (
           <div key={group.day} className="mb-5 last:mb-0">
             <p className="mb-2 text-xs font-medium text-[color:var(--text-secondary)]">{group.label}</p>

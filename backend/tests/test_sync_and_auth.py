@@ -52,7 +52,7 @@ def test_captcha_config_disabled_and_enabled(tmp_path):
 
         config = client.get("/api/v1/auth/config")
         assert config.status_code == 200
-        assert config.json() == {**response.json(), "version": "0.1.10"}
+        assert config.json() == {**response.json(), "version": "0.1.11"}
 
     with _client(
         tmp_path / "enabled",
@@ -155,14 +155,85 @@ def test_sms_send_maps_captcha_upstream_error_to_502(tmp_path, monkeypatch):
         assert response.json()["detail"].startswith("CAPTCHA")
 
 
-def _login(client: TestClient):
+def _login(client: TestClient, **details):
     response = client.post(
         "/api/v1/auth/login",
-        json={"identifier": "tester", "password": "test-password"},
+        json={"identifier": "tester", "password": "test-password", **details},
     )
     assert response.status_code == 200, response.text
     result = response.json()
     return result, {"Authorization": f"Bearer {result['access_token']}"}
+
+
+def test_login_replaces_client_session_after_rotation(tmp_path):
+    client_id = str(uuid4())
+    with _client(tmp_path, allow_signup=True) as client:
+        metadata = {"client_id": client_id, "device_name": "DailyOS Web", "platform": "web"}
+        signup = client.post("/api/v1/auth/signup", json={
+            "username": "another", "password": "test-password", **metadata,
+        })
+        assert signup.status_code == 201, signup.text
+        assert set(signup.json()) == {"id"}
+        first, _ = _login(client, identifier="another", **metadata)
+        rotated = client.post("/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]})
+        assert rotated.status_code == 200, rotated.text
+
+        latest, headers = _login(client, identifier="another", client_id=client_id, device_name="DailyOS Web (Firefox)")
+        sessions = client.get("/api/v1/auth/sessions", headers=headers)
+        assert sessions.status_code == 200
+        assert [(row["id"], row["device_name"]) for row in sessions.json()] == [
+            (latest["session_id"], "DailyOS Web (Firefox)"),
+        ]
+        for replaced in (first, rotated.json()):
+            old_headers = {"Authorization": f"Bearer {replaced['access_token']}"}
+            assert client.get("/api/v1/auth/sessions", headers=old_headers).status_code == 401
+            assert client.post("/api/v1/auth/refresh", json={
+                "refresh_token": replaced["refresh_token"],
+            }).status_code == 401
+        assert client.post("/api/v1/auth/refresh", json={
+            "refresh_token": latest["refresh_token"],
+        }).status_code == 200
+
+
+def test_login_without_client_id_keeps_independent_sessions(tmp_path):
+    with _client(tmp_path) as client:
+        cli, cli_headers = _login(client, device_name="DailyOS CLI")
+        other, headers = _login(client, device_name="DailyOS CLI")
+        sessions = client.get("/api/v1/auth/sessions", headers=headers)
+        assert sessions.status_code == 200
+        assert {row["id"] for row in sessions.json()} == {cli["session_id"], other["session_id"]}
+        assert client.get("/api/v1/auth/sessions", headers=cli_headers).status_code == 200
+
+
+def test_revoke_other_sessions_preserves_calling_device_and_other_users(tmp_path):
+    revoke_url = "/api/v1/auth/sessions/revoke-others"
+    sessions_url = "/api/v1/auth/sessions"
+    refresh_url = "/api/v1/auth/refresh"
+    client_id = str(uuid4())
+    with _client(tmp_path, allow_signup=True) as client:
+        current, current_headers = _login(client, client_id=client_id)
+        other, other_headers = _login(client)
+        assert client.post("/api/v1/auth/signup", json={
+            "username": "another", "password": "test-password",
+        }).status_code == 201
+        _, different_user_headers = _login(client, identifier="another", client_id=client_id)
+        rotate_current = client.post(refresh_url, json={"refresh_token": current["refresh_token"]})
+        rotate_other = client.post(refresh_url, json={"refresh_token": other["refresh_token"]})
+        assert rotate_current.status_code == rotate_other.status_code == 200
+
+        assert client.post(revoke_url).status_code == 401
+        revoked = client.post(revoke_url, headers=current_headers)
+        assert revoked.status_code == 200
+        assert revoked.json() == {"revoked_count": 1}
+        assert client.post(revoke_url, headers=current_headers).json() == {"revoked_count": 0}
+
+        active = client.get(sessions_url, headers=current_headers)
+        assert active.status_code == 200
+        assert [row["id"] for row in active.json()] == [rotate_current.json()["session_id"]]
+        assert client.get(sessions_url, headers=different_user_headers).status_code == 200
+        assert client.get(sessions_url, headers=other_headers).status_code == 401
+        assert client.post(refresh_url, json={"refresh_token": rotate_other.json()["refresh_token"]}).status_code == 401
+        assert client.post(refresh_url, json={"refresh_token": rotate_current.json()["refresh_token"]}).status_code == 200
 
 
 def test_custom_theme_is_authenticated_and_uses_last_write_wins(tmp_path):

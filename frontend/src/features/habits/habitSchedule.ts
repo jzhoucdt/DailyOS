@@ -1,3 +1,4 @@
+import { formatDate, getIntlLocale, t } from '../../i18n';
 import type { JsonObject } from '../../types/domain';
 
 export type HabitScheduleType = 'daily' | 'weekdays' | 'weekends' | 'custom_days' | 'weekly_count' | 'interval';
@@ -23,21 +24,23 @@ export const defaultSchedule: HabitSchedule = {
   type: 'daily', days: [], weeklyDays: 3, intervalDays: 2, startDate: '', durationDays: 0, section: '其他', showInToday: true,
 };
 
-export const SCHEDULE_OPTIONS: { type: HabitScheduleType; label: string }[] = [
-  { type: 'daily', label: '每天' },
-  { type: 'weekdays', label: '工作日（周一至周五）' },
-  { type: 'weekends', label: '周末（周六、周日）' },
-  { type: 'custom_days', label: '自定义星期' },
-  { type: 'weekly_count', label: '每周 N 天' },
-  { type: 'interval', label: '每 N 天一次' },
-];
+const weekdays = [1, 2, 3, 4, 5, 6, 7] as const;
+export const weekdayLabel = (day: number, width: 'short' | 'long' = 'short') =>
+  formatDate(new Date(2024, 0, day), { weekday: width });
+export const weekdayLabels = () => weekdays.map((day) => weekdayLabel(day));
 
-export const WEEKDAY_LABELS = ['一', '二', '三', '四', '五', '六', '日'] as const;
 export const SECTIONS: readonly HabitSection[] = ['上午', '下午', '晚上', '其他'];
-export const DURATION_OPTIONS: { days: number; label: string }[] = [
-  { days: 0, label: '永远' }, { days: 7, label: '7天' }, { days: 21, label: '21天' },
-  { days: 30, label: '30天' }, { days: 100, label: '100天' }, { days: 365, label: '365天' },
-];
+const sectionLabels = { 上午: 'views.habits.morning', 下午: 'views.habits.afternoon', 晚上: 'views.habits.evening', 其他: 'views.habits.other' } as const;
+export const habitSectionLabel = (section: HabitSection) => t(sectionLabels[section]);
+export const DURATION_DAYS = [0, 7, 21, 30, 100, 365] as const;
+export const DEFAULT_HABIT_CATEGORY = '日常习惯';
+
+export const formatHabitDays = (count: number) => t(
+  count === 1 ? 'views.habits.oneDay' : 'views.habits.dayCount', { count },
+);
+export const formatWeeklyFrequency = (count: number) => t(
+  count === 1 ? 'views.habits.oneDayEachWeek' : 'views.habits.daysEachWeek', { count },
+);
 
 const SCHEDULE_TYPES: HabitScheduleType[] = ['daily', 'weekdays', 'weekends', 'custom_days', 'weekly_count', 'interval'];
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
@@ -122,11 +125,14 @@ export function isScheduledOn(schedule: HabitSchedule, date: Date): boolean {
 }
 
 export function formatSchedule(schedule: HabitSchedule, targetCount = 1): string {
-  const base = schedule.type === 'daily' ? '每天'
-    : schedule.type === 'weekdays' ? '工作日'
-    : schedule.type === 'weekends' ? '周末'
-    : schedule.type === 'weekly_count' ? `每周 ${schedule.weeklyDays} 天`
-    : schedule.type === 'interval' ? `每 ${schedule.intervalDays} 天`
-    : schedule.days.length ? `每周${schedule.days.map((d) => WEEKDAY_LABELS[d - 1]).join('、')}` : '自定义星期';
-  return targetCount > 1 ? `${base} · 每天 ${targetCount} 次` : base;
+  const base = schedule.type === 'daily' ? t('views.habits.daily')
+    : schedule.type === 'weekdays' ? t('views.habits.weekdays')
+    : schedule.type === 'weekends' ? t('views.habits.weekends')
+    : schedule.type === 'weekly_count' ? formatWeeklyFrequency(schedule.weeklyDays)
+    : schedule.type === 'interval' ? t('views.habits.everyDays', { count: schedule.intervalDays })
+    : schedule.days.length ? t('views.habits.everyWeek', {
+      days: new Intl.ListFormat(getIntlLocale(), { style: 'short', type: 'unit' })
+        .format(schedule.days.map((day) => weekdayLabel(day))),
+    }) : t('views.habits.customDays');
+  return targetCount > 1 ? `${base} · ${t('views.habits.timesDaily', { count: targetCount })}` : base;
 }
