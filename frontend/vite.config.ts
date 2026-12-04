@@ -41,5 +41,9 @@ function offlineShell(): Plugin {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), inlineThemeBoot(), demoHtmlMeta(), cloudflareAnalytics(), offlineShell()],
+  build: {
+    target: ['es2020', 'chrome83'],
+    cssTarget: 'chrome83',
+  },
   test: { environment: 'jsdom' },
 });

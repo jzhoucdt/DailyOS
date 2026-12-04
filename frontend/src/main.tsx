@@ -1,3 +1,4 @@
+import './polyfills';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './workspace.css';
@@ -26,11 +27,24 @@ function startApp(root: HTMLElement) {
     document.head.append(fonts);
   }
 
-  createRoot(root).render(
-    <StrictMode>
-      {isDemoMode() && !isDemoMobileFrame() ? <DemoShell /> : <App />}
-    </StrictMode>,
-  );
+  const boot = window as unknown as {
+    __DAILYOS_SHOW_BOOT_ERROR__?: (error: unknown) => void;
+    __DAILYOS_BOOT_SUCCEEDED__?: () => void;
+  };
+  try {
+    createRoot(root).render(
+      <StrictMode>
+        {isDemoMode() && !isDemoMobileFrame() ? <DemoShell /> : <App />}
+      </StrictMode>,
+    );
+    boot.__DAILYOS_BOOT_SUCCEEDED__?.();
+  } catch (error) {
+    console.error('DailyOS failed to mount.', error);
+    boot.__DAILYOS_SHOW_BOOT_ERROR__?.(error);
+    stopI18n();
+    stopDemoReset?.();
+    return;
+  }
 
   let stopThemeSync = () => {};
   let stopLanguageSync = () => {};

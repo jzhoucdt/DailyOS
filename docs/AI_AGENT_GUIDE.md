@@ -40,7 +40,7 @@ Choose one of these four immediately usable remote-access setups based on what t
 | Home broadband with a dynamic public IP | **DDNS** (e.g., Oray/PeanutHull free 1 Mbps tier, ClouDNS) | Maps a changing public IP to a hostname. If the host does not have a true public IP, a tunnel/relay is still required; residential ISPs also commonly block inbound ports `80` and `443`. |
 | Cloud server + custom domain | **Caddy / Nginx** | Reverse proxy with automatic HTTPS fronting DailyOS and `/mcp/`. |
 
-> **Agent tip — probe before asking about public IPs:** Do not ask the user *"Do you have a public IP?"* first. Compare `curl -s https://api.ipify.org` against the host's local/WAN interface IP; if the interface only holds a private or carrier-grade NAT (CGNAT) address (`10.x.x.x`, `192.168.x.x`, `172.16.x.x–172.31.x.x`, or `100.64.x.x`), treat the host as lacking a direct public IP and guide the user straight to **Cloudflare Tunnel** (with a domain) or **Tailscale Funnel** (without a domain).
+> **Agent tip — probe before asking about public IPs:** Compare `curl -s https://api.ipify.org` against the host's local/WAN interface IP. If the interface only holds an RFC 1918 private address or an RFC 6598 shared address used for carrier-grade NAT (CGNAT), treat the host as lacking a direct public IP and guide the user to **Cloudflare Tunnel** (with a domain) or **Tailscale Funnel** (without a domain).
 
 ## Deploy and Verify
 

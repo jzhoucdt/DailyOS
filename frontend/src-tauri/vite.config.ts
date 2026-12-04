@@ -17,6 +17,8 @@ export default defineConfig({
   build: {
     outDir: resolve(frontendRoot, 'dist-tauri'),
     emptyOutDir: true,
+    target: ['es2020', 'chrome83'],
+    cssTarget: 'chrome83',
     rollupOptions: {
       input: {
         desktop: resolve(frontendRoot, 'src-tauri/desktop.html'),

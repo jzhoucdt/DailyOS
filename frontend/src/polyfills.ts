@@ -1,0 +1,117 @@
+/* Zero-dependency polyfills for older Android System WebView (Chrome 83+). */
+
+type Replacer = string | ((substring: string, ...args: any[]) => string);
+
+function define(target: object, name: string, value: unknown): void {
+  Object.defineProperty(target, name, { value, writable: true, configurable: true, enumerable: false });
+}
+
+function toIndex(length: number, index: unknown): number {
+  const n = Math.trunc(Number(index)) || 0;
+  return n < 0 ? length + n : n;
+}
+
+export function hasOwnPolyfill(target: unknown, key: PropertyKey): boolean {
+  if (target === null || target === undefined) throw new TypeError('Cannot convert undefined or null to object');
+  return Object.prototype.hasOwnProperty.call(Object(target), key);
+}
+
+export function arrayAtPolyfill(this: ArrayLike<unknown>, index: number): unknown {
+  const k = toIndex(this.length, index);
+  return k < 0 || k >= this.length ? undefined : this[k];
+}
+
+export function stringAtPolyfill(this: string, index: number): string | undefined {
+  const s = String(this);
+  const k = toIndex(s.length, index);
+  return k < 0 || k >= s.length ? undefined : s.charAt(k);
+}
+
+export function randomUUIDPolyfill(): string {
+  const bytes = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(bytes);
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const hex: string[] = [];
+  for (let i = 0; i < 16; i++) hex.push((bytes[i]! + 0x100).toString(16).slice(1));
+  return [hex.slice(0, 4), hex.slice(4, 6), hex.slice(6, 8), hex.slice(8, 10), hex.slice(10, 16)]
+    .map((part) => part.join(''))
+    .join('-');
+}
+
+function cloneValue(value: unknown, seen: Map<unknown, unknown>): unknown {
+  if (value === null || typeof value !== 'object') {
+    if (typeof value === 'function' || typeof value === 'symbol') {
+      throw new DOMException('Value could not be cloned.', 'DataCloneError');
+    }
+    return value;
+  }
+  if (seen.has(value)) return seen.get(value);
+  if (value instanceof Date) return new Date(value.getTime());
+  if (value instanceof RegExp) return new RegExp(value.source, value.flags);
+  if (value instanceof ArrayBuffer) {
+    const copy = value.slice(0);
+    seen.set(value, copy);
+    return copy;
+  }
+  if (ArrayBuffer.isView(value)) {
+    const view = value as any;
+    const buffer = cloneValue(view.buffer, seen) as ArrayBuffer;
+    const copy = value instanceof DataView
+      ? new DataView(buffer, view.byteOffset, view.byteLength)
+      : new view.constructor(buffer, view.byteOffset, view.length);
+    seen.set(value, copy);
+    return copy;
+  }
+  if (value instanceof Map) {
+    const copy = new Map<unknown, unknown>();
+    seen.set(value, copy);
+    value.forEach((v, k) => copy.set(cloneValue(k, seen), cloneValue(v, seen)));
+    return copy;
+  }
+  if (value instanceof Set) {
+    const copy = new Set<unknown>();
+    seen.set(value, copy);
+    value.forEach((v) => copy.add(cloneValue(v, seen)));
+    return copy;
+  }
+  if (Array.isArray(value)) {
+    const copy: unknown[] = new Array(value.length);
+    seen.set(value, copy);
+    for (const key of Object.keys(value)) copy[key as any] = cloneValue((value as any)[key], seen);
+    return copy;
+  }
+  const copy: Record<string, unknown> = {};
+  seen.set(value, copy);
+  for (const key of Object.keys(value)) copy[key] = cloneValue((value as any)[key], seen);
+  return copy;
+}
+
+export function structuredClonePolyfill<T>(value: T): T {
+  return cloneValue(value, new Map()) as T;
+}
+
+export function replaceAllPolyfill(this: string, searchValue: string | RegExp, replaceValue: Replacer): string {
+  if (this === null || this === undefined) throw new TypeError('String.prototype.replaceAll called on null or undefined');
+  const str = String(this);
+  if (searchValue instanceof RegExp) {
+    if (!searchValue.global) throw new TypeError('replaceAll must be called with a global RegExp');
+    return str.replace(searchValue, replaceValue as any);
+  }
+  const escaped = String(searchValue).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return str.replace(new RegExp(escaped, 'g'), replaceValue as any);
+}
+
+export function applyPolyfills(): void {
+  const g = globalThis as any;
+  if (typeof (Object as any).hasOwn !== 'function') define(Object, 'hasOwn', hasOwnPolyfill);
+  if (typeof (Array.prototype as any).at !== 'function') define(Array.prototype, 'at', arrayAtPolyfill);
+  if (typeof (String.prototype as any).at !== 'function') define(String.prototype, 'at', stringAtPolyfill);
+  if (g.crypto && typeof g.crypto.getRandomValues === 'function' && typeof g.crypto.randomUUID !== 'function') {
+    define(g.crypto, 'randomUUID', randomUUIDPolyfill);
+  }
+  if (typeof g.structuredClone !== 'function') define(g, 'structuredClone', structuredClonePolyfill);
+  if (typeof (String.prototype as any).replaceAll !== 'function') define(String.prototype, 'replaceAll', replaceAllPolyfill);
+}
+
+applyPolyfills();

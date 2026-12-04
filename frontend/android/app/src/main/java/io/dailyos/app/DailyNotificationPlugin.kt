@@ -250,7 +250,6 @@ class DailyNotificationPlugin : Plugin() {
                 .putBoolean("recording_enabled", false).commit()
             val manager = androidx.work.WorkManager.getInstance(context)
             manager.cancelUniqueWork("dailyos_outbox_sync")
-            manager.cancelUniqueWork("dailyos-call-recording-sync")
         }
         TodayTasksWidgetProvider.refresh(context)
         MiniCalendarWidgetProvider.refresh(context)
