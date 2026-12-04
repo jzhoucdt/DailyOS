@@ -183,17 +183,21 @@ function profileRoute(state: DemoState, method: string, body: JsonRecord): Respo
 
 function authRoute(state: DemoState, path: string, method: string, body: JsonRecord): Response {
   if (method === 'GET' && ['/config', '/captcha/config'].includes(path)) {
-    return json({ auth_mode: 'password', allow_signup: false, provider: 'none', site_key: '', version: APP_VERSION });
+    return json({ auth_mode: 'password', allow_signup: false, signup_mode: 'closed', announcements: [], provider: 'none', site_key: '', version: APP_VERSION });
   }
   if (method === 'POST' && ['/login', '/verify-code', '/refresh'].includes(path)) {
     const profile = state.entities.userProfile[0];
     return json({
       access_token: demoTokens.accessToken, refresh_token: demoTokens.refreshToken,
       token_type: 'bearer', expires_in: 900, session_id: sessionId,
-      user: { id: DEMO_USER_ID, phone: '', nickname: profile?.nickname ?? null, email: DEMO_EMAIL, is_admin: false },
+      user: { id: DEMO_USER_ID, phone: '', nickname: profile?.nickname ?? null, username: null, email: DEMO_EMAIL, is_admin: false, is_active: true },
     });
   }
-  if (method === 'POST' && path === '/signup') return failure(403, 'Account signup is disabled');
+  if (method === 'GET' && path === '/me') {
+    const profile = state.entities.userProfile[0];
+    return json({ id: DEMO_USER_ID, phone: null, nickname: profile?.nickname ?? null, username: null, email: DEMO_EMAIL, is_admin: false, is_active: true });
+  }
+  if (method === 'POST' && ['/signup', '/register'].includes(path)) return failure(403, 'Account signup is disabled');
   if (method === 'POST' && ['/sms/send', '/request-code', '/send-code'].includes(path)) return failure(403, 'SMS login is disabled');
   if (method === 'GET' && path === '/sessions') {
     return json([{
@@ -324,6 +328,7 @@ export const demoFetch: typeof globalThis.fetch = async (input, init) => {
   if (method === 'POST' && path === '/api/v1/sync/push') return push(state, body);
   if (method === 'GET' && ['/healthz', '/api/v1/healthz'].includes(path)) return json({ status: 'ok', version: APP_VERSION });
   if (method === 'GET' && path === '/api/v1/releases/latest') return empty();
+  if (method === 'GET' && path === '/api/v1/announcements/active') return json([]);
   if (path === '/api/v1/preferences' && ['GET', 'PATCH'].includes(method)) return preferencesRoute(state, method, body);
   if (path === '/api/v1/me' && ['GET', 'PATCH'].includes(method)) return profileRoute(state, method, body);
   if (path.startsWith('/api/v1/auth/')) return authRoute(state, path.slice('/api/v1/auth'.length), method, body);

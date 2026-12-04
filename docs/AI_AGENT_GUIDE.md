@@ -6,7 +6,10 @@ Use this guide when helping a user deploy DailyOS or connect an AI agent through
 
 Check Docker and Compose with `docker info` and `docker compose version`. Inspect the host's network using the remote access quick reference below. Use those results when asking the user the four deployment questions, and wait for their answers before deploying.
 
-1. **Who should be able to register?** For a personal server, start with `ALLOW_SIGNUP=true` on a private or local endpoint, register the first account, then set `ALLOW_SIGNUP=false` and restart the API before opening access. Existing accounts can still sign in. For a multi-user server that accepts new registrations, keep `ALLOW_SIGNUP=true`.
+1. **Who should be able to register?** Configure `SIGNUP_MODE` (`closed` | `invite` | `open`, default `closed`; legacy `ALLOW_SIGNUP=true` still maps to `open` when `SIGNUP_MODE` is unset):
+   - **`closed`** (personal / single-user): create the first admin via CLI or register once on a private endpoint, then keep `SIGNUP_MODE=closed`. Existing accounts can still sign in.
+   - **`invite`** (family / small team / beta): require an invite code (`DAILY-XXXX-XXXX` or `/?invite=...` link) created by an administrator in **Settings → Admin**.
+   - **`open`** (public self-signup): allow anyone to register freely.
 2. **Where should clients connect from? (Zero-Barrier MCP Ladder)** Present these four tiers so the user knows they do **not** need a custom domain or cloud account just to get started:
    - **Level 0 · Local Direct (zero barrier — no domain, no ICP filing, no Cloudflare)**: Connect local AI clients (Claude Code, Cursor, Cherry Studio, Antigravity, Codex) directly to `http://localhost:8000/mcp/` and start using all 38 `daily_*` tools in ~30 seconds.
    - **Level 1 · Zero-Account Public Trial (Cloudflare Quick Tunnel)**: Run `cloudflared tunnel --url http://localhost:8000` — no Cloudflare account signup and no domain required; a single command gives an instant temporary public HTTPS endpoint for testing remote MCP or multi-device sync.
@@ -98,24 +101,34 @@ Finally, also repeat the ready-to-paste **1-Click CLI + Agent Skill Setup Prompt
 
 ## Connecting MCP & CLI to Mainstream AI Clients
 
+### Choose Your AI Integration Path (3 Scenarios)
+
+Pick the connection method that matches where the AI client runs — you do **not** need a public domain or HTTPS for local or LAN clients:
+
+| Scenario | Typical Clients | Recommended Method | Public Domain / HTTPS Needed? | Auth & Endpoint |
+| --- | --- | --- | --- | --- |
+| **1. Local Coding Agents with Shell / Terminal** | Claude Code, Codex CLI, Cursor, Windsurf, OpenClaw, Antigravity | **`dailyos` CLI + `skills/dailyos-cli/SKILL.md`** (zero resident MCP schema token overhead) | **No** (works on `localhost` or LAN) | `dailyos login --url http://<host>:<port> --token dos_pat_...` |
+| **2. LAN Pure Chat / Desktop / Mobile MCP Clients** | Cherry Studio, Chatbox, Claude Desktop, mobile MCP clients | **Direct LAN Streamable HTTP MCP** | **No** (plain HTTP over LAN works directly) | `http://<LAN-IP>:<PORT>/mcp/` + `Authorization: Bearer dos_pat_...` (from **Settings → MCP access tokens**) |
+| **3. Cloud Web AI Clients** | ChatGPT, Claude.ai, Gemini Web | **Remote Streamable HTTP MCP + OAuth 2.1** | **Yes** (public HTTPS domain, Cloudflare Tunnel, or Tailscale Funnel — cloud servers cannot reach private LAN IPs) | `https://<public-domain-or-ts.net>/mcp/` + OAuth 2.1 login (or PAT if supported) |
+
 ### MCP (38 `daily_*` tools)
 
-**Claude Desktop / Cursor / Windsurf / Cherry Studio.** For clients that accept a Streamable HTTP JSON configuration, add this entry to `mcpServers`. Replace `<SERVER_URL>` with the deployment's base URL (for example `https://dailyos.example.com` or `http://localhost:8000` for a local backend), and replace the placeholder with a PAT from DailyOS **Settings → MCP access tokens**. Grant `read` for queries and add `write` for changes.
+**LAN Pure Chat & Desktop Clients (Cherry Studio / Chatbox / Claude Desktop / Mobile MCP — No Public Domain or HTTPS Required).** For clients on the same local machine or home/office LAN, point them directly to `http://<LAN-IP>:<PORT>/mcp/` (e.g. `http://192.168.1.50:8080/mcp/` or `http://localhost:8000/mcp/`) with a Bearer PAT generated in DailyOS **Settings → MCP access tokens**. Grant `read` for queries and add `write` for changes.
 
 ```json
 {
   "mcpServers": {
     "dailyos": {
-      "url": "<SERVER_URL>/mcp/",
+      "url": "http://<LAN-IP>:<PORT>/mcp/",
       "headers": { "Authorization": "Bearer dos_pat_..." }
     }
   }
 }
 ```
 
-If the client has a remote server form, select Streamable HTTP and enter the same URL and header there. In Claude Desktop, use a custom connector when available. If a local client accepts only stdio servers, use a compatible local MCP adapter that forwards Streamable HTTP and securely supplies authentication. Store each client's token in its secret store where supported and use a distinct, expiring credential per client where possible.
+If the client has a remote server form, select Streamable HTTP and enter the same URL and `Authorization: Bearer dos_pat_...` header there. In Claude Desktop, use a custom connector when available. If a local client accepts only stdio servers, use a compatible local MCP adapter that forwards Streamable HTTP and securely supplies authentication. Store each client's token in its secret store where supported and use a distinct, expiring credential per client where possible.
 
-**Cloud Web Gemini / Claude.ai.** Where custom remote MCP connectors are available, enter the public HTTPS endpoint `https://<your-domain-or-ts.net>/mcp/`. Complete the DailyOS OAuth login with your username and password or paste a `dos_pat_...` token into the credential field.
+**Cloud Web AI Clients (ChatGPT / Claude.ai / Gemini Web — Public HTTPS + OAuth 2.1).** Because cloud-hosted AI services cannot reach private LAN IP addresses, expose DailyOS over public HTTPS (custom domain + reverse proxy, Cloudflare Tunnel, or Tailscale Funnel), then enter `https://<your-domain-or-ts.net>/mcp/` in the client's custom remote MCP connector and complete the DailyOS OAuth 2.1 login (or paste a `dos_pat_...` token if the client accepts Bearer headers).
 
 Initialize the connection, call `tools/list`, and check the returned schemas before generating arguments. Start by calling `daily_get_today` with the user's time zone using a read-scoped connection. Keep tokens out of URLs, tool arguments, transcripts, and shared configuration.
 

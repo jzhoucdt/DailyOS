@@ -20,6 +20,7 @@ def _split_csv(value: object) -> object:
 
 CommaSeparatedList = Annotated[list[str], NoDecode, BeforeValidator(_split_csv)]
 NonEmptyString = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+SignupMode = Literal["closed", "invite", "open"]
 
 
 class EnvironmentSettings(BaseSettings):
@@ -47,6 +48,7 @@ class CorsSettings(EnvironmentSettings):
 class Settings(DatabaseSettings, CorsSettings):
     jwt_secret: SecretStr
     auth_mode: Literal["password", "sms"] = "password"
+    signup_mode: SignupMode = "closed"
     allow_signup: bool = False
 
     aliyun_sms_access_key_id: str = ""
@@ -66,6 +68,17 @@ class Settings(DatabaseSettings, CorsSettings):
     aliyun_captcha_access_key_secret: SecretStr = SecretStr("")
 
     files_root: Path = Path("./files")
+
+    @field_validator("signup_mode", mode="before")
+    @classmethod
+    def normalize_signup_mode(cls, value: object) -> object:
+        return value.strip().lower() if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def apply_legacy_signup_setting(self) -> Self:
+        if "signup_mode" not in self.model_fields_set and self.allow_signup:
+            self.signup_mode = "open"
+        return self
 
     @field_validator("jwt_secret")
     @classmethod

@@ -5,10 +5,13 @@ from __future__ import annotations
 from sqlalchemy.ext.asyncio import async_sessionmaker
 import jwt
 from uuid import UUID
+from fastapi.responses import JSONResponse
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
+from sqlalchemy import select
 
+from app.db.models import User
 from app.mcp_server import MCP_ORIGIN
-from app.mcp_server.auth import AuthenticationError, McpPrincipal, authenticate_token
+from app.mcp_server.auth import AccountDisabledError, AuthenticationError, McpPrincipal, authenticate_token
 from app.mcp_server.server import create_mcp_server
 from app.mcp_server.tools.daily import current_principal
 
@@ -61,8 +64,17 @@ class PatAuthMiddleware:
                 principal = McpPrincipal(
                     UUID(claims["sub"]), UUID(claims["jti"]), frozenset(claims["scopes"])
                 )
+                async with self.session_factory() as session:
+                    is_active = await session.scalar(select(User.is_active).where(User.id == principal.user_id))
+                if is_active is None:
+                    raise AuthenticationError("Invalid OAuth access token")
+                if not is_active:
+                    raise AccountDisabledError("Account is disabled")
             else:
                 raise AuthenticationError("Missing bearer token")
+        except AccountDisabledError as error:
+            await JSONResponse({"detail": str(error)}, status_code=403)(scope, receive, send)
+            return
         except (AuthenticationError, jwt.PyJWTError, KeyError, ValueError, TypeError):
             host = headers.get(b"host", b"").decode("latin-1").strip()
             proto = headers.get(b"x-forwarded-proto", b"").decode("latin-1").split(",", 1)[0].strip()

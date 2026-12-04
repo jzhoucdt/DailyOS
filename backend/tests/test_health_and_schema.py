@@ -38,7 +38,7 @@ async def test_all_models_create_in_sqlite() -> None:
             table_names = await connection.run_sync(
                 lambda conn: inspect(conn).get_table_names()
             )
-            avatar_keys = await connection.run_sync(
+            user_foreign_keys = await connection.run_sync(
                 lambda conn: inspect(conn).get_foreign_keys("users")
             )
             assert (
@@ -47,10 +47,15 @@ async def test_all_models_create_in_sqlite() -> None:
     finally:
         await engine.dispose()
 
-    assert len(avatar_keys) == 1
-    assert avatar_keys[0]["constrained_columns"] == ["id", "avatar_file_id"]
-    assert avatar_keys[0]["referred_table"] == "attachments"
-    assert avatar_keys[0]["referred_columns"] == ["user_id", "id"]
+    keys_by_table = {key["referred_table"]: key for key in user_foreign_keys}
+    assert set(keys_by_table) == {"attachments", "invite_codes"}
+    avatar_key = keys_by_table["attachments"]
+    assert avatar_key["constrained_columns"] == ["id", "avatar_file_id"]
+    assert avatar_key["referred_columns"] == ["user_id", "id"]
+    invite_key = keys_by_table["invite_codes"]
+    assert invite_key["constrained_columns"] == ["invited_by_code_id"]
+    assert invite_key["referred_columns"] == ["id"]
+    assert invite_key["options"]["ondelete"] == "SET NULL"
     assert set(table_names) == {
         "app_releases",
         "attachments",
@@ -58,6 +63,7 @@ async def test_all_models_create_in_sqlite() -> None:
         "focus_sessions",
         "habit_checkins",
         "habits",
+        "invite_codes",
         "mcp_oauth_grants",
         "mcp_tokens",
         "processed_mutations",
@@ -66,6 +72,7 @@ async def test_all_models_create_in_sqlite() -> None:
         "sms_otp_codes",
         "subtasks",
         "sync_changelog",
+        "system_announcements",
         "tags",
         "task_comments",
         "tasks",

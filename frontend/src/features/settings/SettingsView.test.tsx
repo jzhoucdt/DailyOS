@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   sessions: [] as unknown[],
   pats: [] as unknown[],
   failPats: false,
+  me: undefined as unknown,
   request: vi.fn(),
   revokeSession: vi.fn(),
   appearance: { theme: 'system', applyAppearancePreferences: () => undefined },
@@ -95,7 +96,7 @@ describe('SettingsView', () => {
 
   beforeEach(() => {
     environment.IS_REACT_ACT_ENVIRONMENT = true;
-    Object.assign(mocks, { android: false, desktop: false, permission: 'default', sessions: [], pats: [], failPats: false });
+    Object.assign(mocks, { android: false, desktop: false, permission: 'default', sessions: [], pats: [], failPats: false, me: undefined });
     mocks.request.mockReset();
     mocks.revokeSession.mockReset();
     mocks.request.mockImplementation(async (url: string) => {
@@ -104,6 +105,7 @@ describe('SettingsView', () => {
         if (mocks.failPats) throw new Error('down');
         return mocks.pats;
       }
+      if (url.endsWith('/auth/me')) return mocks.me;
       return undefined;
     });
     setWidth(1024);
@@ -164,6 +166,38 @@ describe('SettingsView', () => {
       await mount();
       expect(entryIds()).toHaveLength(7);
       expect(entry('local')).toBeNull();
+    });
+  });
+
+  describe('admin entry', () => {
+    const user = (isAdmin: boolean) => ({ id: 'u1', phone: null, nickname: null, username: 'tester', email: null, is_admin: isAdmin, is_active: true });
+
+    it('hides the Admin entry for a regular user', async () => {
+      mocks.me = user(false);
+      await mount();
+      expect(entry('admin')).toBeNull();
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      setWidth(500);
+      await mount();
+      expect(entry('admin')).toBeNull();
+    });
+
+    it('hides the Admin entry while the current user is unknown', async () => {
+      mocks.me = undefined;
+      await mount();
+      expect(entry('admin')).toBeNull();
+    });
+
+    it('shows the Admin entry only for an administrator and opens the panel', async () => {
+      mocks.me = user(true);
+      await mount();
+      expect(entry('admin')).not.toBeNull();
+      await click(entry('admin'));
+      expect(container.querySelector('h2')?.textContent).toBe('管理后台');
+      expect(container.textContent).toContain('邀请码管理');
+      expect(container.textContent).toContain('用户与权限');
+      expect(container.textContent).toContain('系统公告 / 维护通知');
     });
   });
 

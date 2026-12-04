@@ -70,6 +70,8 @@ async def get_current_user(
     user = await session.get(User, user_id)
     if user is None:
         raise unauthorized
+    if not user.is_active:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is disabled")
     device.last_active_at = datetime.now(UTC)
     request.state.current_session_id = device.id
     return user

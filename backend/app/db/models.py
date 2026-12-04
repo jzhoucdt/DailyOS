@@ -1,4 +1,4 @@
-from datetime import date, datetime, time
+from datetime import UTC, date, datetime, time
 from typing import Annotated, Any
 from uuid import UUID, uuid4
 
@@ -21,6 +21,7 @@ from sqlalchemy import (
     false,
     func,
     text,
+    true,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -78,11 +79,58 @@ class User(Versioned, Base):
     email: Mapped[str | None] = mapped_column(String(254), unique=True)
     password_hash: Mapped[str | None] = mapped_column(String(255))
     is_admin: Mapped[bool] = mapped_column(server_default=false())
+    is_active: Mapped[bool] = mapped_column(server_default=true())
+    invited_by_code_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("invite_codes.id", ondelete="SET NULL", use_alter=True)
+    )
     nickname: Mapped[str | None] = mapped_column(Text)
     bio: Mapped[str | None] = mapped_column(Text)
     avatar_file_id: Mapped[UUID | None]
     custom_theme: Mapped[dict[str, Any] | None] = mapped_column(JSON_DOCUMENT)
     custom_theme_updated_at: Mapped[datetime | None]
+
+
+class InviteCode(Base):
+    __tablename__ = "invite_codes"
+    __table_args__ = (CheckConstraint("max_uses >= 1", name="max_uses"),)
+
+    id: Mapped[UUIDPrimaryKey]
+    code: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    note: Mapped[str | None] = mapped_column(Text)
+    max_uses: Mapped[int] = mapped_column(server_default=text("1"))
+    used_count: Mapped[int] = mapped_column(server_default=text("0"))
+    expires_at: Mapped[datetime | None]
+    revoked_at: Mapped[datetime | None]
+    created_by: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[CreatedAt] = mapped_column(default=lambda: datetime.now(UTC))
+
+
+class SystemAnnouncement(Base):
+    __tablename__ = "system_announcements"
+    __table_args__ = (
+        CheckConstraint("length(trim(title)) > 0", name="title"),
+        CheckConstraint("length(trim(message)) > 0", name="message"),
+        CheckConstraint("level IN ('info', 'warning', 'maintenance')", name="level"),
+        CheckConstraint(
+            "starts_at IS NULL OR ends_at IS NULL OR ends_at > starts_at",
+            name="time_window",
+        ),
+    )
+
+    id: Mapped[UUIDPrimaryKey]
+    title: Mapped[str] = mapped_column(String(255))
+    message: Mapped[str] = mapped_column(Text)
+    level: Mapped[str] = mapped_column(String(16), server_default=text("'info'"))
+    starts_at: Mapped[datetime | None]
+    ends_at: Mapped[datetime | None]
+    is_active: Mapped[bool] = mapped_column(server_default=true())
+    dismissible: Mapped[bool] = mapped_column(server_default=true())
+    created_by: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[CreatedAt] = mapped_column(default=lambda: datetime.now(UTC))
 
 
 class UserPreference(Versioned, Base):

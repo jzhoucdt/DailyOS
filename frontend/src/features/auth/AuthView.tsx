@@ -6,6 +6,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { apiClient } from '../../runtime';
 import { useAliyunCaptcha, type AliyunConfig } from './useAliyunCaptcha';
 import { Turnstile } from './Turnstile';
+import { AnnouncementBanner } from '../../components/AnnouncementBanner';
+import type { Announcement } from '../../lib/announcements';
 
 const authPath = '/api/v1/auth';
 const field = 'grid min-w-0 gap-1.5 text-xs font-medium text-[color:var(--text-secondary)]';
@@ -24,9 +26,16 @@ function normalizePhone(value: string): string | null {
 }
 
 
+/** `?invite=CODE` from a shared invite link; empty when absent. */
+function readInviteParam(): string {
+  try { return new URLSearchParams(window.location.search).get('invite')?.trim() ?? ''; } catch { return ''; }
+}
+
 interface AuthConfig extends AliyunConfig {
   auth_mode: 'password' | 'sms';
   allow_signup: boolean;
+  signup_mode?: 'closed' | 'invite' | 'open';
+  announcements?: Announcement[];
   provider: 'none' | 'aliyun' | 'turnstile';
   site_key: string;
 }
@@ -46,6 +55,12 @@ const authDetails: Record<string, MessageKey> = {
   'Password login is disabled': 'auth.passwordUnavailable',
   'Invalid username, email or password': 'auth.invalidPassword',
   'Account signup is disabled': 'auth.signupDisabled',
+  'Account is disabled': 'auth.accountDisabled',
+  'An invite code is required': 'auth.inviteRequired',
+  'Invalid invite code': 'auth.inviteInvalid',
+  'Invite code has been revoked': 'auth.inviteRevoked',
+  'Invite code has expired': 'auth.inviteExpired',
+  'Invite code is exhausted': 'auth.inviteExhausted',
   'That username or email is already in use': 'auth.accountExists',
   'Provide a username or email': 'auth.accountIdentifierRequired',
   'Username must be 1–64 letters, numbers, dots, underscores or hyphens': 'auth.usernameRules',
@@ -88,6 +103,7 @@ export function AuthView() {
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [signup, setSignup] = useState(false);
+  const [inviteCode, setInviteCode] = useState(readInviteParam);
   const [busy, setBusy] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [captchaToken, setCaptchaToken] = useState('');
@@ -95,6 +111,9 @@ export function AuthView() {
   const [feedback, setFeedback] = useState<{ error: boolean; message: MessageKey }>();
   const configRequest = useRef<AbortController | undefined>(undefined);
   const sms = config?.auth_mode === 'sms';
+  const signupMode = config?.signup_mode ?? (config?.allow_signup ? 'open' : 'closed');
+  const signupAllowed = signupMode !== 'closed';
+  const inviteRequired = signupMode === 'invite';
   const captchaAction = sms || signup;
   const aliyun = useAliyunCaptcha(captchaAction && config?.provider === 'aliyun' ? config : undefined, async (token) => {
     const ok = await authenticate(sms ? 'send' : 'signup', token);
@@ -119,6 +138,7 @@ export function AuthView() {
     if (!['password', 'sms'].includes(next?.auth_mode)) throw new AuthInputError('auth.serverUnavailable');
     request.signal.throwIfAborted();
     setConfig(next);
+    if (next.signup_mode === 'invite' && readInviteParam()) setSignup(true);
     return next;
   }
 
@@ -137,12 +157,13 @@ export function AuthView() {
       if (smsMode && action === 'login' && !sms) return false;
       const number = smsMode ? normalizePhone(phone) : null;
       if (smsMode && !number) throw new AuthInputError('auth.invalidPhone');
+      if (action === 'signup' && settings.signup_mode === 'invite' && !inviteCode.trim()) throw new AuthInputError('auth.inviteRequired');
       if ((action === 'send' || action === 'signup') && settings.provider !== 'none' && !token) {
         throw new AuthInputError('auth.captchaRequired');
       }
       const endpoint = action === 'send' ? '/sms/send' : action === 'signup' ? '/signup' : smsMode ? '/verify-code' : '/login';
       const credentials = action === 'send' ? { phone: number, captcha_verify_param: token }
-        : action === 'signup' ? { username: username.trim() || undefined, email: email.trim() || undefined, password, captcha_verify_param: token }
+        : action === 'signup' ? { username: username.trim() || undefined, email: email.trim() || undefined, password, captcha_verify_param: token, invite_code: settings.signup_mode === 'invite' ? inviteCode.trim() : undefined }
         : smsMode ? { phone: number, code } : { identifier, password };
       const result = await apiClient.request<LoginResult>(authPath + endpoint, {
         method: 'POST', auth: false, cache: 'no-store',
@@ -198,6 +219,7 @@ export function AuthView() {
 
   return (
     <main className="relative grid min-h-dvh place-items-center bg-[color:var(--surface-inset)] p-4" aria-labelledby="auth-title">
+      {config?.announcements?.length ? <div className="absolute left-4 right-36 top-[max(1rem,env(safe-area-inset-top))] z-10"><AnnouncementBanner announcements={config.announcements} /></div> : null}
       <button type="button" aria-label={t('auth.switchLanguage')} title={t('auth.switchLanguage')}
         className="absolute right-4 top-[max(1rem,env(safe-area-inset-top))] inline-flex items-center gap-1.5 rounded-full border border-[color:var(--border-hairline)] bg-[color:var(--surface)] px-3 py-1.5 text-xs font-medium text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)]"
         onClick={() => { setLanguage(isZh ? 'en-US' : 'zh-CN'); setCaptchaToken(''); }}>
@@ -249,7 +271,11 @@ export function AuthView() {
               <label className={field}><span>{t('auth.email')}</span>
                 <input className={input} type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} />
               </label>
-            </> : <label className={field}><span>{t('auth.usernameOrEmail')}</span>
+              {inviteRequired && <label className={field}><span>{t('auth.inviteCode')}</span>
+                <input className={input} name="invite_code" autoComplete="off" spellCheck={false} autoCapitalize="characters" required placeholder="DAILY-XXXX-XXXX"
+                  value={inviteCode} onChange={(event) => setInviteCode(event.target.value)} />
+              </label>}
+            </> :<label className={field}><span>{t('auth.usernameOrEmail')}</span>
               <input className={input} autoComplete="username" required value={identifier} onChange={(event) => setIdentifier(event.target.value)} />
             </label>}
             <label className={field}><span>{t('auth.password')}</span>
@@ -267,7 +293,7 @@ export function AuthView() {
           <button className={button} type="submit" disabled={busy || aliyun.opening}>
             {busy ? t('auth.working') : signup ? t('auth.signUp') : t('auth.signIn')}
           </button>
-          {!sms && config?.allow_signup && <button type="button" className="text-xs text-[color:var(--text-secondary)]"
+          {!sms && signupAllowed && <button type="button" className="text-xs text-[color:var(--text-secondary)]"
             disabled={busy || aliyun.opening} onClick={() => { setSignup(!signup); setCaptchaToken(''); setFeedback(undefined); }}>
             {signup ? t('auth.backToSignIn') : t('auth.createAccount')}
           </button>}

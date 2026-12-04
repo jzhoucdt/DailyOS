@@ -18,7 +18,8 @@ describe('getVisibleSections (T9)', () => {
     const visible = ids(webNoNotify);
     expect(visible).not.toContain('reminders');
     expect(visible).not.toContain('local');
-    expect(visible).toHaveLength(SECTIONS.length - 2);
+    // reminders, local and the admin-only section are all hidden here.
+    expect(visible).toHaveLength(SECTIONS.length - 3);
   });
 
   it('shows reminders but not local on a web browser that supports notifications', () => {
@@ -34,12 +35,20 @@ describe('getVisibleSections (T9)', () => {
   });
 
   it('shows all shared sections on Android', () => {
-    expect(ids(android)).toEqual(SECTIONS.filter((section) => section.id !== 'local').map((section) => section.id));
+    expect(ids(android)).toEqual(SECTIONS.filter((section) => section.id !== 'local' && section.id !== 'admin').map((section) => section.id));
   });
 
   it('keeps the six sections shared by all environments', () => {
     for (const env of [web, webNoNotify, desktop, android]) {
       expect(ids(env)).toEqual(expect.arrayContaining(['profile', 'sessions', 'tokens', 'appearance', 'navigation', 'about']));
+    }
+  });
+
+  it('shows the admin section only when the user is an administrator', () => {
+    for (const env of [web, webNoNotify, desktop, android]) {
+      expect(ids(env)).not.toContain('admin');
+      expect(ids({ ...env, isAdmin: false })).not.toContain('admin');
+      expect(ids({ ...env, isAdmin: true })).toContain('admin');
     }
   });
 

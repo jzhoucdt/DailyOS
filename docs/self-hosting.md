@@ -14,12 +14,26 @@ curl -fsS http://127.0.0.1:8080/healthz
 
 The CLI prompts for the admin password. Open `http://127.0.0.1:8080` on the host. Compose runs database migrations before the API starts. The `postgres` volume stores the database and the `files` volume stores uploads. Back up PostgreSQL, the uploads, and your deployment secrets together. `docker compose down` stops the stack. Adding `-v` deletes the Compose data volumes.
 
+Set `SIGNUP_MODE` in `.env` to control self-registration.
+
+- `closed` (default) accepts sign-ins for existing accounts. Provision new accounts with `create-user`.
+- `invite` requires a valid invite code for password registration. An administrator can create codes through `POST /api/v1/admin/invites` and share them with intended recipients. SMS sign-in is available to existing accounts when configured.
+- `open` permits self-registration without an invite code.
+
+An explicit `SIGNUP_MODE` takes precedence over `ALLOW_SIGNUP`. With `SIGNUP_MODE` unset, legacy `ALLOW_SIGNUP=true` enables open registration. Apply changes to the deployment environment by recreating the API service.
+
 The HTTP port binds to `127.0.0.1` by default. To connect from another device, run either of these on the same host as Docker and enter the resulting HTTPS origin in **Server URL** on Windows or Android.
 
 - **Tailscale Serve** runs inside your tailnet. Enable HTTPS for the tailnet and run `tailscale serve --bg http://127.0.0.1:8080`. Use the HTTPS URL printed by Tailscale. [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve)
 - **Cloudflare Tunnel** can expose DailyOS at your own hostname. Create a named tunnel and route the public hostname to `http://127.0.0.1:8080` through a `cloudflared` connector on the host. Keep DailyOS password authentication enabled and signup closed for a provisioned deployment. A cloud-hosted MCP client needs to reach OAuth discovery and MCP at this hostname. [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/)
 
 For your own HTTPS proxy, preserve the public `Host` and set `X-Forwarded-Proto: https`. Route requests to the `web` service so the UI, API, WebSocket, OAuth, and MCP share one origin. [MCP setup](mcp-setup.md)
+
+### Connecting AI Clients (3 Scenarios)
+
+- **Local Coding Agents with Shell** (Claude Code, Codex, Cursor, OpenClaw): install the `dailyos` CLI + `skills/dailyos-cli/SKILL.md` — no public domain needed and zero resident MCP schema token overhead.
+- **LAN Pure Chat / Desktop / Mobile MCP Clients** (Cherry Studio, Chatbox, Claude Desktop, mobile MCP apps): **no public domain or HTTPS required**. Point the client directly to `http://<LAN-IP>:<PORT>/mcp/` with `Authorization: Bearer <token>` using a PAT generated in **Settings → MCP access tokens**.
+- **Cloud Web AI** (ChatGPT, Claude.ai, Gemini Web): requires a public HTTPS origin (custom domain, Cloudflare Tunnel, or Tailscale Funnel) + OAuth 2.1, because cloud servers cannot reach private LAN IPs.
 
 ## Mode B (managed PostgreSQL and API replicas)
 

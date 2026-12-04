@@ -78,6 +78,7 @@ export function getSectionSummary(id: SectionId, ctx: SummaryContext): SectionSu
     case 'profile': return { text: ctx.profileName?.trim() || t('settings.summary.noName') };
     case 'sessions': return countSummary(ctx.sessions, (count) => count === 1 ? t('settings.summary.oneDevice', { count }) : t('settings.summary.devices', { count }));
     case 'tokens': return countSummary(ctx.tokens, (count) => count === 1 ? t('settings.summary.oneToken', { count }) : t('settings.summary.tokens', { count }));
+    case 'admin': return { text: t('settings.summary.admin') };
     case 'appearance': {
       const nativeLabel = t(languageLabelKeys[ctx.locale]);
       const language = ctx.language === 'system'
