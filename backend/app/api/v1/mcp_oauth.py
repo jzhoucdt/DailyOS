@@ -253,12 +253,16 @@ async def authorize_post(request: Request):
         if credential.startswith("dos_pat_"):
             pat = await verify_pat(credential, session)
             if pat is not None:
+                if not await session.scalar(select(User.is_active).where(User.id == pat.user_id)):
+                    raise HTTPException(403, "Account is disabled")
                 user_id = pat.user_id
                 scopes = list(pat.scopes_json or [])
                 await session.commit()
         if user_id is None and identifier:
             user = await authenticate_password(session, identifier, credential)
             if user is not None:
+                if not user.is_active:
+                    raise HTTPException(403, "Account is disabled")
                 user_id = user.id
     if user_id is None:
         display = client_claims.get("client_name", "MCP 客户端") if client_claims else "MCP 客户端"
@@ -317,8 +321,14 @@ async def _persist_grant(
     refresh_jti: str, expires_at: datetime,
 ) -> None:
     async with session_factory() as session:
+        owner_id = UUID(user_id)
+        is_active = await session.scalar(select(User.is_active).where(User.id == owner_id))
+        if is_active is None:
+            raise ValueError("Invalid authorization code subject")
+        if not is_active:
+            raise HTTPException(403, "Account is disabled")
         session.add(McpOAuthGrant(
-            user_id=UUID(user_id), refresh_jti=refresh_jti, client_id=client_id,
+            user_id=owner_id, refresh_jti=refresh_jti, client_id=client_id,
             scopes_json=scopes, expires_at=expires_at,
         ))
         await session.commit()
@@ -394,6 +404,8 @@ async def token(request: Request):
                     raise ValueError("Unknown or replayed refresh token")
                 if str(grant.user_id) != claims["sub"]:
                     raise ValueError("Refresh token subject mismatch")
+                if not await session.scalar(select(User.is_active).where(User.id == grant.user_id)):
+                    raise HTTPException(403, "Account is disabled")
             tokens, new_refresh_jti, expires_at = _issue_tokens(
                 request, claims["sub"], claims.get("client_id", ""), claims["scopes"]
             )

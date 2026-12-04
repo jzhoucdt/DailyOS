@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app.core.config import Settings
 from app.core.security import decode_access_token
-from app.db.models import DeviceSession
+from app.db.models import DeviceSession, User
 from app.ws.hub import hub
 
 router = APIRouter()
@@ -24,16 +24,16 @@ async def websocket_endpoint(websocket: WebSocket, token: str):
         await websocket.close(code=4401)
         return
     async with websocket.app.state.session_factory() as db:
-        device = await db.scalar(
-            select(DeviceSession).where(
+        is_active = await db.scalar(
+            select(User.is_active).join(DeviceSession, DeviceSession.user_id == User.id).where(
                 DeviceSession.id == session_id,
                 DeviceSession.user_id == user_id,
                 DeviceSession.revoked_at.is_(None),
                 DeviceSession.expires_at > datetime.now(timezone.utc),
             )
         )
-        if device is None:
-            await websocket.close(code=4401)
+        if is_active is not True:
+            await websocket.close(code=4403 if is_active is False else 4401)
             return
     await hub.connect(user_id, websocket)
     try:

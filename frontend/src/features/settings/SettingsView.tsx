@@ -12,6 +12,8 @@ import { SettingsMenu } from './components/SettingsMenu';
 import { SlideIn } from './components/SlideIn';
 import { getVisibleSections, groupSections } from './nav/settingsNav';
 import { useSettingsNav, type SettingsNavigation } from './nav/useSettingsNav';
+import { isDemoMode } from '../../demo/demoMode';
+import { useCurrentUser } from './admin/useCurrentUser';
 import { useSecurityData } from './security/useSecurityData';
 import { useKeepAliveStatus } from './sections/keepAlive';
 import type { SettingsEnv } from './sections';
@@ -30,7 +32,9 @@ export function SettingsView({ avatarUrl, avatarCustom, onChangeAvatar, navigati
   const isAndroid = isAndroidCapacitor();
   const isDesktop = isTauri();
   const notifySupported = isAndroid || webTaskReminderPermission() !== 'unsupported';
-  const env = useMemo<SettingsEnv>(() => ({ isDesktop, isAndroid, notifySupported }), [isDesktop, isAndroid, notifySupported]);
+  const currentUser = useCurrentUser();
+  const isAdmin = !isDemoMode() && currentUser?.is_admin === true;
+  const env = useMemo<SettingsEnv>(() => ({ isDesktop, isAndroid, notifySupported, isAdmin }), [isDesktop, isAndroid, notifySupported, isAdmin]);
   const visible = useMemo(() => getVisibleSections(env), [env]);
   const groups = groupSections(visible);
   const ids = useMemo(() => visible.map((section) => section.id), [visible]);
@@ -42,7 +46,7 @@ export function SettingsView({ avatarUrl, avatarCustom, onChangeAvatar, navigati
   useEffect(() => { void refreshProfile().catch(() => undefined); }, []);
 
   const detail = nav.selected && (
-    <SettingsDetailPanel id={nav.selected} env={env} isWide={nav.isWide} notify={setFeedback} security={security} keepAlive={keepAlive}
+    <SettingsDetailPanel id={nav.selected} env={env} isWide={nav.isWide} notify={setFeedback} security={security} keepAlive={keepAlive} currentUser={currentUser}
       avatarUrl={avatarUrl} avatarCustom={avatarCustom} onChangeAvatar={onChangeAvatar}
       onBack={nav.back} onUpdateFound={setUpdateVersion} />
   );

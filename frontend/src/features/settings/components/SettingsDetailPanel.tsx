@@ -1,7 +1,9 @@
 import type { SettingsResult } from '../common';
 import { getSectionMeta, type SectionId, type SettingsEnv } from '../sections';
 import type { SecurityData } from '../security/useSecurityData';
+import type { AuthUser } from '../admin/useCurrentUser';
 import { AboutSection } from '../sections/AboutSection';
+import { AdminSection } from '../sections/AdminSection';
 import { AppearanceSection } from '../sections/AppearanceSection';
 import type { KeepAliveApi } from '../sections/keepAlive';
 import { LocalSection } from '../sections/LocalSection';
@@ -19,6 +21,7 @@ export interface DetailProps {
   notify: SettingsResult;
   security: SecurityData;
   keepAlive: KeepAliveApi;
+  currentUser?: AuthUser;
   avatarUrl: string;
   avatarCustom: boolean;
   onChangeAvatar: (file: File) => Promise<void>;
@@ -32,6 +35,7 @@ function renderSection(props: DetailProps) {
     case 'profile': return <ProfileSection notify={notify} avatarUrl={props.avatarUrl} avatarCustom={props.avatarCustom} onChangeAvatar={props.onChangeAvatar} />;
     case 'sessions': return <SessionsSection data={security} notify={notify} />;
     case 'tokens': return <TokensSection data={security} notify={notify} />;
+    case 'admin': return env.isAdmin ? <AdminSection notify={notify} currentUser={props.currentUser} /> : null;
     case 'appearance': return <AppearanceSection notify={notify} />;
     case 'navigation': return <NavigationSection notify={notify} />;
     case 'reminders': return <RemindersSection env={env} notify={notify} keepAlive={keepAlive} />;

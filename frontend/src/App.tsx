@@ -35,6 +35,8 @@ import { isTauri, sendNativeToast } from './native/tauriBridge';
 import { APP_VERSION, checkLatestRelease, compareSemver, detectUpdatePlatform, dismissUpdate, downloadAndInstallUpdate, isUpdateDismissed, type ReleaseInfo } from './lib/appUpdater';
 import { deliverWebTaskReminder } from './native/webNotifications';
 import { VersionHintBanner } from './components/VersionHintBanner';
+import { AnnouncementBanner } from './components/AnnouncementBanner';
+import { useActiveAnnouncements } from './lib/useActiveAnnouncements';
 import { ReminderLayer } from './components/ReminderLayer';
 import { useFlipList } from './lib/useFlipList';
 import { apiClient, db, deleteEntity, refreshPreferences, refreshProfile, saveProfile, startNativeWorkspace, syncEngine, syncPendingPreferences, updatePreferences, useEntities, usePreferences, useUserId } from './runtime';
@@ -130,6 +132,7 @@ function Workspace({ inDemoShell }: { inDemoShell: boolean }) {
   const focus = useFocusSession();
   const isFocusRunning = focus.active?.status === 'running';
   const syncStatus = useSyncStatus(userId);
+  const announcements = useActiveAnnouncements();
   const userName = profile?.nickname?.trim() || t('app.friend');
   const dataAvatar = preferences.avatarDataUrl || readLocalAvatar(userId) || undefined;
   const serverAvatar = avatar && avatar.fileId === profile?.avatarFileId ? avatar.url : undefined;
@@ -858,6 +861,7 @@ function Workspace({ inDemoShell }: { inDemoShell: boolean }) {
     <div className={`${inDemoShell ? 'min-h-0 flex-1' : 'h-dvh md:h-screen'} w-full overflow-hidden flex flex-col bg-[color:var(--canvas)] text-[color:var(--text-primary)] transition-colors duration-200`}>
       <a href="#workspace" onClick={(event) => { event.preventDefault(); document.getElementById('workspace')?.focus(); }}
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[80] focus:rounded-xl focus:bg-white focus:p-2 focus:text-[color:var(--text-primary)]">{t('app.nav.skip')}</a>
+      {announcements.length > 0 && <div className={`shrink-0 px-3 pt-2 ${isMobile && !inDemoShell ? 'pt-[max(0.5rem,env(safe-area-inset-top))]' : ''}`}><AnnouncementBanner announcements={announcements} /></div>}
       {isMobile ? mobileView : desktopView}
       {isMobile && <MobileNavDrawer open={mobileDrawerOpen} onClose={() => setMobileDrawerOpen(false)}
         userName={userName} avatarUrl={userAvatar} avatarCustom={isCustomAvatar} onOpenSettings={() => setActiveTab('settings')}

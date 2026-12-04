@@ -12,7 +12,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import McpToken
+from app.db.models import McpToken, User
 
 TOKEN_PATTERN = re.compile(r"^dos_pat_([A-Za-z0-9]{1,32})_([A-Za-z0-9_-]+)$")
 
@@ -26,6 +26,10 @@ class McpPrincipal:
 
 class AuthenticationError(Exception):
     """Raised when the supplied personal access token is unusable."""
+
+
+class AccountDisabledError(AuthenticationError):
+    """Raised when a credential belongs to a disabled account."""
 
 
 class ScopeError(Exception):
@@ -67,6 +71,8 @@ async def authenticate_token(
         if expires_at <= now:
             raise AuthenticationError("Expired token")
 
+    if not await session.scalar(select(User.is_active).where(User.id == found.user_id)):
+        raise AccountDisabledError("Account is disabled")
     principal = McpPrincipal(found.user_id, found.id, frozenset(found.scopes_json or []))
     last_used = found.last_used_at
     if last_used is not None and last_used.tzinfo is None:

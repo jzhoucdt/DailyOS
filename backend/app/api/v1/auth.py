@@ -18,15 +18,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import APP_VERSION
 from app.api.deps import get_current_user
+from app.api.v1.announcements import AnnouncementResponse, get_active_announcements
+from app.core.config import SignupMode
 from app.core.security import (
-    create_access_token,
     as_utc,
+    create_access_token,
     hash_otp,
     make_refresh_token,
     refresh_token_hash,
     safe_hash_equals,
 )
-from app.db.models import DeviceSession, McpToken, SmsOtpCode, User
+from app.db.models import DeviceSession, InviteCode, McpToken, SmsOtpCode, User
 from app.db.session import get_session
 
 from app.services.accounts import authenticate_password, create_account, seed_projects
@@ -74,6 +76,43 @@ class SignupRequest(BaseModel):
     device_name: str = "DailyOS"
     platform: str = "unknown"
     client_id: str | None = Field(default=None, max_length=128)
+    invite_code: str | None = None
+
+
+class AuthUserResponse(BaseModel):
+    id: UUID
+    phone: str | None
+    nickname: str | None
+    username: str | None
+    email: str | None
+    is_admin: bool
+    is_active: bool
+
+    @classmethod
+    def from_user(cls, user: User) -> AuthUserResponse:
+        return cls(
+            id=user.id,
+            phone=user.phone_e164,
+            nickname=user.nickname,
+            username=user.username,
+            email=user.email,
+            is_admin=user.is_admin,
+            is_active=user.is_active,
+        )
+
+
+class AuthConfigResponse(BaseModel):
+    auth_mode: Literal["password", "sms"]
+    allow_signup: bool
+    provider: Literal["none", "aliyun", "turnstile"]
+    enabled: bool
+    prefix: str
+    scene_id: str
+    region: str
+    site_key: str
+    version: str
+    signup_mode: SignupMode
+    announcements: list[AnnouncementResponse]
 
 
 ThemeKey = Literal[
@@ -115,10 +154,12 @@ def _request_ip(request: Request) -> str | None:
     return request.client.host if request.client else None
 
 
-async def _get_or_create_user(session: AsyncSession, phone: str) -> User:
+async def _get_or_create_user(session: AsyncSession, phone: str, *, allow_create: bool) -> User:
     user = await session.scalar(select(User).where(User.phone_e164 == phone))
     if user is not None:
         return user
+    if not allow_create:
+        raise HTTPException(400, "Invalid verification code")
 
     insert = postgres_insert if session.get_bind().dialect.name == "postgresql" else sqlite_insert
     user = await session.scalar(
@@ -143,6 +184,9 @@ async def _new_login_session(
     client_id: str | None,
 ) -> dict:
     await acquire_user_sync_lock(session, user.id)
+    await session.refresh(user, ["is_active"])
+    if not user.is_active:
+        raise HTTPException(403, "Account is disabled")
     now = datetime.now(UTC)
     if client_id is not None:
         await session.execute(update(DeviceSession).where(
@@ -175,13 +219,23 @@ async def _new_login_session(
         "token_type": "bearer",
         "expires_in": 900,
         "session_id": str(device.id),
-        "user": {"id": str(user.id), "phone": user.phone_e164, "nickname": user.nickname, "username": user.username, "email": user.email, "is_admin": user.is_admin},
+        "user": AuthUserResponse.from_user(user),
     }
 
 
 @router.get("/config")
-async def auth_config(request: Request) -> dict:
-    return {**await captcha_config(request), "version": APP_VERSION}
+async def auth_config(request: Request, session: AsyncSession = Depends(get_session)) -> AuthConfigResponse:
+    return AuthConfigResponse(
+        **await captcha_config(request),
+        version=APP_VERSION,
+        signup_mode=request.app.state.settings.signup_mode,
+        announcements=await get_active_announcements(session),
+    )
+
+
+@router.get("/me")
+async def auth_me(user: User = Depends(get_current_user)) -> AuthUserResponse:
+    return AuthUserResponse.from_user(user)
 
 
 @router.get("/captcha/config", include_in_schema=False)
@@ -189,7 +243,7 @@ async def captcha_config(request: Request) -> dict:
     settings = request.app.state.settings
     return {
         "auth_mode": settings.auth_mode,
-        "allow_signup": settings.allow_signup,
+        "allow_signup": settings.signup_mode == "open",
         "provider": settings.captcha_provider,
         "enabled": settings.captcha_provider != "none",
         "prefix": settings.aliyun_captcha_prefix,
@@ -224,7 +278,7 @@ async def _check_captcha(request: Request, token: str | None) -> None:
 
 
 async def _sms_allowed(session: AsyncSession, settings, phone: str) -> bool:
-    return settings.allow_signup or await session.scalar(select(User.id).where(User.phone_e164 == phone)) is not None
+    return settings.signup_mode == "open" or await session.scalar(select(User.id).where(User.phone_e164 == phone)) is not None
 
 
 @router.post("/sms/send")
@@ -333,7 +387,7 @@ async def verify_code(
     if consume_result.rowcount != 1:
         await session.rollback()
         raise HTTPException(status_code=400, detail="Invalid or expired verification code")
-    user = await _get_or_create_user(session, phone)
+    user = await _get_or_create_user(session, phone, allow_create=settings.signup_mode == "open")
     # `_new_login_session` commits OTP consumption and session together.
     return await _new_login_session(
         request, session, user, payload.device_name, payload.platform, _request_ip(request), payload.client_id,
@@ -354,24 +408,58 @@ async def password_login(
     )
 
 
+async def _consume_invite(session: AsyncSession, code: str) -> UUID:
+    now = datetime.now(UTC)
+    result = await session.execute(
+        update(InviteCode)
+        .where(
+            InviteCode.code == code,
+            InviteCode.revoked_at.is_(None),
+            (InviteCode.expires_at.is_(None)) | (InviteCode.expires_at > now),
+            InviteCode.used_count < InviteCode.max_uses,
+        )
+        .values(used_count=InviteCode.used_count + 1)
+        .execution_options(synchronize_session=False)
+    )
+    invite = await session.scalar(select(InviteCode).where(InviteCode.code == code))
+    if result.rowcount == 1 and invite is not None:
+        return invite.id
+    if invite is None:
+        raise HTTPException(400, "Invalid invite code")
+    if invite.revoked_at is not None:
+        raise HTTPException(400, "Invite code has been revoked")
+    if invite.expires_at is not None and as_utc(invite.expires_at) <= now:
+        raise HTTPException(400, "Invite code has expired")
+    if invite.used_count >= invite.max_uses:
+        raise HTTPException(400, "Invite code is exhausted")
+    raise HTTPException(400, "Invalid invite code")
+
+
+@router.post("/register", status_code=201)
 @router.post("/signup", status_code=201)
 async def signup(
     payload: SignupRequest, request: Request, session: AsyncSession = Depends(get_session),
-) -> dict:
+) -> AuthUserResponse:
     settings = request.app.state.settings
-    if settings.auth_mode != "password" or not settings.allow_signup:
+    if settings.auth_mode != "password" or settings.signup_mode == "closed":
         raise HTTPException(403, "Account signup is disabled")
+    code = (payload.invite_code or "").strip().upper()
+    if settings.signup_mode == "invite" and not code:
+        raise HTTPException(400, "An invite code is required")
     await _check_captcha(request, payload.captcha_verify_param)
     try:
-        user = await create_account(session, username=payload.username, email=payload.email, password=payload.password)
-        user_id = str(user.id)
-        await session.commit()
+        async with session.begin():
+            invite_id = await _consume_invite(session, code) if settings.signup_mode == "invite" else None
+            user = await create_account(
+                session, username=payload.username, email=payload.email, password=payload.password,
+            )
+            user.invited_by_code_id = invite_id
+            response = AuthUserResponse.from_user(user)
     except ValueError as error:
         raise HTTPException(422, str(error)) from None
     except IntegrityError:
-        await session.rollback()
         raise HTTPException(409, "That username or email is already in use") from None
-    return {"id": user_id}
+    return response
 
 
 @router.get("/theme")
@@ -421,6 +509,8 @@ async def refresh(
     device = await session.scalar(select(DeviceSession).where(token_filter).with_for_update())
     if device is None or device.revoked_at is not None or as_utc(device.expires_at) <= now:
         raise HTTPException(status_code=401, detail="Invalid refresh token")
+    if not await session.scalar(select(User.is_active).where(User.id == user_id)):
+        raise HTTPException(403, "Account is disabled")
     if device.used_at is not None:
         if device.rotated_to_id and now - as_utc(device.used_at) <= timedelta(seconds=10):
             successor = await session.get(DeviceSession, device.rotated_to_id)

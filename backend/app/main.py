@@ -6,6 +6,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app import APP_VERSION
+from app.api.v1.admin import router as admin_router
+from app.api.v1.announcements import router as announcements_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.files import avatar_router, router as files_router
 from app.api.v1.focus import router as focus_router
@@ -40,6 +42,8 @@ class McpRootPathMiddleware:
 
 for router in (
     auth_router,
+    admin_router,
+    announcements_router,
     projects_router,
     tags_router,
     tasks_router,

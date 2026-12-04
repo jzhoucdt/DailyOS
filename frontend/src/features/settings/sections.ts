@@ -1,8 +1,8 @@
 import { t } from '../../i18n';
-import { Bell, Info, KeyRound, LayoutList, Monitor, Smartphone, Sun, UserRound, type LucideIcon } from 'lucide-react';
+import { Bell, Info, KeyRound, LayoutList, Monitor, ShieldCheck, Smartphone, Sun, UserRound, type LucideIcon } from 'lucide-react';
 
 export type SectionId =
-  | 'profile' | 'sessions' | 'tokens'
+  | 'profile' | 'sessions' | 'tokens' | 'admin'
   | 'appearance' | 'navigation'
   | 'reminders' | 'local'
   | 'about';
@@ -13,6 +13,8 @@ export interface SettingsEnv {
   isDesktop: boolean;
   isAndroid: boolean;
   notifySupported: boolean;
+  /** True only for a signed-in administrator outside demo mode; gates the Admin section. */
+  isAdmin?: boolean;
 }
 
 export interface SectionMeta {
@@ -38,6 +40,7 @@ export const SECTIONS: SectionMeta[] = [
   { id: 'profile', get title() { return t('settings.sections.profile'); }, get caption() { return t('settings.sections.profileCaption'); }, group: 'account', icon: UserRound, visible: everywhere },
   { id: 'sessions', get title() { return t('settings.sections.sessions'); }, get caption() { return t('settings.sections.sessionsCaption'); }, group: 'account', icon: Monitor, visible: everywhere },
   { id: 'tokens', get title() { return t('settings.sections.tokens'); }, get caption() { return t('settings.sections.tokensCaption'); }, group: 'account', icon: KeyRound, visible: everywhere },
+  { id: 'admin', get title() { return t('settings.sections.admin'); }, get caption() { return t('settings.sections.adminCaption'); }, group: 'account', icon: ShieldCheck, visible: (env) => env.isAdmin === true },
   { id: 'appearance', get title() { return t('settings.sections.appearance'); }, get caption() { return t('settings.sections.appearanceCaption'); }, group: 'preferences', icon: Sun, visible: everywhere },
   { id: 'navigation', get title() { return t('settings.sections.navigation'); }, get caption() { return t('settings.sections.navigationCaption'); }, group: 'preferences', icon: LayoutList, visible: everywhere },
   {

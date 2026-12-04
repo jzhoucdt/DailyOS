@@ -52,7 +52,12 @@ def test_captcha_config_disabled_and_enabled(tmp_path):
 
         config = client.get("/api/v1/auth/config")
         assert config.status_code == 200
-        assert config.json() == {**response.json(), "version": "0.1.15"}
+        assert config.json() == {
+            **response.json(),
+            "version": "0.1.15",
+            "signup_mode": "closed",
+            "announcements": [],
+        }
 
     with _client(
         tmp_path / "enabled",
@@ -173,7 +178,9 @@ def test_login_replaces_client_session_after_rotation(tmp_path):
             "username": "another", "password": "test-password", **metadata,
         })
         assert signup.status_code == 201, signup.text
-        assert set(signup.json()) == {"id"}
+        assert set(signup.json()) == {
+            "id", "phone", "nickname", "username", "email", "is_admin", "is_active",
+        }
         first, _ = _login(client, identifier="another", **metadata)
         rotated = client.post("/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]})
         assert rotated.status_code == 200, rotated.text
