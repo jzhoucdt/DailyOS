@@ -1,4 +1,5 @@
 import { Globe } from 'lucide-react';
+import { isDemoMode } from '../../demo/demoMode';
 import { useI18n, type MessageKey } from '../../i18n';
 import { ApiError } from '../../lib/apiClient';
 import { getAuthDevice, getClientId } from '../../lib/authDevice';
@@ -35,6 +36,7 @@ interface AuthConfig extends AliyunConfig {
   auth_mode: 'password' | 'sms';
   allow_signup: boolean;
   signup_mode?: 'closed' | 'invite' | 'open';
+  needs_setup?: boolean;
   announcements?: Announcement[];
   provider: 'none' | 'aliyun' | 'turnstile';
   site_key: string;
@@ -101,6 +103,7 @@ export function AuthView() {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [code, setCode] = useState('');
   const [signup, setSignup] = useState(false);
   const [inviteCode, setInviteCode] = useState(readInviteParam);
@@ -111,10 +114,11 @@ export function AuthView() {
   const [feedback, setFeedback] = useState<{ error: boolean; message: MessageKey }>();
   const configRequest = useRef<AbortController | undefined>(undefined);
   const sms = config?.auth_mode === 'sms';
+  const setup = config?.needs_setup === true && !isDemoMode();
   const signupMode = config?.signup_mode ?? (config?.allow_signup ? 'open' : 'closed');
   const signupAllowed = signupMode !== 'closed';
   const inviteRequired = signupMode === 'invite';
-  const captchaAction = sms || signup;
+  const captchaAction = !setup && (sms || signup);
   const aliyun = useAliyunCaptcha(captchaAction && config?.provider === 'aliyun' ? config : undefined, async (token) => {
     const ok = await authenticate(sms ? 'send' : 'signup', token);
     return { captchaResult: ok, bizResult: ok };
@@ -194,8 +198,40 @@ export function AuthView() {
     }
   }
 
+  async function setupAdmin() {
+    setBusy(true);
+    setFeedback(undefined);
+    try {
+      if (!config) await connect(server);
+      if (!username.trim() && !email.trim()) throw new AuthInputError('auth.accountIdentifierRequired');
+      if (password.length < 8 || password.length > 1024) throw new AuthInputError('auth.passwordLength');
+      if (password !== confirmPassword) throw new AuthInputError('auth.passwordMismatch');
+      const result = await apiClient.request<LoginResult>(authPath + '/setup', {
+        method: 'POST', auth: false, cache: 'no-store',
+        json: { username: username.trim() || undefined, email: email.trim() || undefined, password, ...getAuthDevice(), client_id: getClientId() },
+      });
+      if (!result?.access_token || !result.refresh_token || !result.user?.id) throw new AuthInputError('auth.credentialsMissing');
+      apiClient.setTokens({ accessToken: result.access_token, refreshToken: result.refresh_token, userId: result.user.id });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 403) {
+        // Another admin finished setup first: fall back to the normal sign-in form.
+        setPassword('');
+        setConfirmPassword('');
+        setIdentifier(username.trim() || email.trim());
+        try { await connect(server); } catch { setConfig((current) => current && { ...current, needs_setup: false }); }
+        setFeedback({ error: false, message: 'auth.setupAlreadyDone' });
+      } else setFeedback({ error: true, message: authErrorKey(error) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (setup) {
+      await setupAdmin();
+      return;
+    }
     if (signup && aliyun.enabled) {
       const error = await aliyun.open();
       if (error) setFeedback({ error: true, message: error });
@@ -230,6 +266,10 @@ export function AuthView() {
           <img src={`${import.meta.env.BASE_URL}icons/dailyos-logo.svg`} alt="" className="size-11 rounded-2xl shadow-sm" />
           <h1 id="auth-title" className="text-22 font-semibold text-[color:var(--text-primary)]">DailyOS</h1>
         </header>
+        {setup && <div className="-mt-2 mb-5 grid gap-1.5">
+          <h2 className="text-base font-semibold text-[color:var(--text-primary)]">{t('auth.setupTitle')}</h2>
+          <p className="text-xs leading-relaxed text-[color:var(--text-secondary)]">{t('auth.setupSubtitle')}</p>
+        </div>}
         <form className="grid gap-3.5" onSubmit={(event) => void submit(event)}>
           <label className={field}>
             <span>{t('auth.serverAddress')}</span>
@@ -250,7 +290,20 @@ export function AuthView() {
                 });
               }} />
           </label>
-          {sms ? <>
+          {setup ? <>
+            <label className={field}><span>{t('auth.username')}</span>
+              <input className={input} name="username" autoComplete="username" required value={username} onChange={(event) => setUsername(event.target.value)} />
+            </label>
+            <label className={field}><span>{t('auth.email')}</span>
+              <input className={input} name="email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+            </label>
+            <label className={field}><span>{t('auth.password')}</span>
+              <input className={input} name="password" type="password" required minLength={8} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} />
+            </label>
+            <label className={field}><span>{t('auth.confirmPassword')}</span>
+              <input className={input} name="confirm_password" type="password" required minLength={8} autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} />
+            </label>
+          </> : sms ? <>
             <label className={field}><span>{t('auth.phone')}</span>
               <input className={input} type="tel" autoComplete="tel" required value={phone} onChange={(event) => setPhone(event.target.value)} />
             </label>
@@ -291,9 +344,9 @@ export function AuthView() {
           {feedback && <p className={'text-xs ' + (feedback.error ? 'text-[color:var(--priority-high)]' : 'text-[color:var(--text-secondary)]')}
             role={feedback.error ? 'alert' : 'status'}>{t(feedback.message)}</p>}
           <button className={button} type="submit" disabled={busy || aliyun.opening}>
-            {busy ? t('auth.working') : signup ? t('auth.signUp') : t('auth.signIn')}
+            {busy ? t('auth.working') : setup ? t('auth.setupSubmit') : signup ? t('auth.signUp') : t('auth.signIn')}
           </button>
-          {!sms && signupAllowed && <button type="button" className="text-xs text-[color:var(--text-secondary)]"
+          {!setup && !sms && signupAllowed && <button type="button" className="text-xs text-[color:var(--text-secondary)]"
             disabled={busy || aliyun.opening} onClick={() => { setSignup(!signup); setCaptchaToken(''); setFeedback(undefined); }}>
             {signup ? t('auth.backToSignIn') : t('auth.createAccount')}
           </button>}

@@ -6,6 +6,7 @@ import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { cloudflareAnalytics } from './vite.analytics.ts';
 import { demoHtmlMeta } from './vite.demoMeta.ts';
+import { legacyCssCompat } from './vite.cssCompat.ts';
 import { inlineThemeBoot } from './vite.themeBoot.ts';
 
 function offlineShell(): Plugin {
@@ -40,7 +41,7 @@ function offlineShell(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), inlineThemeBoot(), demoHtmlMeta(), cloudflareAnalytics(), offlineShell()],
+  plugins: [react(), tailwindcss(), inlineThemeBoot(), demoHtmlMeta(), cloudflareAnalytics(), legacyCssCompat(), offlineShell()],
   build: {
     target: ['es2020', 'chrome83'],
     cssTarget: 'chrome83',

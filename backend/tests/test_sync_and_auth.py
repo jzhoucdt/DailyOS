@@ -57,6 +57,7 @@ def test_captcha_config_disabled_and_enabled(tmp_path):
             "version": "0.1.15",
             "signup_mode": "closed",
             "announcements": [],
+            "needs_setup": False,
         }
 
     with _client(

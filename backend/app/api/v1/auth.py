@@ -10,7 +10,7 @@ import jwt
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import AwareDatetime, BaseModel, Field
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
@@ -68,14 +68,17 @@ class PasswordLoginRequest(BaseModel):
     client_id: str | None = Field(default=None, max_length=128)
 
 
-class SignupRequest(BaseModel):
+class SetupRequest(BaseModel):
     username: str | None = None
     email: str | None = None
     password: str = Field(min_length=8, max_length=1024)
-    captcha_verify_param: str | None = None
     device_name: str = "DailyOS"
     platform: str = "unknown"
     client_id: str | None = Field(default=None, max_length=128)
+
+
+class SignupRequest(SetupRequest):
+    captcha_verify_param: str | None = None
     invite_code: str | None = None
 
 
@@ -113,6 +116,7 @@ class AuthConfigResponse(BaseModel):
     version: str
     signup_mode: SignupMode
     announcements: list[AnnouncementResponse]
+    needs_setup: bool
 
 
 ThemeKey = Literal[
@@ -223,6 +227,16 @@ async def _new_login_session(
     }
 
 
+async def _needs_setup(session: AsyncSession) -> bool:
+    return not await session.scalar(select(select(User.id).exists()))
+
+
+async def _require_initial_setup(session: AsyncSession = Depends(get_session)) -> None:
+    async with session.begin():
+        if not await _needs_setup(session):
+            raise HTTPException(403, "Initial setup already completed")
+
+
 @router.get("/config")
 async def auth_config(request: Request, session: AsyncSession = Depends(get_session)) -> AuthConfigResponse:
     return AuthConfigResponse(
@@ -230,6 +244,7 @@ async def auth_config(request: Request, session: AsyncSession = Depends(get_sess
         version=APP_VERSION,
         signup_mode=request.app.state.settings.signup_mode,
         announcements=await get_active_announcements(session),
+        needs_setup=await _needs_setup(session),
     )
 
 
@@ -403,6 +418,31 @@ async def password_login(
     user = await authenticate_password(session, payload.identifier, payload.password)
     if user is None:
         raise HTTPException(401, "Invalid username, email or password")
+    return await _new_login_session(
+        request, session, user, payload.device_name, payload.platform, _request_ip(request), payload.client_id,
+    )
+
+
+@router.post("/setup", dependencies=[Depends(_require_initial_setup)])
+async def setup(
+    payload: SetupRequest, request: Request, session: AsyncSession = Depends(get_session),
+) -> dict:
+    # Serialize the empty-table check with other setups and all user inserts, including the CLI.
+    if session.get_bind().dialect.name == "sqlite":
+        await session.execute(text("BEGIN IMMEDIATE"))
+    else:
+        await session.execute(text("LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE"))
+    if not await _needs_setup(session):
+        raise HTTPException(403, "Initial setup already completed")
+
+    try:
+        user = await create_account(
+            session, username=payload.username, email=payload.email, password=payload.password, is_admin=True,
+        )
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+
+    # Commit the account, its default projects and the login session together.
     return await _new_login_session(
         request, session, user, payload.device_name, payload.platform, _request_ip(request), payload.client_id,
     )

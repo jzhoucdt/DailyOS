@@ -83,7 +83,8 @@ function startApp(root: HTMLElement) {
 }
 
 if (isDemoMode()) {
-  void prepareDemoWorkspace().then(() => startApp(root), () => {
+  void prepareDemoWorkspace().then(() => startApp(root), (error: unknown) => {
+    console.error('DailyOS demo bootstrap failed:', error);
     const message = document.createElement('p');
     message.setAttribute('role', 'alert');
     message.textContent = getLocale() === 'zh-CN'

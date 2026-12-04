@@ -183,7 +183,7 @@ function profileRoute(state: DemoState, method: string, body: JsonRecord): Respo
 
 function authRoute(state: DemoState, path: string, method: string, body: JsonRecord): Response {
   if (method === 'GET' && ['/config', '/captcha/config'].includes(path)) {
-    return json({ auth_mode: 'password', allow_signup: false, signup_mode: 'closed', announcements: [], provider: 'none', site_key: '', version: APP_VERSION });
+    return json({ auth_mode: 'password', allow_signup: false, signup_mode: 'closed', needs_setup: false, announcements: [], provider: 'none', site_key: '', version: APP_VERSION });
   }
   if (method === 'POST' && ['/login', '/verify-code', '/refresh'].includes(path)) {
     const profile = state.entities.userProfile[0];
@@ -319,8 +319,9 @@ export const demoFetch: typeof globalThis.fetch = async (input, init) => {
     return upload(request, generation, path.endsWith('/avatar'));
   }
   let body: JsonRecord = {};
-  if (request.body !== null) {
-    try { body = asRecord(await request.json()); } catch { return failure(422, 'Expected JSON data'); }
+  // Request.body is undefined before Chrome 105, so decide from the method and read the text instead.
+  if (method !== 'GET' && method !== 'HEAD') {
+    try { const text = await request.text(); if (text) body = asRecord(JSON.parse(text)); } catch { return failure(422, 'Expected JSON data'); }
   }
   const state = currentGeneration(generation, signal);
   if (method === 'GET' && path === '/api/v1/sync/snapshot') return snapshot(state);

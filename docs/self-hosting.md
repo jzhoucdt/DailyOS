@@ -8,11 +8,20 @@ Install Docker Engine or Docker Desktop with Compose v2. From the repository roo
 cp .env.example .env
 # Edit .env before starting.
 docker compose up -d --build --wait
-docker compose exec api python -m app.cli create-user --username admin --admin
 curl -fsS http://127.0.0.1:8080/healthz
 ```
 
-The CLI prompts for the admin password. Open `http://127.0.0.1:8080` on the host. Compose runs database migrations before the API starts. The `postgres` volume stores the database and the `files` volume stores uploads. Back up PostgreSQL, the uploads, and your deployment secrets together. `docker compose down` stops the stack. Adding `-v` deletes the Compose data volumes.
+Compose runs database migrations before the API starts. The `postgres` volume stores the database and the `files` volume stores uploads. Back up PostgreSQL, the uploads, and your deployment secrets together. `docker compose down` stops the stack. Adding `-v` deletes the Compose data volumes.
+
+### Create the first administrator
+
+With password sign-in and a frontend release that includes the first-run wizard, open `http://127.0.0.1:8080` on the host. On a fresh database, the first visitor can create the administrator directly in the browser by entering a username and password. The wizard signs them in immediately. This works even with `SIGNUP_MODE=closed`. As soon as any user exists, including an account provisioned through the CLI, setup closes automatically. Complete setup before exposing a fresh deployment to other users.
+
+You can also create the first administrator from the API container. The command prompts for the admin password.
+
+```sh
+docker compose exec api python -m app.cli create-user --username admin --admin
+```
 
 Set `SIGNUP_MODE` in `.env` to control self-registration.
 
@@ -45,6 +54,8 @@ For your own HTTPS proxy, preserve the public `Host` and set `X-Forwarded-Proto:
    docker compose up -d --build --wait --scale db=0 --scale api=2
    docker compose ps
    ```
+
+4. On a fresh database, create the first administrator from the web origin or with the CLI. [First-run setup](#create-the-first-administrator)
 
 For a multi-host deployment, route the public web origin to your API replicas through a load balancer that supports WebSocket upgrades and forwards the public host and scheme. Keep the API and stateless MCP transport on each replica. WebSocket notifications are local to a replica. Clients connected elsewhere catch up through periodic sync pulls. Size the database connection budget for up to 30 connections per API replica, plus migration and operational connections.
 

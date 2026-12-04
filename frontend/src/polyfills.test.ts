@@ -128,6 +128,25 @@ describe('polyfills', () => {
     expect(() => clone({ fn: () => 1 })).toThrow();
   });
 
+  it('installs AbortSignal.prototype.throwIfAborted when missing', () => {
+    hide(AbortSignal.prototype, 'throwIfAborted');
+    applyPolyfills();
+    const live = new AbortController();
+    expect(() => (live.signal as any).throwIfAborted()).not.toThrow();
+    const reason = new Error('stop');
+    live.abort(reason);
+    expect(() => (live.signal as any).throwIfAborted()).toThrow(reason);
+  });
+
+  it('installs Response.json when missing', async () => {
+    hide(Response, 'json');
+    applyPolyfills();
+    const response = (Response as any).json({ ok: true }, { status: 201 });
+    expect(response.status).toBe(201);
+    expect(response.headers.get('content-type')).toBe('application/json');
+    expect(await response.json()).toEqual({ ok: true });
+  });
+
   it('installs String.prototype.replaceAll when missing', () => {
     hide(String.prototype, 'replaceAll');
     applyPolyfills();

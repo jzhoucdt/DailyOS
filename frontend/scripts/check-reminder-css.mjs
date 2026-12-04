@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
 const assetsDir = fileURLToPath(new URL('../dist-tauri/assets', import.meta.url));
-const required = ['.p-4{', '.bg-white{', '.grid-cols-2{'];
+const required = ['.p-4', '.bg-white', '.grid-cols-2'];
+// Cascade-layer unwrapping appends `:not(#\#)` specificity guards after each utility selector.
+const selectorPattern = (selector) => new RegExp(selector.replace(/[.]/g, '\\.') + '(?::not\\(#\\\\#\\))*\\{');
 
 let files;
 try {
@@ -27,7 +29,8 @@ const bundles = files.map((name) => {
 
 let failed = false;
 for (const selector of required) {
-  const hits = bundles.filter((bundle) => bundle.css.includes(selector));
+  const pattern = selectorPattern(selector);
+  const hits = bundles.filter((bundle) => pattern.test(bundle.css));
   if (hits.length === 0) {
     failed = true;
     console.error(`MISSING ${selector} in every dist-tauri CSS bundle`);

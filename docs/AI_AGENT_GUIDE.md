@@ -7,7 +7,7 @@ Use this guide when helping a user deploy DailyOS or connect an AI agent through
 Check Docker and Compose with `docker info` and `docker compose version`. Inspect the host's network using the remote access quick reference below. Use those results when asking the user the four deployment questions, and wait for their answers before deploying.
 
 1. **Who should be able to register?** Configure `SIGNUP_MODE` (`closed` | `invite` | `open`, default `closed`; legacy `ALLOW_SIGNUP=true` still maps to `open` when `SIGNUP_MODE` is unset):
-   - **`closed`** (personal / single-user): create the first admin via CLI or register once on a private endpoint, then keep `SIGNUP_MODE=closed`. Existing accounts can still sign in.
+   - **`closed`** (personal / single-user): use the first-run browser wizard or the CLI to create the initial admin. Existing accounts can sign in. Use the CLI to provision additional accounts.
    - **`invite`** (family / small team / beta): require an invite code (`DAILY-XXXX-XXXX` or `/?invite=...` link) created by an administrator in **Settings → Admin**.
    - **`open`** (public self-signup): allow anyone to register freely.
 2. **Where should clients connect from? (Zero-Barrier MCP Ladder)** Present these four tiers so the user knows they do **not** need a custom domain or cloud account just to get started:
@@ -47,11 +47,13 @@ Choose one of these four immediately usable remote-access setups based on what t
 
 ## Deploy and Verify
 
-For Docker, follow the public repository's [self-hosting guide](https://github.com/jzhoucdt/DailyOS/blob/main/docs/self-hosting.md). Generate separate random values for `POSTGRES_PASSWORD` and `JWT_SECRET`, set the agreed `ALLOW_SIGNUP` value in the Compose `.env`, and start the stack with `docker compose up -d --build --wait`. The default Compose Web origin is `http://localhost:8080`. Use that origin for local Web, MCP, and CLI verification, or use the configured public HTTPS origin for remote access.
+For Docker, generate separate random values for `POSTGRES_PASSWORD` and `JWT_SECRET`, set the agreed `SIGNUP_MODE` in the Compose `.env`, and start the stack with `docker compose up -d --build --wait`. The default Compose Web origin is `http://localhost:8080`. Use that origin for local Web, MCP, and CLI verification, or use the configured public HTTPS origin for remote access. [Self-hosting guide](self-hosting.md)
 
-Use the chosen release's deployment instructions and environment examples. Set `DATABASE_URL`, `JWT_SECRET`, and `ALLOW_SIGNUP` in the backend service environment or `backend/.env` when running from source. Set `CORS_ORIGINS` to the exact allowed Web and native WebView origins when those clients use a separate origin.
+Use the chosen release's deployment instructions and environment examples. Set `DATABASE_URL`, `JWT_SECRET`, and `SIGNUP_MODE` in the backend service environment or `backend/.env` when running from source. Set `CORS_ORIGINS` to the exact allowed Web and native WebView origins when those clients use a separate origin.
 
-For username or email sign-in, set `AUTH_MODE=password`. With registration disabled, create the initial account on the API host using `python -m app.cli create-user --username admin --email admin@example.com --admin`. For SMS sign-in, set `AUTH_MODE=sms` and configure the provider credentials, sign name, and template code from the release's environment example. With registration disabled, create existing SMS accounts using the CLI's `--phone` option.
+For username or email sign-in, set `AUTH_MODE=password`. With a frontend release that includes the first-run wizard, have the user open the Web origin on a fresh database and create the initial administrator in the browser. The wizard signs in the new administrator immediately, including with `SIGNUP_MODE=closed`. The backend automatically closes setup as soon as any user exists. Complete first-run setup before exposing a fresh deployment to other users.
+
+The CLI fallback is `python -m app.cli create-user --username admin --admin` on the API host. In Docker Compose, run `docker compose exec api python -m app.cli create-user --username admin --admin`. For SMS sign-in, set `AUTH_MODE=sms` and configure the provider credentials, sign name, and template code from the release's environment example. To provision an SMS account with registration disabled, use the CLI's `--phone` option.
 
 For a localhost trial from source, install Python 3.12 or later and a Node.js release supported by the frontend's `package.json`. Set `DATABASE_URL=sqlite+aiosqlite:///./dailyos.db` and `CORS_ORIGINS=http://localhost:5173` in `backend/.env`, along with the signing secret and signup setting. Run the backend in one terminal from the checkout root.
 
@@ -72,7 +74,7 @@ npm run dev -- --host localhost --port 5173 --strictPort
 
 For a persistent installation, use a durable database and back it up before upgrades. Run the release's Alembic migrations before starting the new API. For a same-origin Web deployment, serve the frontend build over HTTPS and forward API routes and the sync WebSocket at `/ws` to the backend. For a remote MCP deployment, forward `/mcp/`, `/.well-known/*`, and `/oauth/*`. Preserve the original public host and scheme at the proxy so OAuth discovery uses the same origin as the client. Keep the database listener private.
 
-Verify `GET /api/v1/healthz` and confirm that `GET /api/v1/auth/config` reports the chosen `allow_signup` value. Sign in, create a clearly named test task, and confirm the same account can see it on a second device for a multi-device deployment. Check WebSocket connectivity and confirm that changes sync after a client reconnects.
+Verify `GET /api/v1/healthz` and confirm that `GET /api/v1/auth/config` reports the chosen `signup_mode`. On a fresh database, check that `needs_setup` is `true` before creating the first account and `false` afterward. Once signed in, create a clearly named test task and confirm the same account can see it on a second device for a multi-device deployment. Check WebSocket connectivity and confirm that changes sync after a client reconnects.
 
 Verify MCP tool discovery and CLI authentication using `dailyos status --json` after configuring the connection below. Once the server is up and these checks pass, proactively offer to download the installers. Use the user's language.
 

@@ -102,6 +102,20 @@ export function replaceAllPolyfill(this: string, searchValue: string | RegExp, r
   return str.replace(new RegExp(escaped, 'g'), replaceValue as any);
 }
 
+/** AbortSignal.prototype.throwIfAborted arrived in Chrome 100. */
+export function throwIfAbortedPolyfill(this: AbortSignal): void {
+  if (this.aborted) throw (this as { reason?: unknown }).reason ?? new DOMException('This operation was aborted', 'AbortError');
+}
+
+/** The static Response.json() arrived in Chrome 105. */
+export function responseJsonPolyfill(data: unknown, init: ResponseInit = {}): Response {
+  const body = JSON.stringify(data);
+  if (body === undefined) throw new TypeError('The data is not JSON serializable');
+  const headers = new Headers(init.headers);
+  if (!headers.has('content-type')) headers.set('content-type', 'application/json');
+  return new Response(body, { ...init, headers });
+}
+
 export function applyPolyfills(): void {
   const g = globalThis as any;
   if (typeof (Object as any).hasOwn !== 'function') define(Object, 'hasOwn', hasOwnPolyfill);
@@ -112,6 +126,10 @@ export function applyPolyfills(): void {
   }
   if (typeof g.structuredClone !== 'function') define(g, 'structuredClone', structuredClonePolyfill);
   if (typeof (String.prototype as any).replaceAll !== 'function') define(String.prototype, 'replaceAll', replaceAllPolyfill);
+  if (typeof g.AbortSignal === 'function' && typeof g.AbortSignal.prototype.throwIfAborted !== 'function') {
+    define(g.AbortSignal.prototype, 'throwIfAborted', throwIfAbortedPolyfill);
+  }
+  if (typeof g.Response === 'function' && typeof g.Response.json !== 'function') define(g.Response, 'json', responseJsonPolyfill);
 }
 
 applyPolyfills();
