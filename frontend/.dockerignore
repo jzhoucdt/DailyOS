@@ -4,6 +4,8 @@
 !tsconfig.json
 !vite.config.ts
 !vite.analytics.ts
+!vite.cssCompat.ts
+!vite.cssFallbacks.ts
 !vite.demoMeta.ts
 !index.html
 !nginx.conf
