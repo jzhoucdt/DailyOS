@@ -206,7 +206,7 @@ npm run lint
 npm test
 ```
 
-[GNU AGPL-3.0](LICENSE) · [参与贡献](CONTRIBUTING.md) · [安全](SECURITY.md) · [更新日志](CHANGELOG.md)
+[GNU AGPL-3.0](LICENSE) · [第三方开源声明](THIRD_PARTY_NOTICES.md) · [参与贡献](CONTRIBUTING.md) · [安全](SECURITY.md) · [更新日志](CHANGELOG.md)
 
 ## 赞助与致谢
 
