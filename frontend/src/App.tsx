@@ -18,6 +18,8 @@ import { TaskDetailDrawer } from './components/TaskDetailDrawer';
 import { TaskWorkspaceLayout, useTaskWorkspaceViewport } from './components/TaskWorkspaceLayout';
 import { TasksView } from './components/TasksView';
 import { AuthView } from './features/auth/AuthView';
+import { OidcCallbackFeedback } from './features/auth/OidcCallbackFeedback';
+import { useOidcCallback } from './features/auth/useOidcCallback';
 import { isDemoMode } from './demo/demoMode';
 import { FloatingFocusPill } from './features/focus/FloatingFocusPill';
 import { useFocusSession } from './features/focus/useFocusSession';
@@ -990,8 +992,14 @@ function Workspace({ inDemoShell }: { inDemoShell: boolean }) {
 export default function App({ inDemoShell = false }: { inDemoShell?: boolean }) {
   const authenticated = useSyncExternalStore(subscribeSession, getAuthenticated, () => '');
   const userId = useUserId();
+  const oidc = useOidcCallback();
   useEffect(() => startNativeWorkspace(userId), [authenticated, userId]);
-  const content = authenticated ? <Workspace key={authenticated} inDemoShell={inDemoShell} /> : <AuthView />;
+  const content = authenticated ? <>
+    <Workspace key={authenticated} inDemoShell={inDemoShell} />
+    {oidc.error && <div className="fixed right-4 top-4 z-[75] max-w-sm rounded-xl border border-[color:var(--border-hairline)] bg-[color:var(--surface)] p-3 shadow-sm">
+      <OidcCallbackFeedback error={oidc.error} />
+    </div>}
+  </> : <AuthView oidcError={oidc.error} oidcPending={oidc.pending} />;
   return inDemoShell ? content : <ThemeProvider>{content}</ThemeProvider>;
 }
 

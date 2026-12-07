@@ -133,6 +133,30 @@ class SystemAnnouncement(Base):
     created_at: Mapped[CreatedAt] = mapped_column(default=lambda: datetime.now(UTC))
 
 
+class UserIdentity(Base):
+    __tablename__ = "user_identities"
+    __table_args__ = (
+        UniqueConstraint("provider", "subject", name="uq_user_identities_provider_subject"),
+    )
+
+    id: Mapped[UUIDPrimaryKey]
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    provider: Mapped[str] = mapped_column(String(255))
+    subject: Mapped[str] = mapped_column(String(255))
+    email: Mapped[str | None] = mapped_column(String(255))
+    created_at: Mapped[CreatedAt]
+
+
+class OIDCExchangeCode(Base):
+    __tablename__ = "oidc_exchange_codes"
+
+    code_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    expires_at: Mapped[datetime] = mapped_column(index=True)
+
+
 class UserPreference(Versioned, Base):
     __tablename__ = "user_preferences"
 

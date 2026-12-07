@@ -15,6 +15,7 @@ from app.api.v1.files import avatar_router, router as files_router
 from app.api.v1.focus import router as focus_router
 from app.api.v1.habits import router as habits_router
 from app.api.v1.mcp_oauth import router as mcp_oauth_router
+from app.api.v1.oidc import router as oidc_router
 from app.api.v1.preferences import router as preferences_router
 from app.api.v1.projects import router as projects_router
 from app.api.v1.releases import router as releases_router
@@ -44,6 +45,7 @@ class McpRootPathMiddleware:
 
 for router in (
     auth_router,
+    oidc_router,
     calendar_sync_router,
     admin_router,
     announcements_router,

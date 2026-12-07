@@ -79,4 +79,6 @@ async def test_all_models_create_in_sqlite() -> None:
         "tasks",
         "user_preferences",
         "users",
+        "user_identities",
+        "oidc_exchange_codes",
     }

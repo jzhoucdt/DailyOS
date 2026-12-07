@@ -9,16 +9,13 @@ import { useAliyunCaptcha, type AliyunConfig } from './useAliyunCaptcha';
 import { Turnstile } from './Turnstile';
 import { AnnouncementBanner } from '../../components/AnnouncementBanner';
 import type { Announcement } from '../../lib/announcements';
+import { AuthCredentialsError, storeAuthSession, type LoginResult } from './authSession';
+import { OidcSignIn } from './OidcSignIn';
+import { OidcCallbackFeedback } from './OidcCallbackFeedback';
 
 const authPath = '/api/v1/auth';
 const field = 'grid min-w-0 gap-1.5 text-xs font-medium text-[color:var(--text-secondary)]';
 const input = 'h-10 w-full min-w-0 px-3.5 rounded-xl bg-[color:var(--surface-inset)] border border-[color:var(--border-hairline)] text-13 font-normal text-[color:var(--text-primary)] placeholder:text-[color:var(--text-muted)] focus:outline-none focus:border-[color:var(--accent)] transition-colors';
-
-interface LoginResult {
-  access_token: string;
-  refresh_token: string;
-  user: { id: string };
-}
 
 function normalizePhone(value: string): string | null {
   const number = value.trim().replace(/[\s()-]/g, '');
@@ -78,6 +75,7 @@ class AuthInputError extends Error {
 
 function authErrorKey(error: unknown): MessageKey {
   if (error instanceof AuthInputError) return error.key;
+  if (error instanceof AuthCredentialsError) return 'auth.credentialsMissing';
   if (error instanceof ApiError) {
     const { body } = error;
     const detail = typeof body === 'string' ? body : body && typeof body === 'object' && 'detail' in body ? body.detail : undefined;
@@ -94,7 +92,7 @@ function authErrorKey(error: unknown): MessageKey {
 
 const button = 'h-10 rounded-xl px-3 bg-[color:var(--accent)] text-[color:var(--on-accent)] text-xs font-medium hover:opacity-90 disabled:opacity-40';
 
-export function AuthView() {
+export function AuthView({ oidcError, oidcPending = false }: { oidcError?: MessageKey; oidcPending?: boolean }) {
   const { isZh, setLanguage, t } = useI18n();
   const [server, setServer] = useState(() => apiClient.getConfiguredBaseUrl() || (apiClient.isNative() ? '' : window.location.origin));
   const [config, setConfig] = useState<AuthConfig>();
@@ -182,8 +180,8 @@ export function AuthView() {
         setPassword('');
         setFeedback({ error: false, message: 'auth.accountCreated' });
       } else {
-        if (!result?.access_token || !result.refresh_token || !result.user?.id) throw new AuthInputError('auth.credentialsMissing');
-        apiClient.setTokens({ accessToken: result.access_token, refreshToken: result.refresh_token, userId: result.user.id });
+        if (!result?.user?.id) throw new AuthCredentialsError();
+        storeAuthSession(result);
       }
       return true;
     } catch (error) {
@@ -210,8 +208,8 @@ export function AuthView() {
         method: 'POST', auth: false, cache: 'no-store',
         json: { username: username.trim() || undefined, email: email.trim() || undefined, password, ...getAuthDevice(), client_id: getClientId() },
       });
-      if (!result?.access_token || !result.refresh_token || !result.user?.id) throw new AuthInputError('auth.credentialsMissing');
-      apiClient.setTokens({ accessToken: result.access_token, refreshToken: result.refresh_token, userId: result.user.id });
+      if (!result?.user?.id) throw new AuthCredentialsError();
+      storeAuthSession(result);
     } catch (error) {
       if (error instanceof ApiError && error.status === 403) {
         // Another admin finished setup first: fall back to the normal sign-in form.
@@ -228,6 +226,7 @@ export function AuthView() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (oidcPending) return;
     if (setup) {
       await setupAdmin();
       return;
@@ -271,6 +270,7 @@ export function AuthView() {
           <p className="text-xs leading-relaxed text-[color:var(--text-secondary)]">{t('auth.setupSubtitle')}</p>
         </div>}
         <form className="grid gap-3.5" onSubmit={(event) => void submit(event)}>
+          <OidcCallbackFeedback error={oidcError} pending={oidcPending} />
           <label className={field}>
             <span>{t('auth.serverAddress')}</span>
             <input className={input} inputMode="url" autoComplete="url" spellCheck={false} autoCapitalize="none"
@@ -343,13 +343,14 @@ export function AuthView() {
           {captchaAction && config?.provider === 'turnstile' && <Turnstile key={captchaReset} siteKey={config.site_key} onToken={setCaptchaToken} />}
           {feedback && <p className={'text-xs ' + (feedback.error ? 'text-[color:var(--priority-high)]' : 'text-[color:var(--text-secondary)]')}
             role={feedback.error ? 'alert' : 'status'}>{t(feedback.message)}</p>}
-          <button className={button} type="submit" disabled={busy || aliyun.opening}>
+          <button className={button} type="submit" disabled={busy || aliyun.opening || oidcPending}>
             {busy ? t('auth.working') : setup ? t('auth.setupSubmit') : signup ? t('auth.signUp') : t('auth.signIn')}
           </button>
           {!setup && !sms && signupAllowed && <button type="button" className="text-xs text-[color:var(--text-secondary)]"
             disabled={busy || aliyun.opening} onClick={() => { setSignup(!signup); setCaptchaToken(''); setFeedback(undefined); }}>
             {signup ? t('auth.backToSignIn') : t('auth.createAccount')}
           </button>}
+          {config && !setup && <OidcSignIn server={server} inviteCode={inviteCode} disabled={busy || aliyun.opening || oidcPending} />}
         </form>
       </section>
     </main>

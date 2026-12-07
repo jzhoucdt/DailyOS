@@ -51,6 +51,13 @@ class Settings(DatabaseSettings, CorsSettings):
     signup_mode: SignupMode = "closed"
     allow_signup: bool = False
 
+    oidc_issuer_url: str = ""
+    oidc_client_id: str = ""
+    oidc_client_secret: str = Field(default="", repr=False)
+    oidc_display_name: str = "SSO"
+    oidc_scopes: str = "openid email profile"
+    oidc_redirect_uri: str = ""
+
     aliyun_sms_access_key_id: str = ""
     aliyun_sms_access_key_secret: SecretStr = SecretStr("")
     aliyun_sms_sign_name: str = ""

@@ -76,4 +76,11 @@ describe('DailyOS translations', () => {
       expect(names(enUS[key]), key).toEqual(names(zhCN[key]));
     }
   });
+
+  it('interpolates the configured single sign-on provider name in both languages', () => {
+    useI18nStore.getState().setLanguage('en-US');
+    expect(t('auth.oidcSignIn', { display_name: 'Team Login' })).toBe('Sign in with Team Login');
+    useI18nStore.getState().setLanguage('zh-CN');
+    expect(t('auth.oidcSignIn', { display_name: 'Team Login' })).toBe('使用 Team Login 登录');
+  });
 });
