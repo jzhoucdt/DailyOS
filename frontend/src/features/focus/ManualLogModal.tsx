@@ -28,8 +28,23 @@ const field = 'w-full rounded-xl bg-[color:var(--surface-inset)] border border-[
 export function ManualLogModal({ tasks, habits, initialTarget, busy, onClose, onSubmit }: Props) {
   const { t } = useI18n();
   const [date, setDate] = useState(currentDate());
-  const [start, setStart] = useState('09:00');
-  const [end, setEnd] = useState('09:25');
+
+  // Compute default times dynamically: [now - 25 min, now] clamped to 00:00
+  const computeDefaults = () => {
+    const now = new Date();
+    const endMs = now.getTime();
+    const startMs = Math.max(endMs - 25 * 60 * 1000, Date.parse(`${currentDate()}T00:00:00`));
+    const start = new Date(startMs);
+    const end = new Date(endMs);
+    return {
+      start: `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`,
+      end: `${String(end.getHours()).padStart(2, '0')}:${String(end.getMinutes()).padStart(2, '0')}`,
+    };
+  };
+
+  const defaults = computeDefaults();
+  const [start, setStart] = useState(defaults.start);
+  const [end, setEnd] = useState(defaults.end);
   const [target, setTarget] = useState<FocusTarget>(initialTarget);
   const [note, setNote] = useState('');
   const [picking, setPicking] = useState(false);

@@ -1,5 +1,5 @@
 import { useI18n } from '../../i18n';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link2, Trash2, X } from 'lucide-react';
 import type { Habit, Task } from '../../types';
 import type { FocusSession } from '../../types/domain';
@@ -25,27 +25,31 @@ export function FocusRecordModal({ session, target, tasks, habits, busy, onClose
   const [picking, setPicking] = useState(false);
   const range = sessionClockRange(session);
   const title = target?.kind === 'task' ? tasks.find((task) => task.id === target.id)?.title
-    : target?.kind === 'habit' ? habits.find((habit) => habit.id === target.id)?.name : undefined;
-
-  useEffect(() => {
-    const key = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
-    document.addEventListener('keydown', key);
-    return () => document.removeEventListener('keydown', key);
-  }, [onClose]);
+    : target?.kind === 'habit' ? habits.find((habit) => habit.id === habit.id)?.name : undefined;
 
   const dirty = note.trim() !== (session.note ?? '').trim();
-  const close = async () => {
+
+  const closeRef = useRef<(() => Promise<void>) | undefined>(undefined);
+  closeRef.current = async () => {
     if (dirty && !await onSaveNote(note.trim())) return;
     onClose();
   };
 
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') void closeRef.current?.();
+    };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, []);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30 dark:bg-black/50" onMouseDown={(event) => { if (event.target === event.currentTarget) void close(); }}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30 dark:bg-black/50" onMouseDown={(event) => { if (event.target === event.currentTarget) void closeRef.current?.(); }}>
       <div role="dialog" aria-modal="true" aria-label={t('views.focus.history')}
         className="relative w-full max-w-md rounded-2xl bg-[color:var(--surface)] border border-[color:var(--border-hairline)] shadow-[var(--card-shadow)] p-5 animate-fade-in">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-sm font-semibold text-[color:var(--text-primary)]">{t('views.focus.history')}</h2>
-          <button type="button" onClick={() => void close()} aria-label={t('views.common.close')} className="p-1 rounded-lg text-[color:var(--text-secondary)] hover:bg-[color:var(--surface-hover)]"><X className="w-4 h-4" /></button>
+          <button type="button" onClick={() => void closeRef.current?.()} aria-label={t('views.common.close')} className="p-1 rounded-lg text-[color:var(--text-secondary)] hover:bg-[color:var(--surface-hover)]"><X className="w-4 h-4" /></button>
         </div>
 
         <div className="relative flex items-center justify-between gap-2">
