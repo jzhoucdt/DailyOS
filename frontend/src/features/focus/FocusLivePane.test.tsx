@@ -174,4 +174,145 @@ describe('FocusLivePane timeline rendering', () => {
     expect(liveBlock.className).toContain('flex');
     expect(liveBlock.className).toContain('items-center');
   });
+
+  it('should align red now-line with bottom edge of running block (short duration)', async () => {
+    // Session started 2 minutes ago (less than MIN_BLOCK_HEIGHT)
+    const now = new Date(2026, 11, 7, 14, 20, 0).getTime();
+    const shortSession = {
+      ...mockSession,
+      startedAt: new Date(now - 2 * 60 * 1000).toISOString(),
+      status: 'running' as const,
+      actualSeconds: 120,
+    };
+
+    await act(async () => {
+      root.render(
+        <FocusLivePane
+          session={shortSession as FocusSession}
+          now={now}
+          tasks={[]}
+          sessions={[shortSession as FocusSession]}
+          habits={[]}
+          habitLinks={{}}
+          note=""
+          onNoteChange={() => {}}
+          onOpen={() => {}}
+        />
+      );
+    });
+
+    const liveBlock = container.querySelector('[data-testid="live-block"]') as HTMLElement;
+    const nowLine = container.querySelector('[data-testid="now-line"]') as HTMLElement;
+
+    expect(liveBlock).toBeTruthy();
+    expect(nowLine).toBeTruthy();
+
+    const liveBlockTop = parseFloat(liveBlock.style.top);
+    const liveBlockHeight = parseFloat(liveBlock.style.height);
+    const nowLineTop = parseFloat(nowLine.style.top);
+
+    // Verify height is MIN_BLOCK_HEIGHT (24px)
+    expect(liveBlockHeight).toBe(24);
+
+    // Verify bottom edge of block aligns with now-line
+    expect(liveBlockTop + liveBlockHeight).toBeCloseTo(nowLineTop, 5);
+  });
+
+  it('should align red now-line with bottom edge of running block (normal duration)', async () => {
+    // Session started 45 minutes ago (greater than MIN_BLOCK_HEIGHT)
+    const now = new Date(2026, 11, 7, 14, 45, 0).getTime();
+    const longSession = {
+      ...mockSession,
+      startedAt: new Date(now - 45 * 60 * 1000).toISOString(),
+      status: 'running' as const,
+      actualSeconds: 2700,
+    };
+
+    await act(async () => {
+      root.render(
+        <FocusLivePane
+          session={longSession as FocusSession}
+          now={now}
+          tasks={[]}
+          sessions={[longSession as FocusSession]}
+          habits={[]}
+          habitLinks={{}}
+          note=""
+          onNoteChange={() => {}}
+          onOpen={() => {}}
+        />
+      );
+    });
+
+    const liveBlock = container.querySelector('[data-testid="live-block"]') as HTMLElement;
+    const nowLine = container.querySelector('[data-testid="now-line"]') as HTMLElement;
+
+    expect(liveBlock).toBeTruthy();
+    expect(nowLine).toBeTruthy();
+
+    const liveBlockTop = parseFloat(liveBlock.style.top);
+    const liveBlockHeight = parseFloat(liveBlock.style.height);
+    const nowLineTop = parseFloat(nowLine.style.top);
+
+    // Verify height is greater than MIN_BLOCK_HEIGHT
+    expect(liveBlockHeight).toBeGreaterThan(24);
+
+    // Verify bottom edge of block aligns with now-line
+    expect(liveBlockTop + liveBlockHeight).toBeCloseTo(nowLineTop, 5);
+  });
+
+  it('should preserve scroll position after re-render with time advance', async () => {
+    let now = new Date(2026, 11, 7, 14, 20, 0).getTime();
+    const runningSession = {
+      ...mockSession,
+      startedAt: new Date(now - 10 * 60 * 1000).toISOString(),
+      status: 'running' as const,
+      actualSeconds: 600,
+    };
+
+    await act(async () => {
+      root.render(
+        <FocusLivePane
+          session={runningSession as FocusSession}
+          now={now}
+          tasks={[]}
+          sessions={[runningSession as FocusSession]}
+          habits={[]}
+          habitLinks={{}}
+          note=""
+          onNoteChange={() => {}}
+          onOpen={() => {}}
+        />
+      );
+    });
+
+    const scrollContainer = container.querySelector('[data-testid="timeline-scroll"]') as HTMLElement;
+    expect(scrollContainer).toBeTruthy();
+
+    // Simulate user scrolling
+    scrollContainer.scrollTop = 42;
+
+    // Advance time by 3 minutes
+    now += 3 * 60 * 1000;
+    runningSession.actualSeconds += 180;
+
+    await act(async () => {
+      root.render(
+        <FocusLivePane
+          session={runningSession as FocusSession}
+          now={now}
+          tasks={[]}
+          sessions={[runningSession as FocusSession]}
+          habits={[]}
+          habitLinks={{}}
+          note=""
+          onNoteChange={() => {}}
+          onOpen={() => {}}
+        />
+      );
+    });
+
+    // Verify scroll position is preserved
+    expect(scrollContainer.scrollTop).toBe(42);
+  });
 });

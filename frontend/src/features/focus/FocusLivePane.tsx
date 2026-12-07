@@ -1,3 +1,4 @@
+import React from 'react';
 import { useI18n } from '../../i18n';
 import type { Task, Habit } from '../../types';
 import type { FocusSession } from '../../types/domain';
@@ -94,6 +95,9 @@ export function FocusLivePane({ session, now, tasks, sessions, habits, habitLink
 
   const top = (minute: number) => (minute / 60 - startHour) * HOUR_HEIGHT;
 
+  // Compute nowY once for both the now-line and live block alignment
+  const nowY = top(nowMinute);
+
   // Fix paused-state drift: anchor block to real start, not nowMinute - elapsedMinutes
   const sessionEndMs = session.status === 'paused'
     ? Date.parse(session.startedAt) + session.actualSeconds * 1000
@@ -107,16 +111,37 @@ export function FocusLivePane({ session, now, tasks, sessions, habits, habitLink
     ? Math.max(startHour * 60, new Date(sessionEndMs).getHours() * 60 + new Date(sessionEndMs).getMinutes() + new Date(sessionEndMs).getSeconds() / 60)
     : nowMinute;
 
+  // Calculate live block position to ensure bottom edge aligns with nowY when running
+  let liveBlockTop: number;
+  let liveBlockHeight: number;
+  if (session.status === 'running') {
+    const rawTop = top(blockStart);
+    if (nowY - rawTop >= MIN_BLOCK_HEIGHT) {
+      liveBlockTop = rawTop;
+      liveBlockHeight = nowY - rawTop;
+    } else {
+      liveBlockHeight = MIN_BLOCK_HEIGHT;
+      liveBlockTop = Math.max(0, nowY - MIN_BLOCK_HEIGHT);
+    }
+  } else {
+    // Paused: anchor to real start/end interval
+    liveBlockTop = top(blockStart);
+    liveBlockHeight = Math.max(MIN_BLOCK_HEIGHT, top(blockEnd) - top(blockStart));
+  }
+
   // Filter visible tasks and sessions based on the dynamic hour range
   const visibleTasks = scheduledTasks.filter(({ minute }) => minute >= startHour * 60 && minute < endHour * 60);
 
-  // Auto-scroll to show now line, with 2 hours margin above
-  const scrollContainerRef = (el: HTMLDivElement | null) => {
-    if (el) {
-      const scrollTarget = Math.max(0, top(nowMinute) - HOUR_HEIGHT * 2);
-      el.scrollTop = scrollTarget;
+  // Auto-scroll to show now line, with 2 hours margin above (only on initial mount)
+  const scrollContainerRef = React.useRef<HTMLDivElement | null>(null);
+  const hasInitialScrolledRef = React.useRef(false);
+  React.useEffect(() => {
+    if (!hasInitialScrolledRef.current && scrollContainerRef.current) {
+      const scrollTarget = Math.max(0, nowY - HOUR_HEIGHT * 2);
+      scrollContainerRef.current.scrollTop = scrollTarget;
+      hasInitialScrolledRef.current = true;
     }
-  };
+  }, []);
 
   return (
     <div className="flex flex-col gap-6 min-w-0">
@@ -124,6 +149,7 @@ export function FocusLivePane({ session, now, tasks, sessions, habits, habitLink
         <h2 className="text-sm font-semibold text-[color:var(--text-primary)] mb-3">{t('views.focus.todayTimeline')}</h2>
         <div
           ref={scrollContainerRef}
+          data-testid="timeline-scroll"
           className="relative rounded-2xl bg-[color:var(--surface)] border border-[color:var(--border-hairline)] overflow-y-auto"
           style={{ height: viewportHeight }}>
           <div style={{ height: timelineHeight, position: 'relative' }}>
@@ -159,14 +185,14 @@ export function FocusLivePane({ session, now, tasks, sessions, habits, habitLink
             <div data-testid="live-block"
               className="absolute right-4 w-[calc(50%-18px)] rounded-lg px-2.5 py-1 text-xs font-medium overflow-hidden flex items-center justify-between gap-1 bg-[color:color-mix(in_srgb,var(--accent)_20%,transparent)] dark:bg-[color:color-mix(in_srgb,var(--accent)_25%,transparent)] border border-[color:color-mix(in_srgb,var(--accent)_40%,transparent)] dark:border-[color:color-mix(in_srgb,var(--accent)_40%,transparent)] text-[color:var(--accent)]"
               style={{
-                top: top(blockStart),
+                top: liveBlockTop,
                 minHeight: MIN_BLOCK_HEIGHT,
-                height: Math.max(MIN_BLOCK_HEIGHT, top(blockEnd) - top(blockStart))
+                height: liveBlockHeight
               }}>
               <span className="truncate">{session.status === 'paused' ? t('views.focus.paused') : t('views.focus.focusing')}</span>
             </div>
 
-            <div data-testid="now-line" className="absolute left-10 right-0 flex items-center" style={{ top: top(nowMinute) }}>
+            <div data-testid="now-line" className="absolute left-10 right-0 flex items-center -translate-y-1/2 pointer-events-none" style={{ top: nowY }}>
               <span className="w-2 h-2 -ml-1 rounded-full bg-[color:var(--priority-high)]" />
               <span className="flex-1 h-px bg-[color:var(--priority-high)]" />
             </div>
