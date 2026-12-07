@@ -67,12 +67,17 @@ export function useFocusSession() {
     const actualSeconds = session.plannedMinutes === null ? elapsed : Math.min(elapsed, session.plannedMinutes * 60);
     if (actualSeconds < MIN_RECORDED_SECONDS) return discard(session.id);
     return mutate(session.id, { status, actualSeconds, endedAt: new Date(now).toISOString(), note }, () => {
-      if (status === 'completed') {
+      if (status === 'completed' && session.mode === 'pomodoro') {
         setCompletionState({
           sessionId: session.id,
           title: session.taskId ? t('views.focus.linkedTask') : t('views.focus.freeFocus'),
           duration: formatDuration(actualSeconds),
         });
+      } else if (status === 'completed' && session.mode === 'stopwatch') {
+        // Show toast for stopwatch completion
+        setToast(t('views.focus.sessionComplete'));
+        window.clearTimeout(toastTimer.current);
+        toastTimer.current = window.setTimeout(() => setToast(''), 3000);
       }
     });
   }, [mutate, discard]);

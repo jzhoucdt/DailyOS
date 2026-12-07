@@ -36,7 +36,7 @@ export function FocusCompletionModal({ title, duration, onStartBreak, onSkipBrea
             {BREAK_PRESETS.map((minutes) => (
               <button key={minutes} type="button" onClick={() => setSelectedBreak(minutes)} aria-pressed={selectedBreak === minutes}
                 className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-all active:scale-[0.97] ${selectedBreak === minutes ? 'bg-[color:color-mix(in_srgb,var(--accent)_12%,transparent)] dark:bg-[color:color-mix(in_srgb,var(--accent)_20%,transparent)] text-[color:var(--accent)]' : 'bg-[color:var(--surface-inset)] text-[color:var(--text-primary)] hover:bg-[color:var(--surface-hover)]'}`}>
-                {t('views.common.minutes', { count: minutes })}
+                {t('views.focus.minuteCount', { count: minutes })}
               </button>
             ))}
           </div>
