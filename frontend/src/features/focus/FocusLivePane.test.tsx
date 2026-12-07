@@ -1,318 +1,201 @@
-import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { FocusLivePane } from './FocusLivePane';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import type { ComponentProps } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { t } from '../../i18n';
 import type { FocusSession } from '../../types/domain';
+import { FocusLivePane } from './FocusLivePane';
+import { formatDuration } from './focusStats';
 
-const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+const minute = 60_000;
+const hourHeight = 52;
+const start = new Date(2026, 11, 7, 14, 20).getTime();
+const startIso = new Date(start).toISOString();
+
+const stopwatch: FocusSession = {
+  id: 'session-1',
+  userId: 'user-1',
+  version: 1,
+  createdAt: startIso,
+  updatedAt: startIso,
+  deletedAt: null,
+  mode: 'stopwatch',
+  status: 'running',
+  plannedMinutes: null,
+  actualSeconds: 0,
+  taskId: null,
+  note: null,
+  startedAt: startIso,
+  endedAt: null,
+};
+
+function renderPane(session: FocusSession, props: Partial<ComponentProps<typeof FocusLivePane>> = {}) {
+  const paneProps = {
+    session,
+    tasks: [],
+    sessions: [],
+    habits: [],
+    habitLinks: {},
+    note: '',
+    onNoteChange: () => {},
+    onOpen: () => {},
+    ...props,
+  };
+  const view = render(<FocusLivePane {...paneProps} now={props.now ?? start} />);
+  return (now: number) => view.rerender(<FocusLivePane {...paneProps} now={now} />);
+}
+
+function position(element: HTMLElement) {
+  return Number.parseFloat(element.style.top);
+}
+
+function height(element: HTMLElement) {
+  return Number.parseFloat(element.style.height);
+}
+
+function hourTop(label: string) {
+  return position(screen.getByText(label).parentElement!);
+}
 
 describe('FocusLivePane timeline rendering', () => {
-  let container: HTMLElement;
-  let root: Root;
+  afterEach(cleanup);
 
-  beforeEach(() => {
-    environment.IS_REACT_ACT_ENVIRONMENT = true;
-    container = document.createElement('div');
-    document.body.append(container);
-    root = createRoot(container);
+  it('starts a stopwatch as an unlabeled 2px line ending at the red now-line', () => {
+    renderPane(stopwatch);
+
+    const block = screen.getByTestId('live-block');
+    const nowLine = screen.getByTestId('now-line');
+
+    expect(height(block)).toBe(2);
+    expect(block.classList.contains('rounded-[2px]')).toBe(true);
+    expect(block.textContent).toBe('');
+    expect(position(block) + height(block)).toBeCloseTo(position(nowLine));
+    expect(nowLine.classList.contains('-translate-y-1/2')).toBe(true);
+    expect(nowLine.classList.contains('pointer-events-none')).toBe(true);
   });
 
-  afterEach(async () => {
-    await act(async () => root.unmount());
-    container.remove();
-    delete environment.IS_REACT_ACT_ENVIRONMENT;
+  it('grows from the stopwatch start and adds its label once the block fits it', () => {
+    const tick = renderPane(stopwatch, { now: start + 20 * minute });
+    const block = screen.getByTestId('live-block');
+    const expectedStart = hourTop('14:00') + hourHeight / 3;
+
+    expect(height(block)).toBeLessThan(18);
+    expect(block.textContent).toBe('');
+    expect(position(block)).toBeCloseTo(expectedStart);
+
+    tick(start + 21 * minute);
+
+    expect(height(block)).toBeCloseTo(21 * hourHeight / 60);
+    expect(position(block)).toBeCloseTo(expectedStart);
+    expect(position(block) + height(block)).toBeCloseTo(position(screen.getByTestId('now-line')));
+    expect(block.classList.contains('rounded-[4px]')).toBe(true);
+    expect(block.classList.contains('overflow-hidden')).toBe(true);
+    expect(within(block).getByText(t('views.focus.focusing')).classList.contains('truncate')).toBe(true);
   });
 
-  const mockSession: Partial<FocusSession> = {
-    id: 'session-1',
-    userId: 'user-1',
-    taskId: null,
-    mode: 'pomodoro',
-    status: 'running',
-    plannedMinutes: 25,
-    actualSeconds: 300,
-    note: null,
-    startedAt: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
-    endedAt: null,
-  };
+  it('shows a running pomodoro through its planned end, with the red line at the progress split', () => {
+    renderPane({ ...stopwatch, mode: 'pomodoro', plannedMinutes: 300 }, { now: start + 5 * minute });
 
-  const completedSession: Partial<FocusSession> = {
-    id: 'session-2',
-    userId: 'user-1',
-    taskId: null,
-    mode: 'pomodoro',
-    status: 'completed',
-    plannedMinutes: 25,
-    actualSeconds: 1500,
-    note: null,
-    startedAt: new Date(Date.now() - 40 * 60 * 1000).toISOString(),
-    endedAt: new Date(Date.now() - 15 * 60 * 1000).toISOString(),
-  };
+    const block = screen.getByTestId('live-block');
+    const elapsed = within(block).getByTestId('live-elapsed');
+    const remaining = within(block).getByTestId('live-remaining');
+    const plannedEnd = hourTop('19:00') + hourHeight / 3;
 
-  it('should enforce minimum height on live block to prevent text overflow', async () => {
-    await act(async () => {
-      root.render(
-        <FocusLivePane
-          session={mockSession as FocusSession}
-          now={Date.now()}
-          tasks={[]}
-          sessions={[mockSession as FocusSession]}
-          habits={[]}
-          habitLinks={{}}
-          note=""
-          onNoteChange={() => {}}
-          onOpen={() => {}}
-        />
-      );
-    });
-
-    const liveBlock = container.querySelector('[data-testid="live-block"]') as HTMLElement;
-    expect(liveBlock).toBeTruthy();
-
-    // Check that the block has min-height styling
-    expect(liveBlock.style.minHeight).toBeTruthy();
-
-    // Check for overflow-hidden to prevent text spillage
-    expect(liveBlock.className).toContain('overflow-hidden');
+    expect(position(block)).toBeCloseTo(hourTop('14:00') + hourHeight / 3);
+    expect(height(block)).toBeCloseTo(5 * hourHeight);
+    expect(height(elapsed)).toBeCloseTo(5 * hourHeight / 60);
+    expect(position(remaining)).toBeCloseTo(height(elapsed));
+    expect(height(remaining)).toBeCloseTo(295 * hourHeight / 60);
+    expect(position(block) + height(elapsed)).toBeCloseTo(position(screen.getByTestId('now-line')));
+    expect(position(block) + height(block)).toBeCloseTo(plannedEnd);
+    expect(height(block.parentElement!)).toBeGreaterThanOrEqual(plannedEnd);
+    expect(within(block).getByText(t('views.focus.focusing')).classList.contains('truncate')).toBe(true);
   });
 
-  it('should render completed focus sessions on the timeline', async () => {
-    await act(async () => {
-      root.render(
-        <FocusLivePane
-          session={mockSession as FocusSession}
-          now={Date.now()}
-          tasks={[]}
-          sessions={[mockSession as FocusSession, completedSession as FocusSession]}
-          habits={[]}
-          habitLinks={{}}
-          note=""
-          onNoteChange={() => {}}
-          onOpen={() => {}}
-        />
-      );
-    });
+  it('keeps a short pomodoro unlabeled even when it shows elapsed and remaining time', () => {
+    renderPane({ ...stopwatch, mode: 'pomodoro', plannedMinutes: 15 }, { now: start + 5 * minute });
 
-    // Should have both the active live block and the completed session block
-    const allBlocks = container.querySelectorAll('.rounded-lg');
-    const hasCompletedBlock = Array.from(allBlocks).some(block =>
-      block.textContent?.includes('自由专注') || block.className.includes('cursor-pointer')
-    );
-    expect(hasCompletedBlock).toBe(true);
+    const block = screen.getByTestId('live-block');
+
+    expect(height(block)).toBeCloseTo(13);
+    expect(block.textContent).toBe('');
   });
 
-  it('should not drift paused session blocks forward', async () => {
-    let now = new Date(2026, 11, 7, 14, 20, 0).getTime();
-    const pausedSession = {
-      ...mockSession,
-      startedAt: new Date(now - 10 * 60 * 1000).toISOString(),
-      status: 'paused' as const,
-      actualSeconds: 600,
+  it.each([
+    { mode: 'stopwatch', plannedMinutes: null, displayMinutes: 10 },
+    { mode: 'pomodoro', plannedMinutes: 25, displayMinutes: 25 },
+  ] as const)('keeps a paused $mode at its original time as the clock moves', ({ mode, plannedMinutes, displayMinutes }) => {
+    const tick = renderPane({
+      ...stopwatch,
+      mode,
+      plannedMinutes,
+      status: 'paused',
+      actualSeconds: 10 * 60,
+    }, { now: start + 11 * minute });
+    const block = screen.getByTestId('live-block');
+    const nowLine = screen.getByTestId('now-line');
+    const startOffset = hourHeight / 3;
+
+    expect(position(block) - hourTop('14:00')).toBeCloseTo(startOffset);
+    expect(height(block)).toBeCloseTo(displayMinutes * hourHeight / 60);
+    const nowOffset = position(nowLine) - hourTop('14:00');
+
+    tick(start + 45 * minute);
+
+    expect(position(block) - hourTop('14:00')).toBeCloseTo(startOffset);
+    expect(height(block)).toBeCloseTo(displayMinutes * hourHeight / 60);
+    expect(position(nowLine) - hourTop('14:00')).toBeGreaterThan(nowOffset);
+    if (mode === 'pomodoro') {
+      const elapsed = within(block).getByTestId('live-elapsed');
+      const remaining = within(block).getByTestId('live-remaining');
+      expect(height(elapsed)).toBeCloseTo(10 * hourHeight / 60);
+      expect(position(remaining)).toBeCloseTo(height(elapsed));
+      expect(height(remaining)).toBeCloseTo(15 * hourHeight / 60);
+    }
+  });
+
+  it('scrolls to the red line on mount and preserves a user-selected position across ticks', () => {
+    const tick = renderPane(stopwatch);
+    const timeline = screen.getByTestId('timeline-scroll');
+
+    expect(timeline.scrollTop).toBeCloseTo(position(screen.getByTestId('now-line')) - 2 * hourHeight);
+
+    fireEvent.wheel(timeline, { deltaY: 42 });
+    timeline.scrollTop = 42;
+    fireEvent.scroll(timeline);
+    tick(start + 3 * minute);
+
+    expect(timeline.scrollTop).toBe(42);
+  });
+
+  it('shows completed sessions with their actual height and opens their details on click', () => {
+    const completed: FocusSession = {
+      ...stopwatch,
+      id: 'completed-1',
+      status: 'completed',
+      actualSeconds: 25 * 60,
+      startedAt: new Date(start - 40 * minute).toISOString(),
+      endedAt: new Date(start - 15 * minute).toISOString(),
     };
-
-    await act(async () => {
-      root.render(
-        <FocusLivePane
-          session={pausedSession as FocusSession}
-          now={now}
-          tasks={[]}
-          sessions={[pausedSession as FocusSession]}
-          habits={[]}
-          habitLinks={{}}
-          note=""
-          onNoteChange={() => {}}
-          onOpen={() => {}}
-        />
-      );
-    });
-
-    const liveBlock1 = container.querySelector('[data-testid="live-block"]') as HTMLElement;
-    const initialTop = liveBlock1.style.top;
-
-    // Advance time by 5 minutes
-    now += 5 * 60 * 1000;
-
-    await act(async () => {
-      root.render(
-        <FocusLivePane
-          session={pausedSession as FocusSession}
-          now={now}
-          tasks={[]}
-          sessions={[pausedSession as FocusSession]}
-          habits={[]}
-          habitLinks={{}}
-          note=""
-          onNoteChange={() => {}}
-          onOpen={() => {}}
-        />
-      );
-    });
-
-    const liveBlock2 = container.querySelector('[data-testid="live-block"]') as HTMLElement;
-    // Paused block should stay at the same position (may differ slightly due to rounding, but should not drift significantly)
-    expect(liveBlock2.style.top).toBe(initialTop);
-  });
-
-  it('should show text properly centered in timeline blocks with flex items-center', async () => {
-    await act(async () => {
-      root.render(
-        <FocusLivePane
-          session={mockSession as FocusSession}
-          now={Date.now()}
-          tasks={[]}
-          sessions={[mockSession as FocusSession]}
-          habits={[]}
-          habitLinks={{}}
-          note=""
-          onNoteChange={() => {}}
-          onOpen={() => {}}
-        />
-      );
-    });
-
-    const liveBlock = container.querySelector('[data-testid="live-block"]') as HTMLElement;
-    expect(liveBlock.className).toContain('flex');
-    expect(liveBlock.className).toContain('items-center');
-  });
-
-  it('should align red now-line with bottom edge of running block (short duration)', async () => {
-    // Session started 2 minutes ago (less than MIN_BLOCK_HEIGHT)
-    const now = new Date(2026, 11, 7, 14, 20, 0).getTime();
-    const shortSession = {
-      ...mockSession,
-      startedAt: new Date(now - 2 * 60 * 1000).toISOString(),
-      status: 'running' as const,
-      actualSeconds: 120,
+    const shortCompleted: FocusSession = {
+      ...completed,
+      id: 'completed-2',
+      actualSeconds: 60,
+      startedAt: new Date(start - 2 * minute).toISOString(),
+      endedAt: new Date(start - minute).toISOString(),
     };
+    const onOpen = vi.fn();
+    renderPane(stopwatch, { sessions: [completed, shortCompleted], onOpen });
 
-    await act(async () => {
-      root.render(
-        <FocusLivePane
-          session={shortSession as FocusSession}
-          now={now}
-          tasks={[]}
-          sessions={[shortSession as FocusSession]}
-          habits={[]}
-          habitLinks={{}}
-          note=""
-          onNoteChange={() => {}}
-          onOpen={() => {}}
-        />
-      );
-    });
+    const title = t('views.focus.freeFocus');
+    const block = screen.getByTitle(`${title} · ${formatDuration(completed.actualSeconds)}`);
+    const shortBlock = screen.getByTitle(`${title} · ${formatDuration(shortCompleted.actualSeconds)}`);
 
-    const liveBlock = container.querySelector('[data-testid="live-block"]') as HTMLElement;
-    const nowLine = container.querySelector('[data-testid="now-line"]') as HTMLElement;
-
-    expect(liveBlock).toBeTruthy();
-    expect(nowLine).toBeTruthy();
-
-    const liveBlockTop = parseFloat(liveBlock.style.top);
-    const liveBlockHeight = parseFloat(liveBlock.style.height);
-    const nowLineTop = parseFloat(nowLine.style.top);
-
-    // Verify height is MIN_BLOCK_HEIGHT (24px)
-    expect(liveBlockHeight).toBe(24);
-
-    // Verify bottom edge of block aligns with now-line
-    expect(liveBlockTop + liveBlockHeight).toBeCloseTo(nowLineTop, 5);
-  });
-
-  it('should align red now-line with bottom edge of running block (normal duration)', async () => {
-    // Session started 45 minutes ago (greater than MIN_BLOCK_HEIGHT)
-    const now = new Date(2026, 11, 7, 14, 45, 0).getTime();
-    const longSession = {
-      ...mockSession,
-      startedAt: new Date(now - 45 * 60 * 1000).toISOString(),
-      status: 'running' as const,
-      actualSeconds: 2700,
-    };
-
-    await act(async () => {
-      root.render(
-        <FocusLivePane
-          session={longSession as FocusSession}
-          now={now}
-          tasks={[]}
-          sessions={[longSession as FocusSession]}
-          habits={[]}
-          habitLinks={{}}
-          note=""
-          onNoteChange={() => {}}
-          onOpen={() => {}}
-        />
-      );
-    });
-
-    const liveBlock = container.querySelector('[data-testid="live-block"]') as HTMLElement;
-    const nowLine = container.querySelector('[data-testid="now-line"]') as HTMLElement;
-
-    expect(liveBlock).toBeTruthy();
-    expect(nowLine).toBeTruthy();
-
-    const liveBlockTop = parseFloat(liveBlock.style.top);
-    const liveBlockHeight = parseFloat(liveBlock.style.height);
-    const nowLineTop = parseFloat(nowLine.style.top);
-
-    // Verify height is greater than MIN_BLOCK_HEIGHT
-    expect(liveBlockHeight).toBeGreaterThan(24);
-
-    // Verify bottom edge of block aligns with now-line
-    expect(liveBlockTop + liveBlockHeight).toBeCloseTo(nowLineTop, 5);
-  });
-
-  it('should preserve scroll position after re-render with time advance', async () => {
-    let now = new Date(2026, 11, 7, 14, 20, 0).getTime();
-    const runningSession = {
-      ...mockSession,
-      startedAt: new Date(now - 10 * 60 * 1000).toISOString(),
-      status: 'running' as const,
-      actualSeconds: 600,
-    };
-
-    await act(async () => {
-      root.render(
-        <FocusLivePane
-          session={runningSession as FocusSession}
-          now={now}
-          tasks={[]}
-          sessions={[runningSession as FocusSession]}
-          habits={[]}
-          habitLinks={{}}
-          note=""
-          onNoteChange={() => {}}
-          onOpen={() => {}}
-        />
-      );
-    });
-
-    const scrollContainer = container.querySelector('[data-testid="timeline-scroll"]') as HTMLElement;
-    expect(scrollContainer).toBeTruthy();
-
-    // Simulate user scrolling
-    scrollContainer.scrollTop = 42;
-
-    // Advance time by 3 minutes
-    now += 3 * 60 * 1000;
-    runningSession.actualSeconds += 180;
-
-    await act(async () => {
-      root.render(
-        <FocusLivePane
-          session={runningSession as FocusSession}
-          now={now}
-          tasks={[]}
-          sessions={[runningSession as FocusSession]}
-          habits={[]}
-          habitLinks={{}}
-          note=""
-          onNoteChange={() => {}}
-          onOpen={() => {}}
-        />
-      );
-    });
-
-    // Verify scroll position is preserved
-    expect(scrollContainer.scrollTop).toBe(42);
+    expect(block.textContent).toContain(title);
+    expect(height(block)).toBeCloseTo(25 * hourHeight / 60);
+    expect(block.classList.contains('rounded-[4px]')).toBe(true);
+    expect(height(shortBlock)).toBeLessThan(16);
+    expect(shortBlock.textContent).toBe('');
+    fireEvent.click(block);
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith(completed);
   });
 });
