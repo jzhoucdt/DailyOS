@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Task
-from app.services.sync_engine import acquire_user_sync_lock, commit_entity, serialize_entity
+from app.services.sync_engine import SYNC_MANAGED_FIELDS, acquire_user_sync_lock, commit_entity, serialize_entity
 
 
 def dump_model(model) -> dict:
@@ -39,7 +39,7 @@ async def owned(session: AsyncSession, model, user_id: UUID, entity_id: UUID, *,
 
 def _write_values(model, data: dict) -> dict:
     columns = model.__table__.columns
-    allowed = set(columns.keys()) - {"id", "user_id", "created_at", "updated_at", "version", "deleted_at"}
+    allowed = set(columns.keys()) - SYNC_MANAGED_FIELDS
     values = {key: value for key, value in data.items() if key in allowed}
     for key, value in values.items():
         if not isinstance(value, str):

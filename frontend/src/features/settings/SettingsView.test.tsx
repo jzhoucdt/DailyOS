@@ -179,6 +179,28 @@ describe('SettingsView', () => {
       useI18nStore.getState().setLanguage('en-US');
     });
 
+    it.each([
+      ['en-US', 'CalDAV Two-Way Sync', 'CalDAV server URL', 'Copy server URL', 'Copied', 'Personal Access Token (PAT)'],
+      ['zh-CN', 'CalDAV 双向同步', 'CalDAV 服务器地址', '复制服务器地址', '已复制', '个人访问令牌（PAT）'],
+    ] as const)('shows and copies the CalDAV server URL in %s', async (language, title, label, copy, copied, credentials) => {
+      useI18nStore.getState().setLanguage(language);
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }));
+      await mount();
+      await click(entry('calendarSync'));
+
+      const card = container.querySelector('section[aria-labelledby="calendar-caldav-heading"]');
+      const address = card?.querySelector<HTMLInputElement>(`[aria-label="${label}"]`);
+      const url = `${window.location.origin}/caldav/`;
+      expect(card?.querySelector('h3')?.textContent).toBe(title);
+      expect(card?.textContent).toContain(credentials);
+      expect(address?.readOnly).toBe(true);
+      expect(address?.value).toBe(url);
+      await click(button(copy));
+      expect(writeText).toHaveBeenCalledExactlyOnceWith(url);
+      expect(card?.querySelector('button')?.textContent?.trim()).toBe(copied);
+    });
+
     it('imports the selected calendar and shows all counts and warnings', async () => {
       const file = new File(['BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n'], 'calendar.ics', { type: 'text/calendar' });
       mocks.request.mockImplementation(async (path: string) => {

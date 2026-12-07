@@ -10,7 +10,7 @@ This file lists the core open-source architecture and the direct third-party ope
 
 Repository: [github.com/jzhoucdt/DailyOS](https://github.com/jzhoucdt/DailyOS)
 
-Dependency names, version constraints, resolved versions, and licenses below are taken directly from the manifests and lockfiles committed to the repository at the time of writing (2026-12-06). Transitive dependencies are not enumerated here; see the lockfiles referenced in the final section.
+Dependency names, version constraints, resolved versions, and licenses below describe direct dependencies and selected runtime packages installed through dependency extras. For the broader dependency trees, see the manifests and lockfiles referenced in the final section.
 
 ## Core Open-Source Architecture Overview / 核心开源架构概览
 
@@ -38,7 +38,9 @@ Python ≥ 3.12, managed with `pyproject.toml`. `Runtime` entries are required i
 | `alembic` | Runtime — database schema migrations | `>=1.16,<2` (resolved 1.20.1) | MIT | [github.com/sqlalchemy/alembic](https://github.com/sqlalchemy/alembic/) |
 | `pydantic` | Runtime — data validation and serialization models | `>=2.9,<3` (resolved 2.14.4) | MIT | [github.com/pydantic/pydantic](https://github.com/pydantic/pydantic) |
 | `pydantic-settings` | Runtime — environment and config file loading | `>=2.7,<3` (resolved 2.16.4) | MIT | [github.com/pydantic/pydantic-settings](https://github.com/pydantic/pydantic-settings) |
-| `pyjwt` | Runtime — JWT encoding and decoding for authentication | `>=2.9,<3` (resolved 2.15.1) | MIT | [github.com/jpadilla/pyjwt](https://github.com/jpadilla/pyjwt) |
+| `pyjwt[crypto]` | Runtime — JWT encoding and decoding for authentication | `>=2.9,<3` (resolved 2.15.1) | MIT | [github.com/jpadilla/pyjwt](https://github.com/jpadilla/pyjwt) |
+| `cryptography` | Runtime — cryptographic primitives for OIDC token verification | `>=3.4.0` via `pyjwt[crypto]` | Apache-2.0 OR BSD-3-Clause | [github.com/pyca/cryptography](https://github.com/pyca/cryptography) |
+| `icalendar` | Runtime — iCalendar parsing and serialization | `>=6,<7` | BSD-2-Clause | [github.com/collective/icalendar](https://github.com/collective/icalendar) |
 | `httpx` | Runtime — HTTP client for outbound requests | `>=0.27,<1` (resolved 0.29.0) | BSD-3-Clause | [github.com/encode/httpx](https://github.com/encode/httpx) |
 | `mcp` | Runtime — Model Context Protocol server SDK | `>=1.15,<2` (resolved 1.30.0) | MIT | [github.com/modelcontextprotocol/python-sdk](https://github.com/modelcontextprotocol/python-sdk) |
 | `python-multipart` | Runtime — `multipart/form-data` request parsing | `>=0.0.22,<1` (resolved 0.0.34) | Apache-2.0 | [github.com/Kludex/python-multipart](https://github.com/Kludex/python-multipart) |

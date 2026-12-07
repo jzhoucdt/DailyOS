@@ -42,7 +42,7 @@ ENTITY_MODELS: dict[str, type[models.SyncEntity]] = {
 ACTIVE_FOCUS_STATUSES = ("running", "paused")
 TaskStatus = Literal["todo", "completed", "abandoned"]
 TASK_STATUSES = get_args(TaskStatus)
-SYNC_MANAGED_FIELDS = {"id", "user_id", "version", "created_at", "updated_at", "deleted_at"}
+SYNC_MANAGED_FIELDS = {"id", "user_id", "version", "created_at", "updated_at", "deleted_at", "caldav_resource_name"}
 
 
 def is_valid_required_text(value: Any) -> bool:

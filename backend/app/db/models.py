@@ -334,6 +334,7 @@ class Task(SyncEntity, Base):
     rrule_json: Mapped[dict[str, Any] | None] = mapped_column(JSON_DOCUMENT)
     ical_uid: Mapped[str | None] = mapped_column(String(255))
     ical_component: Mapped[str | None] = mapped_column(String(6))
+    caldav_resource_name: Mapped[str | None] = mapped_column(String(255))
     tag_ids_json: Mapped[list[str]] = mapped_column(
         JSON_DOCUMENT, server_default=text("'[]'")
     )

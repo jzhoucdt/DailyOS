@@ -1,4 +1,4 @@
-import { Copy, Download, Link2, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { Copy, Download, Link2, RefreshCw, Server, Trash2, Upload } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useI18n } from '../../../i18n';
 import { apiClient } from '../../../runtime';
@@ -28,6 +28,7 @@ const feedTokenPath = '/api/v1/calendar/feed-token';
 export function CalendarSyncSection({ notify }: { notify: SettingsResult }) {
   const { t } = useI18n();
   const iconSize = 15 * useIconScale();
+  const caldavUrl = `${window.location.origin}/caldav/`;
   const [file, setFile] = useState<File>();
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<ImportResult>();
@@ -108,10 +109,10 @@ export function CalendarSyncSection({ notify }: { notify: SettingsResult }) {
     }
   }
 
-  async function copyFeed() {
+  async function copyUrl(url: string) {
     try {
-      await navigator.clipboard.writeText(feedUrl);
-      setCopiedUrl(feedUrl);
+      await navigator.clipboard.writeText(url);
+      setCopiedUrl(url);
     } catch {
       notify(t('settings.calendarSync.copyFailed'));
     }
@@ -119,6 +120,16 @@ export function CalendarSyncSection({ notify }: { notify: SettingsResult }) {
 
   return (
     <>
+      <SettingsCard id='calendar-caldav-heading' title={t('settings.calendarSync.caldavTitle')} icon={Server}>
+        <input className={input} aria-label={t('settings.calendarSync.caldavUrl')} readOnly value={caldavUrl}
+          onFocus={(event) => event.currentTarget.select()} />
+        <button type='button' className={quietButton} onClick={() => void copyUrl(caldavUrl)}>
+          <Copy size={iconSize} aria-hidden />
+          {t(copiedUrl === caldavUrl ? 'settings.calendarSync.copied' : 'settings.calendarSync.caldavCopy')}
+        </button>
+        <p className={caption}>{t('settings.calendarSync.caldavClients')}</p>
+        <p className={caption}>{t('settings.calendarSync.caldavCredentials')}</p>
+      </SettingsCard>
       <SettingsCard id='calendar-import-heading' title={t('settings.calendarSync.importTitle')} icon={Upload}>
         <form className='grid gap-2' onSubmit={(event) => void importCalendar(event)}>
           <input type='file' className={input} accept='.ics,text/calendar' aria-label={t('settings.calendarSync.file')}
@@ -172,7 +183,7 @@ export function CalendarSyncSection({ notify }: { notify: SettingsResult }) {
                 <p className={caption}>{t('settings.calendarSync.linkNotice')}</p>
                 <input className={input} aria-label={t('settings.calendarSync.link')} readOnly value={feedUrl}
                   onFocus={(event) => event.currentTarget.select()} />
-                <button type='button' className={quietButton} disabled={feedBusy} onClick={() => void copyFeed()}>
+                <button type='button' className={quietButton} disabled={feedBusy} onClick={() => void copyUrl(feedUrl)}>
                   <Copy size={iconSize} aria-hidden />{t(copiedUrl === feedUrl ? 'settings.calendarSync.copied' : 'settings.calendarSync.copy')}
                 </button>
               </div>

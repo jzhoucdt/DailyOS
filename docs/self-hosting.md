@@ -38,6 +38,20 @@ The HTTP port binds to `127.0.0.1` by default. To connect from another device, r
 
 For your own HTTPS proxy, preserve the public `Host` and set `X-Forwarded-Proto: https`. Route requests to the `web` service so the UI, API, WebSocket, OAuth, and MCP share one origin. [MCP setup](mcp-setup.md)
 
+### OpenID Connect sign-in
+
+Set `OIDC_ISSUER_URL` to the provider's HTTPS issuer URL and `OIDC_CLIENT_ID` to the registered client ID. Set `OIDC_CLIENT_SECRET` for a confidential client and store it in the deployment's `.env` file. `OIDC_DISPLAY_NAME` controls the sign-in button label and defaults to `SSO`. `OIDC_SCOPES` is space-separated and defaults to `openid email profile`.
+
+Register the public DailyOS origin followed by `/api/v1/auth/oidc/callback` as the callback URL at the provider. Set `OIDC_REDIRECT_URI` to that full URL to override the origin inferred from the request. Recreate the API service after changing the environment.
+
+### Calendar sync
+
+In **Settings → Calendar Sync**, import an `.ics` file to add or update events and tasks, export an `.ics` snapshot, or create a read-only subscription feed. Anyone with the feed link can read the feed. Rotate or revoke the link from settings to disable an old URL.
+
+For two-way sync, add a CalDAV account in your calendar client with the public HTTPS origin followed by `/caldav/`. Enter your DailyOS email or username and use a Personal Access Token created in settings as the password. DailyOS exposes separate event and task collections.
+
+Forward `/.well-known/caldav` and `/caldav/` (including all subpaths) to the API. The bundled `web` service forwards these paths automatically. Preserve the original path, request body, and headers such as `Authorization`, `Depth`, `If-Match`, and `If-None-Match`. Allow `OPTIONS`, `PROPFIND`, `REPORT`, `GET`, `HEAD`, `PUT`, and `DELETE` through any outer HTTPS proxy. Discovery returns a `301` to `/caldav/`.
+
 ### Connecting AI Clients (3 Scenarios)
 
 - **Local Coding Agents with Shell** (Claude Code, Codex, Cursor, OpenClaw): install the `dailyos` CLI + `skills/dailyos-cli/SKILL.md` — no public domain needed and zero resident MCP schema token overhead.

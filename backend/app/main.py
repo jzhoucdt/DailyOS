@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app import APP_VERSION
+from app.api.caldav import router as caldav_router
 from app.api.v1.admin import router as admin_router
 from app.api.v1.announcements import router as announcements_router
 from app.api.v1.auth import router as auth_router
@@ -106,6 +107,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["*"],
     )
     application.include_router(health_router)
+    application.include_router(caldav_router)
     application.include_router(api_v1_router)
     application.include_router(files_router, include_in_schema=False)
     application.include_router(mcp_oauth_router)
