@@ -218,7 +218,7 @@ async def test_initialize_advertises_mcp_branding(oauth_app):
     assert response.status_code == 200, response.text
     server_info = response.json()["result"]["serverInfo"]
     assert server_info["name"] == "DailyOS"
-    assert server_info["version"] == "0.2.0"
+    assert server_info["version"] == "0.2.1"
     icon, = server_info["icons"]
     prefix = "data:image/svg+xml;base64,"
     assert icon["mimeType"] == "image/svg+xml"

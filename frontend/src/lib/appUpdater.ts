@@ -3,7 +3,7 @@ import { isDemoMode } from '../demo/demoMode';
 import { isAndroidCapacitor } from '../native/androidBridge';
 import { downloadAndRunInstaller, isTauri } from '../native/tauriBridge';
 
-export const APP_VERSION = '0.2.0';
+export const APP_VERSION = '0.2.1';
 
 export type UpdatePlatform = 'windows' | 'android';
 
