@@ -38,9 +38,9 @@ describe('getVisibleSections (T9)', () => {
     expect(ids(android)).toEqual(SECTIONS.filter((section) => section.id !== 'local' && section.id !== 'admin').map((section) => section.id));
   });
 
-  it('keeps the six sections shared by all environments', () => {
+  it('shows calendar sync and other shared sections on every platform', () => {
     for (const env of [web, webNoNotify, desktop, android]) {
-      expect(ids(env)).toEqual(expect.arrayContaining(['profile', 'sessions', 'tokens', 'appearance', 'navigation', 'about']));
+      expect(ids(env)).toEqual(expect.arrayContaining(['profile', 'sessions', 'tokens', 'appearance', 'navigation', 'calendarSync', 'about']));
     }
   });
 

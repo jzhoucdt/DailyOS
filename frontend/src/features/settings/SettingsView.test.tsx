@@ -12,12 +12,13 @@ const mocks = vi.hoisted(() => ({
   failPats: false,
   me: undefined as unknown,
   request: vi.fn(),
+  requestBlob: vi.fn(),
   revokeSession: vi.fn(),
   appearance: { theme: 'system', applyAppearancePreferences: () => undefined },
 }));
 
 vi.mock('../../runtime', () => ({
-  apiClient: { request: mocks.request, revokeSession: mocks.revokeSession, getSessionId: () => undefined, resolveUrl: (path: string) => new URL(path, 'http://localhost') },
+  apiClient: { request: mocks.request, requestBlob: mocks.requestBlob, revokeSession: mocks.revokeSession, getSessionId: () => undefined, resolveUrl: (path: string) => new URL(path, 'http://localhost') },
   describeError: (error: unknown) => (error instanceof Error ? error.message : String(error)),
   refreshProfile: async () => undefined,
   saveProfile: async () => undefined,
@@ -98,6 +99,7 @@ describe('SettingsView', () => {
     environment.IS_REACT_ACT_ENVIRONMENT = true;
     Object.assign(mocks, { android: false, desktop: false, permission: 'default', sessions: [], pats: [], failPats: false, me: undefined });
     mocks.request.mockReset();
+    mocks.requestBlob.mockReset();
     mocks.revokeSession.mockReset();
     mocks.request.mockImplementation(async (url: string) => {
       if (url.endsWith('/sessions')) return mocks.sessions;
@@ -120,6 +122,9 @@ describe('SettingsView', () => {
     await act(async () => root.unmount());
     container.remove();
     setWidth(1024);
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   it('changes the Appearance language and refreshes its summary', async () => {
@@ -164,8 +169,99 @@ describe('SettingsView', () => {
       root = createRoot(container);
       setEnv('android');
       await mount();
-      expect(entryIds()).toHaveLength(7);
+      expect(entryIds()).toHaveLength(8);
       expect(entry('local')).toBeNull();
+    });
+  });
+
+  describe('calendar sync', () => {
+    beforeEach(() => {
+      useI18nStore.getState().setLanguage('en-US');
+    });
+
+    it('imports the selected calendar and shows all counts and warnings', async () => {
+      const file = new File(['BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n'], 'calendar.ics', { type: 'text/calendar' });
+      mocks.request.mockImplementation(async (path: string) => {
+        if (path.endsWith('/feed-token')) return { active: false, created_at: null };
+        if (path.endsWith('/import-ics')) return { created: 2, updated: 1, skipped: 1, warnings: ['Missing UID'] };
+        return [];
+      });
+      await mount();
+      await click(entry('calendarSync'));
+      expect(container.querySelector('h2')?.textContent).toBe('Calendar Sync');
+      expect(button('Import .ics')?.disabled).toBe(true);
+      const fileInput = container.querySelector<HTMLInputElement>('[aria-label="iCalendar file"]')!;
+      await act(async () => {
+        Object.defineProperty(fileInput, 'files', { value: [file] });
+        fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      expect(button('Import .ics')?.disabled).toBe(false);
+      await act(async () => {
+        fileInput.form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      });
+      const request = mocks.request.mock.calls.find(([path]) => path === '/api/v1/calendar/import-ics');
+      expect(request?.[1].method).toBe('POST');
+      expect(request?.[1].body.get('file')).toBe(file);
+      expect(container.textContent).toContain('2 created, 1 updated, 1 skipped');
+      expect(container.textContent).toContain('Missing UID');
+    });
+
+    it('downloads the authenticated calendar export as dailyos.ics', async () => {
+      const blob = new Blob(['BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n'], { type: 'text/calendar' });
+      const createObjectURL = vi.fn(() => 'blob:calendar');
+      const revokeObjectURL = vi.fn();
+      vi.stubGlobal('URL', class extends URL {
+        static createObjectURL = createObjectURL;
+        static revokeObjectURL = revokeObjectURL;
+      });
+      const downloads: { filename: string; href: string }[] = [];
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+        downloads.push({ filename: this.download, href: this.href });
+      });
+      mocks.requestBlob.mockResolvedValue(blob);
+      await mount();
+      await click(entry('calendarSync'));
+      vi.useFakeTimers();
+      await click(button('Download .ics'));
+      expect(mocks.requestBlob).toHaveBeenCalledExactlyOnceWith('/api/v1/calendar/export.ics');
+      expect(createObjectURL).toHaveBeenCalledExactlyOnceWith(blob);
+      expect(downloads).toEqual([{ filename: 'dailyos.ics', href: 'blob:calendar' }]);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:calendar');
+    });
+
+    it('generates, copies, resets, and revokes the subscription link', async () => {
+      const feedPath = '/api/v1/calendar/feed-token';
+      const createdAt = '2026-12-07T00:00:00Z';
+      let generation = 0;
+      mocks.request.mockImplementation(async (path: string, options?: { method?: string }) => {
+        if (path !== feedPath) return [];
+        if (options?.method === 'POST') {
+          return { feed_path: `/api/v1/calendar/feed/token-${++generation}.ics`, created_at: createdAt };
+        }
+        if (options?.method === 'DELETE') return undefined;
+        return { active: false, created_at: null };
+      });
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }));
+      await mount();
+      await click(entry('calendarSync'));
+      expect(container.textContent).toContain('Subscription is inactive');
+      await click(button('Generate link'));
+      const link = () => container.querySelector<HTMLInputElement>('[aria-label="Subscription link"]');
+      const firstUrl = `${window.location.origin}/api/v1/calendar/feed/token-1.ics`;
+      expect(link()?.value).toBe(firstUrl);
+      expect(container.textContent).toContain('Subscription active since');
+      await click(button('Copy link'));
+      expect(writeText).toHaveBeenCalledExactlyOnceWith(firstUrl);
+      expect(button('Copied')).toBeDefined();
+      await click(button('Reset link'));
+      expect(link()?.value).toBe(`${window.location.origin}/api/v1/calendar/feed/token-2.ics`);
+      expect(button('Copy link')).toBeDefined();
+      await click(button('Revoke link'));
+      expect(mocks.request).toHaveBeenLastCalledWith(feedPath, { method: 'DELETE' });
+      expect(link()).toBeNull();
+      expect(container.textContent).toContain('Subscription is inactive');
     });
   });
 

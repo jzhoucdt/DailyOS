@@ -124,6 +124,9 @@ def serialize_entity(entity: models.SyncEntity) -> dict[str, Any]:
         if isinstance(value, UUID):
             value = str(value)
         elif isinstance(value, (datetime, date, time)):
+            if isinstance(value, datetime) and value.tzinfo is None and loaded_values.get("ical_uid"):
+                # Imported timestamps are UTC, including naive values read back from SQLite.
+                value = value.replace(tzinfo=timezone.utc)
             value = value.isoformat()
         result[column.name] = value
     return result

@@ -8,10 +8,13 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.sync_engine import acquire_user_sync_lock, commit_entity
+from app.db.models import Task
+from app.services.sync_engine import acquire_user_sync_lock, commit_entity, serialize_entity
 
 
 def dump_model(model) -> dict:
+    if isinstance(model, Task) and model.ical_uid:
+        return serialize_entity(model)
     result = {}
     for column in model.__table__.columns:
         value = getattr(model, column.name)

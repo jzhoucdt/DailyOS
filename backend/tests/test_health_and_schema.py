@@ -58,6 +58,7 @@ async def test_all_models_create_in_sqlite() -> None:
     assert invite_key["options"]["ondelete"] == "SET NULL"
     assert set(table_names) == {
         "app_releases",
+        "calendar_feed_tokens",
         "attachments",
         "device_sessions",
         "focus_sessions",

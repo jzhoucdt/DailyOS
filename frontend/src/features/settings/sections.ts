@@ -1,9 +1,9 @@
 import { t } from '../../i18n';
-import { Bell, Info, KeyRound, LayoutList, Monitor, ShieldCheck, Smartphone, Sun, UserRound, type LucideIcon } from 'lucide-react';
+import { Bell, CalendarDays, Info, KeyRound, LayoutList, Monitor, ShieldCheck, Smartphone, Sun, UserRound, type LucideIcon } from 'lucide-react';
 
 export type SectionId =
   | 'profile' | 'sessions' | 'tokens' | 'admin'
-  | 'appearance' | 'navigation'
+  | 'appearance' | 'navigation' | 'calendarSync'
   | 'reminders' | 'local'
   | 'about';
 
@@ -43,6 +43,7 @@ export const SECTIONS: SectionMeta[] = [
   { id: 'admin', get title() { return t('settings.sections.admin'); }, get caption() { return t('settings.sections.adminCaption'); }, group: 'account', icon: ShieldCheck, visible: (env) => env.isAdmin === true },
   { id: 'appearance', get title() { return t('settings.sections.appearance'); }, get caption() { return t('settings.sections.appearanceCaption'); }, group: 'preferences', icon: Sun, visible: everywhere },
   { id: 'navigation', get title() { return t('settings.sections.navigation'); }, get caption() { return t('settings.sections.navigationCaption'); }, group: 'preferences', icon: LayoutList, visible: everywhere },
+  { id: 'calendarSync', get title() { return t('settings.sections.calendarSync'); }, get caption() { return t('settings.sections.calendarSyncCaption'); }, group: 'preferences', icon: CalendarDays, visible: everywhere },
   {
     id: 'reminders', get title() { return t('settings.sections.reminders'); }, get caption() { return t('settings.sections.remindersCaption'); }, group: 'device', icon: Bell,
     visible: (env) => (!env.isDesktop && env.notifySupported) || env.isDesktop,

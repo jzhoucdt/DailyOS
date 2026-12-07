@@ -5,6 +5,7 @@ import type { AuthUser } from '../admin/useCurrentUser';
 import { AboutSection } from '../sections/AboutSection';
 import { AdminSection } from '../sections/AdminSection';
 import { AppearanceSection } from '../sections/AppearanceSection';
+import { CalendarSyncSection } from '../sections/CalendarSyncSection';
 import type { KeepAliveApi } from '../sections/keepAlive';
 import { LocalSection } from '../sections/LocalSection';
 import { NavigationSection } from '../sections/NavigationSection';
@@ -38,6 +39,7 @@ function renderSection(props: DetailProps) {
     case 'admin': return env.isAdmin ? <AdminSection notify={notify} currentUser={props.currentUser} /> : null;
     case 'appearance': return <AppearanceSection notify={notify} />;
     case 'navigation': return <NavigationSection notify={notify} />;
+    case 'calendarSync': return <CalendarSyncSection notify={notify} />;
     case 'reminders': return <RemindersSection env={env} notify={notify} keepAlive={keepAlive} />;
     case 'local': return <LocalSection env={env} notify={notify} />;
     case 'about': return <AboutSection notify={notify} onUpdateFound={props.onUpdateFound} />;

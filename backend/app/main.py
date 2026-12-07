@@ -9,6 +9,8 @@ from app import APP_VERSION
 from app.api.v1.admin import router as admin_router
 from app.api.v1.announcements import router as announcements_router
 from app.api.v1.auth import router as auth_router
+from app.api.v1.calendar_sync import install_feed_access_log_filter
+from app.api.v1.calendar_sync import router as calendar_sync_router
 from app.api.v1.files import avatar_router, router as files_router
 from app.api.v1.focus import router as focus_router
 from app.api.v1.habits import router as habits_router
@@ -42,6 +44,7 @@ class McpRootPathMiddleware:
 
 for router in (
     auth_router,
+    calendar_sync_router,
     admin_router,
     announcements_router,
     projects_router,
@@ -69,6 +72,8 @@ async def legacy_healthz() -> dict[str, str]:
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
+    install_feed_access_log_filter()
+
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.settings = settings if settings is not None else Settings()

@@ -202,6 +202,24 @@ class McpToken(UserOwned, Versioned, Base):
     last_ip: Mapped[str | None] = mapped_column(String(45))
 
 
+class CalendarFeedToken(UserOwned, Base):
+    __tablename__ = "calendar_feed_tokens"
+    __table_args__ = (
+        Index(
+            "uq_calendar_feed_tokens_user_id_active",
+            "user_id",
+            unique=True,
+            postgresql_where=text("revoked_at IS NULL"),
+            sqlite_where=text("revoked_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[UUIDPrimaryKey]
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[CreatedAt]
+    revoked_at: Mapped[datetime | None]
+
+
 class McpOAuthGrant(UserOwned, Base):
     """Refresh-token family state for the MCP OAuth server.
 
@@ -276,6 +294,7 @@ class Task(SyncEntity, Base):
         Index("ix_tasks_user_id_project_id", "user_id", "project_id"),
         Index("ix_tasks_user_id_start_at", "user_id", "start_at"),
         Index("ix_tasks_user_id_end_at", "user_id", "end_at"),
+        Index("uq_tasks_user_id_ical_uid", "user_id", "ical_uid", unique=True),
     )
 
     project_id: Mapped[UUID | None]
@@ -289,6 +308,8 @@ class Task(SyncEntity, Base):
     due_at: Mapped[datetime | None]
     timezone: Mapped[str | None] = mapped_column(String(64))
     rrule_json: Mapped[dict[str, Any] | None] = mapped_column(JSON_DOCUMENT)
+    ical_uid: Mapped[str | None] = mapped_column(String(255))
+    ical_component: Mapped[str | None] = mapped_column(String(6))
     tag_ids_json: Mapped[list[str]] = mapped_column(
         JSON_DOCUMENT, server_default=text("'[]'")
     )
