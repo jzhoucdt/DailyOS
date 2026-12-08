@@ -25,18 +25,17 @@ function upsertCard(list: ReminderCardPayload[], card: ReminderCardPayload): Rem
 /** Counts down to an auto-dismiss; pauses while hovered and resumes with the remaining time. */
 function useCountdownDismiss(delay: number, paused: boolean, onExpire: () => void): void {
   const remaining = useRef(delay);
-  const startedAt = useRef(0);
   const onExpireRef = useRef(onExpire);
   onExpireRef.current = onExpire;
 
   useEffect(() => {
-    if (paused) {
-      remaining.current = Math.max(0, remaining.current - (Date.now() - startedAt.current));
-      return;
-    }
-    startedAt.current = Date.now();
+    if (paused) return;
+    const startedAt = Date.now();
     const timer = window.setTimeout(() => onExpireRef.current(), remaining.current);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      remaining.current = Math.max(0, remaining.current - (Date.now() - startedAt));
+    };
   }, [paused]);
 }
 
@@ -85,36 +84,64 @@ export function DesktopReminderApp() {
   const [cards, setCards] = useState<ReminderCardPayload[]>([]);
   const [hovered, setHovered] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const heightUpdate = useRef(Promise.resolve());
 
   useEffect(() => {
     let alive = true;
-    let stopUpsert: (() => void) | undefined;
-    let stopDismiss: (() => void) | undefined;
-    void listDesktopReminderCards()
-      .then((initial) => { if (alive && initial) setCards((prev) => initial.reduce(upsertCard, prev)); })
-      .catch(() => undefined);
-    void onReminderCardUpsert((card) => { if (alive) setCards((prev) => upsertCard(prev, card)); })
-      .then((stop) => { stopUpsert = stop; });
-    void onReminderCardDismiss(({ id }) => { if (alive) setCards((prev) => prev.filter((item) => item.id !== id)); })
-      .then((stop) => { stopDismiss = stop; });
-    return () => { alive = false; stopUpsert?.(); stopDismiss?.(); };
+    let ready = false;
+    let buffering = false;
+    const stops: (() => void)[] = [];
+    const pending: ((list: ReminderCardPayload[]) => ReminderCardPayload[])[] = [];
+    const update = (change: (list: ReminderCardPayload[]) => ReminderCardPayload[]) => {
+      if (!alive) return;
+      if (ready) setCards(change);
+      else if (buffering) pending.push(change);
+    };
+    const track = (stop: () => void) => {
+      if (alive) stops.push(stop);
+      else stop();
+    };
+
+    // Subscribe before reading the queue, then replay changes received while the snapshot was in flight.
+    void Promise.allSettled([
+      onReminderCardUpsert((card) => update((list) => upsertCard(list, card))).then(track),
+      onReminderCardDismiss(({ id }) => update((list) => list.filter((item) => item.id !== id))).then(track),
+    ]).then(async () => {
+      if (!alive) return;
+      // Both listeners are installed before the snapshot. Events during the snapshot
+      // are replayed after it so a dismissal cannot be resurrected by stale state.
+      buffering = true;
+      const initial = await listDesktopReminderCards().catch(() => undefined);
+      if (!alive) return;
+      setCards(pending.reduce((list, change) => change(list), initial ?? []));
+      pending.length = 0;
+      ready = true;
+    });
+    return () => { alive = false; stops.forEach((stop) => stop()); };
   }, []);
 
   const { visible, overflow } = splitVisibleCards(cards);
+  const cardCount = cards.length;
 
-  // Report the measured content height to the native window so it can resize and re-anchor bottom-right.
+  // The stack has its own content height. Exit animations stay in the layout until they finish.
   useEffect(() => {
     const root = rootRef.current;
-    if (!root) return undefined;
+    if (!root || !cardCount) return;
+    let active = true;
+    let latestHeight = 0;
     const report = () => {
       const height = root.offsetHeight;
-      if (height > 0) void setReminderWindowHeight(height).catch(() => undefined);
+      if (height <= 0 || height === latestHeight) return;
+      latestHeight = height;
+      heightUpdate.current = heightUpdate.current.then(async () => {
+        if (active && height === latestHeight) await setReminderWindowHeight(height, cardCount);
+      }).catch(() => undefined);
     };
     report();
     const observer = new ResizeObserver(report);
     observer.observe(root);
-    return () => observer.disconnect();
-  }, [visible.length, overflow]);
+    return () => { active = false; observer.disconnect(); };
+  }, [cardCount]);
 
   const runAction = (payload: ReminderCardPayload, action: ReminderCardAction) => {
     void reminderCardAction(payload.id, payload.taskId, action)
@@ -123,13 +150,12 @@ export function DesktopReminderApp() {
   const closeCard = (id: string) => {
     void dismissDesktopReminderCard(id)
       .catch((error: unknown) => console.error('DailyOS reminder card dismiss failed', error));
-    setCards((prev) => prev.filter((item) => item.id !== id));
   };
 
   return <ThemeProvider>
     <div
       ref={rootRef}
-      className="flex h-full min-h-0 flex-col items-end justify-end gap-3 p-6"
+      className="fixed inset-x-0 bottom-0 flex flex-col items-end gap-3 p-6"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}>
       <AnimatePresence>

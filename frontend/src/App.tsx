@@ -33,7 +33,7 @@ import { ProjectFormDialog } from './components/ProjectFormDialog';
 import { startTaskAttachmentUploads } from './features/tasks/taskFiles';
 import { taskRange } from './features/tasks/taskTiming';
 import { subscribeAndroidBack } from './native/androidBridge';
-import { isTauri, sendNativeToast } from './native/tauriBridge';
+import { isTauri, onDesktopTaskReminderOpen, sendNativeToast } from './native/tauriBridge';
 import { APP_VERSION, checkLatestRelease, compareSemver, detectUpdatePlatform, dismissUpdate, downloadAndInstallUpdate, isUpdateDismissed, type ReleaseInfo } from './lib/appUpdater';
 import { deliverWebTaskReminder } from './native/webNotifications';
 import { VersionHintBanner } from './components/VersionHintBanner';
@@ -162,6 +162,19 @@ function Workspace({ inDemoShell }: { inDemoShell: boolean }) {
     return () => window.removeEventListener('online', flush);
   }, [userId]);
   useEffect(() => startTaskAttachmentUploads(db, apiClient, syncEngine, userId), [userId]);
+  useEffect(() => {
+    if (!isTauri()) return;
+    let active = true;
+    const unlisten = onDesktopTaskReminderOpen((taskId) => {
+      if (!active) return;
+      window.location.hash = '/tasks';
+      setSelectedTaskId(taskId);
+    }).catch((error: unknown) => console.error('DailyOS reminder navigation listener failed', error));
+    return () => {
+      active = false;
+      void unlisten.then((stop) => stop?.());
+    };
+  }, []);
   useEffect(() => {
     const fileId = profile?.avatarFileId;
     if (!fileId) return;

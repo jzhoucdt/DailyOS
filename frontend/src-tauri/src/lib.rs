@@ -23,7 +23,7 @@ const MAIN_LABEL: &str = "main";
 const REMINDER_LABEL: &str = "desktop-reminder";
 const REMINDER_URL: &str = "reminder.html";
 const REMINDER_CARD_WIDTH: f64 = 396.0;
-// Estimated card height in CSS px for native fallback sizing and clamping frontend measurements.
+// Estimated card height in CSS px before the frontend measures the stack.
 const REMINDER_CARD_HEIGHT: f64 = 172.0;
 const REMINDER_CARD_GAP: f64 = 12.0;
 const REMINDER_PADDING_Y: f64 = 24.0;
@@ -78,6 +78,12 @@ struct ReminderCardPayload {
     body: String,
     due_at: Option<String>,
     timing: Option<ReminderTiming>,
+}
+
+#[derive(Default)]
+struct ReminderStack {
+    cards: Vec<ReminderCardPayload>,
+    height_css: Option<f64>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -366,17 +372,19 @@ fn reminder_rect(
     width_css: f64,
     height_css: f64,
 ) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
-    let size = PhysicalSize::new(
-        (width_css * scale).round() as u32,
-        (height_css * scale).round() as u32,
-    );
-    let margin = (REMINDER_MARGIN * scale).round() as i64;
+    let margin = (REMINDER_MARGIN * scale).round() as u32;
     let work_height = if work.reserve_fallback_taskbar {
         work.height
             .saturating_sub((REMINDER_FALLBACK_TASKBAR * scale).round() as u32)
     } else {
         work.height
     };
+    let max_height = work_height.saturating_sub(margin.saturating_mul(2)).max(1);
+    let size = PhysicalSize::new(
+        (width_css * scale).round() as u32,
+        ((height_css * scale).ceil() as u32).clamp(1, max_height),
+    );
+    let margin = i64::from(margin);
     let position = PhysicalPosition::new(
         (i64::from(work.x) + i64::from(work.width) - i64::from(size.width) - margin) as i32,
         (i64::from(work.y) + i64::from(work_height) - i64::from(size.height) - margin) as i32,
@@ -408,9 +416,6 @@ fn ensure_reminder_window<R: Runtime>(
 ) -> Result<WebviewWindow<R>, String> {
     let height_css = reminder_expected_height_css(card_count);
     if let Some(window) = app.get_webview_window(REMINDER_LABEL) {
-        // Tauri has no dedicated child-window monitor-move event. The next show resolves
-        // the main window's current monitor again, including moves between equal-DPI displays.
-        apply_reminder_geometry(app, &window, height_css)?;
         return Ok(window);
     }
 
@@ -443,8 +448,10 @@ fn ensure_reminder_window<R: Runtime>(
                 // Monitor queries in card commands can wait for the UI thread while holding
                 // the card lock, so the scale event must return before we acquire that lock.
                 tauri::async_runtime::spawn_blocking(move || {
-                    if let Ok(cards) = reminder_cards(&app) {
-                        let height_css = reminder_expected_height_css(cards.len());
+                    if let Ok(stack) = reminder_stack(&app) {
+                        let height_css = stack
+                            .height_css
+                            .unwrap_or_else(|| reminder_expected_height_css(stack.cards.len()));
                         let _ = apply_reminder_geometry(&app, &window, height_css);
                     }
                 });
@@ -454,34 +461,57 @@ fn ensure_reminder_window<R: Runtime>(
     Ok(window)
 }
 
-fn reminder_cards<R: Runtime>(
+fn reminder_stack<R: Runtime>(
     app: &AppHandle<R>,
-) -> Result<MutexGuard<'_, Vec<ReminderCardPayload>>, String> {
-    app.state::<Mutex<Vec<ReminderCardPayload>>>()
+) -> Result<MutexGuard<'_, ReminderStack>, String> {
+    app.state::<Mutex<ReminderStack>>()
         .inner()
         .lock()
         .map_err(|_| "桌面提醒状态不可用".to_string())
 }
 
+fn take_reminder_card(
+    cards: &mut Vec<ReminderCardPayload>,
+    id: &str,
+    task_id: Option<&str>,
+) -> Option<bool> {
+    let index = cards
+        .iter()
+        .position(|card| card.id == id && task_id.map_or(true, |id| card.task_id == id))?;
+    cards.remove(index);
+    Some(cards.is_empty())
+}
+
 fn remove_reminder_card(
     app: &AppHandle,
-    cards: &mut Vec<ReminderCardPayload>,
-    window: Option<&WebviewWindow>,
     id: &str,
-) -> Result<(), String> {
-    cards.retain(|card| card.id != id);
-    if let Some(window) = window {
-        if cards.is_empty() {
+    task_id: Option<&str>,
+) -> Result<bool, String> {
+    // Serialize queue changes, their events and window visibility with show.
+    let mut stack = reminder_stack(app)?;
+    let Some(last_card) = take_reminder_card(&mut stack.cards, id, task_id) else {
+        return Ok(false);
+    };
+    if last_card {
+        stack.height_css = None;
+    }
+    if let Some(window) = app.get_webview_window(REMINDER_LABEL) {
+        let dismiss = window
+            .emit_to(
+                REMINDER_LABEL,
+                "dailyos://reminder-card-dismiss",
+                serde_json::json!({ "id": id }),
+            )
+            .map_err(|error| format!("无法发送提醒移除事件：{error}"));
+        // With survivors, the frontend measures the stack after its exit animation.
+        if last_card {
             window
                 .hide()
                 .map_err(|error| format!("无法隐藏提醒窗口：{error}"))?;
-        } else if let Err(error) =
-            apply_reminder_geometry(app, window, reminder_expected_height_css(cards.len()))
-        {
-            eprintln!("{error}");
         }
+        dismiss?;
     }
-    Ok(())
+    Ok(true)
 }
 
 #[tauri::command]
@@ -509,11 +539,11 @@ fn show_desktop_reminder_card(
     payload: ReminderCardPayload,
     fallback_body: Option<String>,
 ) -> Result<serde_json::Value, String> {
-    let mut cards = reminder_cards(&app)?;
-    let window = match ensure_reminder_window(&app, cards.len()) {
+    let mut stack = reminder_stack(&app)?;
+    let window = match ensure_reminder_window(&app, stack.cards.len()) {
         Ok(window) => window,
         Err(reason) => {
-            drop(cards);
+            drop(stack);
             if let Some(body) = fallback_body {
                 show_task_reminder(app, payload.task_id, payload.title, body)?;
             }
@@ -521,15 +551,21 @@ fn show_desktop_reminder_card(
         }
     };
 
-    if let Some(card) = cards.iter_mut().find(|card| card.id == payload.id) {
+    let height = if let Some(card) = stack.cards.iter_mut().find(|card| card.id == payload.id) {
         *card = payload.clone();
+        stack
+            .height_css
+            .unwrap_or_else(|| reminder_expected_height_css(stack.cards.len()))
     } else {
-        cards.push(payload.clone());
-    }
-    if let Err(error) =
-        apply_reminder_geometry(&app, &window, reminder_expected_height_css(cards.len()))
-    {
-        eprintln!("{error}");
+        stack.cards.push(payload.clone());
+        // Grow ahead of the upsert event when needed. Let the rendered stack
+        // report its exact height once the new card is on screen.
+        reminder_expected_height_css(stack.cards.len()).max(stack.height_css.unwrap_or(0.0))
+    };
+    // Resolve the monitor again on show, including moves between equal-DPI displays.
+    match apply_reminder_geometry(&app, &window, height) {
+        Ok(_) => stack.height_css = Some(height),
+        Err(error) => eprintln!("{error}"),
     }
     window
         .emit_to(REMINDER_LABEL, "dailyos://reminder-card", payload)
@@ -542,18 +578,7 @@ fn show_desktop_reminder_card(
 
 #[tauri::command(async)]
 fn dismiss_desktop_reminder_card(app: AppHandle, id: String) -> Result<(), String> {
-    let mut cards = reminder_cards(&app)?;
-    let window = app.get_webview_window(REMINDER_LABEL);
-    remove_reminder_card(&app, &mut cards, window.as_ref(), &id)?;
-    if let Some(window) = window {
-        window
-            .emit_to(
-                REMINDER_LABEL,
-                "dailyos://reminder-card-dismiss",
-                serde_json::json!({ "id": id }),
-            )
-            .map_err(|error| format!("无法发送提醒移除事件：{error}"))?;
-    }
+    remove_reminder_card(&app, &id, None)?;
     Ok(())
 }
 
@@ -578,16 +603,27 @@ fn get_reminder_card_geometry(app: AppHandle) -> Result<ReminderCardGeometry, St
 }
 
 /// Resize the reminder window to the frontend-measured CSS-px height and re-anchor it bottom-right.
-/// Height is clamped between one card and three cards plus the overflow badge.
 #[tauri::command(async)]
-fn set_reminder_window_height(app: AppHandle, height: f64) -> Result<ReminderCardGeometry, String> {
-    let _cards = reminder_cards(&app)?;
+fn set_reminder_window_height(
+    app: AppHandle,
+    height: f64,
+    card_count: usize,
+) -> Result<Option<ReminderCardGeometry>, String> {
+    let mut stack = reminder_stack(&app)?;
+    if stack.cards.is_empty() || stack.cards.len() != card_count {
+        return Ok(None);
+    }
     let window = app
         .get_webview_window(REMINDER_LABEL)
         .ok_or_else(|| "提醒窗口不可用".to_string())?;
-    let (position, size, scale) =
-        apply_reminder_geometry(&app, &window, clamp_reminder_height_css(height))?;
-    Ok(ReminderCardGeometry {
+    let height = if height.is_finite() && height > 0.0 {
+        height
+    } else {
+        reminder_expected_height_css(card_count)
+    };
+    let (position, size, scale) = apply_reminder_geometry(&app, &window, height)?;
+    stack.height_css = Some(height);
+    Ok(Some(ReminderCardGeometry {
         x: position.x,
         y: position.y,
         width: size.width,
@@ -595,22 +631,12 @@ fn set_reminder_window_height(app: AppHandle, height: f64) -> Result<ReminderCar
         scale_factor: scale,
         card_width: REMINDER_CARD_WIDTH,
         margin: REMINDER_MARGIN,
-    })
-}
-
-fn clamp_reminder_height_css(height: f64) -> f64 {
-    let min_height = reminder_window_height_css(1, false);
-    let max_height = reminder_window_height_css(REMINDER_MAX_CARDS, true);
-    if height.is_finite() {
-        height.clamp(min_height, max_height)
-    } else {
-        min_height
-    }
+    }))
 }
 
 #[tauri::command(async)]
 fn list_desktop_reminder_cards(app: AppHandle) -> Result<Vec<ReminderCardPayload>, String> {
-    Ok(reminder_cards(&app)?.clone())
+    Ok(reminder_stack(&app)?.cards.clone())
 }
 
 #[tauri::command(async)]
@@ -624,17 +650,24 @@ fn reminder_card_action(
         return Err("不支持的桌面提醒操作".to_string());
     }
 
-    let mut cards = reminder_cards(&app)?;
-    let window = app.get_webview_window(REMINDER_LABEL);
-    remove_reminder_card(&app, &mut cards, window.as_ref(), &card_id)?;
-    app.emit_to(
-        MAIN_LABEL,
-        "dailyos://task-reminder-action",
-        serde_json::json!({ "taskId": task_id, "action": action }),
-    )
-    .map_err(|error| format!("无法发送提醒操作事件：{error}"))?;
+    if !remove_reminder_card(&app, &card_id, Some(&task_id))? {
+        return Ok(());
+    }
     if action == "open" {
+        app.emit_to(
+            MAIN_LABEL,
+            "dailyos://task-reminder-open",
+            serde_json::json!({ "taskId": task_id }),
+        )
+        .map_err(|error| format!("无法发送提醒打开事件：{error}"))?;
         restore_main_window(&app);
+    } else {
+        app.emit_to(
+            MAIN_LABEL,
+            "dailyos://task-reminder-action",
+            serde_json::json!({ "taskId": task_id, "action": action }),
+        )
+        .map_err(|error| format!("无法发送提醒操作事件：{error}"))?;
     }
     Ok(())
 }
@@ -1081,7 +1114,7 @@ pub fn run() {
         ])
         .setup(|app| {
             app.manage(Mutex::new(load_state(app.handle())));
-            app.manage(Mutex::<Vec<ReminderCardPayload>>::default());
+            app.manage(Mutex::<ReminderStack>::default());
             app.manage(DesktopLocale(AtomicBool::new(false)));
             build_tray(app.handle())?;
             install_window_handlers(app.handle());
@@ -1227,13 +1260,38 @@ mod reminder_geometry_tests {
     }
 
     #[test]
-    fn clamps_min_max_when_height_out_of_range() {
-        let min = reminder_window_height_css(1, false);
-        let max = reminder_window_height_css(REMINDER_MAX_CARDS, true);
-        assert!(min > 0.0 && max > min);
-        assert_eq!(clamp_reminder_height_css(-10.0), min);
-        assert_eq!(clamp_reminder_height_css(9999.0), max);
-        assert_eq!(clamp_reminder_height_css(f64::NAN), min);
-        assert_eq!(clamp_reminder_height_css(f64::INFINITY), min);
+    fn measured_height_can_exceed_estimate_up_to_work_area() {
+        let work = work_area(0, 0, 1920, 1032);
+        for (height, expected) in [(170.0, 170), (675.0, 675), (9999.0, 1000)] {
+            let (position, size) = reminder_rect(&work, 1.0, REMINDER_CARD_WIDTH, height);
+            assert_eq!(size.height, expected);
+            assert_eq!(position.y + size.height as i32, 1032 - 16);
+        }
+    }
+
+    #[test]
+    fn removing_cards_keeps_window_visible_until_the_last_card() {
+        let card = |id: &str| ReminderCardPayload {
+            id: id.into(),
+            task_id: "same-task".into(),
+            title: String::new(),
+            body: String::new(),
+            due_at: None,
+            timing: None,
+        };
+        let mut cards = vec![card("first"), card("second"), card("third")];
+
+        assert_eq!(take_reminder_card(&mut cards, "first", Some("other-task")), None);
+        assert_eq!(take_reminder_card(&mut cards, "second", Some("same-task")), Some(false));
+        assert_eq!(
+            cards.iter().map(|card| card.id.as_str()).collect::<Vec<_>>(),
+            ["first", "third"],
+        );
+        assert_eq!(take_reminder_card(&mut cards, "second", None), None);
+        assert_eq!(take_reminder_card(&mut cards, "first", None), Some(false));
+        assert_eq!(cards[0].id, "third");
+        assert_eq!(take_reminder_card(&mut cards, "third", None), Some(true));
+        assert!(cards.is_empty());
+        assert_eq!(take_reminder_card(&mut cards, "third", None), None);
     }
 }

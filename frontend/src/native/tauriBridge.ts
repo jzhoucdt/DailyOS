@@ -77,6 +77,9 @@ type ReminderAction = { taskId: string; action: 'complete' | 'snooze' };
 export const onDesktopTaskReminderAction = (listener: (action: ReminderAction) => void): Promise<() => void> =>
   tauriGlobal()?.event?.listen?.<ReminderAction>('dailyos://task-reminder-action', ({ payload }) => listener(payload))
   ?? Promise.resolve(() => undefined);
+export const onDesktopTaskReminderOpen = (listener: (taskId: string) => void): Promise<() => void> =>
+  tauriGlobal()?.event?.listen?.<{ taskId: string }>('dailyos://task-reminder-open', ({ payload }) => listener(payload.taskId))
+  ?? Promise.resolve(() => undefined);
 
 /** Payload shared between the main window and the self-drawn desktop reminder card window. */
 export interface ReminderCardPayload {
@@ -112,8 +115,8 @@ export const getReminderCardGeometry = (): Promise<ReminderCardGeometry | undefi
   invoke<ReminderCardGeometry>('get_reminder_card_geometry');
 
 /** Resize the self-drawn reminder window to the measured CSS-px content height and re-anchor bottom-right. */
-export const setReminderWindowHeight = (heightCss: number): Promise<ReminderCardGeometry | undefined> =>
-  invoke<ReminderCardGeometry>('set_reminder_window_height', { height: heightCss });
+export const setReminderWindowHeight = (heightCss: number, cardCount: number): Promise<ReminderCardGeometry | null | undefined> =>
+  invoke<ReminderCardGeometry | null>('set_reminder_window_height', { height: heightCss, cardCount });
 
 export const listDesktopReminderCards = (): Promise<ReminderCardPayload[] | undefined> =>
   invoke<ReminderCardPayload[]>('list_desktop_reminder_cards');

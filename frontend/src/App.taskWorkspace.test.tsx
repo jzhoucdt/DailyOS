@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { currentDate } from './features/tasks/taskData';
@@ -180,6 +180,31 @@ it('filters tasks using the toolbar in the middle column', () => {
   fireEvent.click(within(toolbar).getByRole('button', { name: '高' }));
   expect(within(list).getByText(firstTitle)).toBeTruthy();
   expect(within(list).queryByText(secondTitle)).toBeNull();
+});
+
+it('opens the task referenced by a desktop reminder in the main workspace', async () => {
+  let onOpen: ((event: { payload: { taskId: string } }) => void) | undefined;
+  const unlisten = vi.fn();
+  vi.stubGlobal('__TAURI__', {
+    core: { invoke: async () => undefined },
+    event: {
+      listen: async (event: string, callback: typeof onOpen) => {
+        if (event !== 'dailyos://task-reminder-open') return () => undefined;
+        onOpen = callback;
+        return unlisten;
+      },
+    },
+  });
+  renderWorkspace('settings', 1280);
+
+  expect(onOpen).toBeDefined();
+  act(() => onOpen?.({ payload: { taskId: 'task-1' } }));
+
+  const panel = await screen.findByRole('complementary', { name: detailName });
+  expect(window.location.hash).toBe('#/tasks');
+  expect(within(panel).getByDisplayValue(secondTitle)).toBeTruthy();
+  cleanup();
+  await waitFor(() => expect(unlisten).toHaveBeenCalledOnce());
 });
 
 it.each([

@@ -1031,6 +1031,7 @@ export const zhCN = {
   'views.nav.tasks': '任务',
   'views.reminder.allDay': '{date}, 全天',
   'views.reminder.closeReminder': '关闭提醒',
+  'views.reminder.openTask': '打开任务',
   'views.reminder.enterFocus': '一键进入专注模式',
   'views.reminder.nativeWindowFailed': '自绘提醒窗口创建失败',
   'views.reminder.oneQueued': '还有 {count} 条提醒',

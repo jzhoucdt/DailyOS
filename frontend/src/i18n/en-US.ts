@@ -1033,6 +1033,7 @@ export const enUS: Record<MessageKey, string> = {
   'views.nav.tasks': 'Tasks',
   'views.reminder.allDay': '{date}, all day',
   'views.reminder.closeReminder': 'Close reminder',
+  'views.reminder.openTask': 'Open task',
   'views.reminder.enterFocus': 'Start focusing',
   'views.reminder.nativeWindowFailed': 'Couldn’t open the reminder window',
   'views.reminder.oneQueued': '{count} more reminder',

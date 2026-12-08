@@ -55,6 +55,9 @@ export function ReminderToastCard({ card, info, queued, inline = false, onFocus,
   const reduced = useReducedMotion();
   const [menu, setMenu] = useState(false);
   const timing = card.timing ?? { startAt: new Date(card.at).toISOString(), endAt: null, isAllDay: false, timezone: null };
+  const openLabel = t(inline ? 'views.reminder.openTask' : 'views.reminder.enterFocus');
+  const titleClassName = 'text-16 font-semibold leading-snug text-[color:var(--text-primary)] break-words';
+  const bodyClassName = 'text-13 text-slate-500 dark:text-slate-400 line-clamp-2 mt-1 whitespace-pre-line';
 
   useEffect(() => {
     setMenu(false);
@@ -80,14 +83,23 @@ export function ReminderToastCard({ card, info, queued, inline = false, onFocus,
         {info.list && <span className="truncate text-11 font-normal text-slate-400">{info.list}</span>}
       </div>
       <div className="flex shrink-0 items-center gap-0.5">
-        <button type="button" title={t('views.reminder.enterFocus')} aria-label={t('views.reminder.enterFocus')} onClick={onFocus}
+        <button type="button" title={openLabel} aria-label={openLabel} onClick={onFocus}
           className="grid size-7 place-items-center rounded-full text-[color:var(--accent)] hover:bg-[color:color-mix(in_srgb,var(--accent)_10%,transparent)] active:scale-95 transition-all"><Target size={17 * UI_SCALE} aria-hidden="true" /></button>
         <button type="button" title={t('views.common.close')} aria-label={t('views.reminder.closeReminder')} onClick={onClose}
           className="grid size-7 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-white/5 active:scale-95 transition-all"><X size={16 * UI_SCALE} aria-hidden="true" /></button>
       </div>
     </div>
-    <h3 className="mt-2.5 text-16 font-semibold leading-snug text-[color:var(--text-primary)] break-words">{card.title}</h3>
-    {card.body.trim() && <p className="text-13 text-slate-500 dark:text-slate-400 line-clamp-2 mt-1 whitespace-pre-line">{card.body}</p>}
+    {inline ? (
+      <button type="button" title={openLabel} onClick={onFocus} className="mt-2.5 block w-full text-left">
+        <span className={`block ${titleClassName}`}>{card.title}</span>
+        {card.body.trim() && <span className={bodyClassName}>{card.body}</span>}
+      </button>
+    ) : (
+      <>
+        <h3 className={`mt-2.5 ${titleClassName}`}>{card.title}</h3>
+        {card.body.trim() && <p className={bodyClassName}>{card.body}</p>}
+      </>
+    )}
     {queued > 0 && <p className="mt-1.5 text-11 text-slate-400">{t(queued === 1 ? 'views.reminder.oneQueued' : 'views.reminder.queued', { count: queued })}</p>}
     <div className="relative mt-3.5 grid grid-cols-2 gap-2">
       <button type="button" onClick={onComplete}
