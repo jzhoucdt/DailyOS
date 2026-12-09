@@ -22,7 +22,7 @@ const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT
 
 const authConfig = (needsSetup: boolean, signupMode: 'closed' | 'invite' | 'open' = 'open') => ({
   auth_mode: 'password', allow_signup: signupMode !== 'closed', signup_mode: signupMode, needs_setup: needsSetup,
-  announcements: [], provider: 'none', enabled: false, prefix: '', scene_id: '', region: '', site_key: '', version: '0.2.1',
+  announcements: [], provider: 'none', enabled: false, prefix: '', scene_id: '', region: '', site_key: '', version: '0.2.2',
 });
 
 const session = {
