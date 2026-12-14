@@ -113,6 +113,26 @@ describe('calendar time-block gestures', () => {
     expect(visible.every((block) => block.lane < MAX_OVERLAP_LANES)).toBe(true);
   });
 
+  it('caps overlap lanes independently for each cluster in a day', () => {
+    const { blocks, overflowCount } = layoutDenseBlocks([
+      { range: { start: 540, end: 600 } },
+      { range: { start: 570, end: 630 } },
+      { range: { start: 720, end: 780 } },
+      ...Array.from({ length: 4 }, (_, index) => ({ range: { start: 900 + index, end: 960 } })),
+    ]);
+
+    expect(blocks).toMatchObject([
+      { lane: 0, lanes: 2, overflow: false },
+      { lane: 1, lanes: 2, overflow: false },
+      { lane: 0, lanes: 1, overflow: false },
+      { lane: 0, lanes: MAX_OVERLAP_LANES, overflow: false },
+      { lane: 1, lanes: MAX_OVERLAP_LANES, overflow: false },
+      { lane: 2, lanes: MAX_OVERLAP_LANES, overflow: false },
+      { lane: 2, lanes: MAX_OVERLAP_LANES, overflow: true },
+    ]);
+    expect(overflowCount).toBe(1);
+  });
+
   it('renders zero-duration blocks full-width without sharing overlap lanes', () => {
     const mixed = [
       { range: { start: 970, end: 1070 } },

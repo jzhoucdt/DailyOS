@@ -174,12 +174,10 @@ export function layoutDenseBlocks<T extends { range: TimeRange }>(items: T[]): {
   const zero = items.filter((item) => item.range.end <= item.range.start);
   const normal = items.filter((item) => item.range.end > item.range.start);
   const base = layoutOverlaps(normal);
-  const rawLanes = base.reduce((max, entry) => Math.max(max, entry.lanes), 1);
-  const lanes = Math.min(rawLanes, MAX_OVERLAP_LANES);
   const blocks: DenseBlock<T>[] = base.map((entry) => ({
     item: entry.item,
     lane: Math.min(entry.lane, MAX_OVERLAP_LANES - 1),
-    lanes,
+    lanes: Math.min(entry.lanes, MAX_OVERLAP_LANES),
     overflow: entry.lane >= MAX_OVERLAP_LANES,
     zeroDuration: false,
   }));
