@@ -55,6 +55,7 @@ function isLanHost(hostname: string): boolean {
   const octets = hostname.split('.');
   if (octets.length !== 4 || !octets.every(part => /^\d{1,3}$/.test(part) && Number(part) <= 255)) return false;
   const [first, second] = octets.map(Number);
+  if (first === undefined || second === undefined) return false;
   return first === 127 || first === 10 || (first === 192 && second === 168) ||
     (first === 172 && second >= 16 && second <= 31);
 }
