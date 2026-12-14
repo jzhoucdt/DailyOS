@@ -185,7 +185,11 @@ docker compose up -d --build --wait
 </details>
 
 <details>
-<summary>远程访问与进阶部署</summary>
+<summary>局域网访问、HTTPS 与进阶部署</summary>
+
+在可信局域网内，将 `.env` 中的 `DAILYOS_BIND` 设为主机的局域网 IP，重新运行 `docker compose up -d --wait`。Android 应用支持直连 `http://<局域网 IP>:<端口>`，例如 `http://192.168.1.50:8080`，也可简写为 `192.168.1.50:8080`。
+
+HTTP 不加密，建议优先使用 HTTPS。局域网服务器启用 HTTPS 时，请明确填写 `https://`。Android 应用信任用户安装的证书；使用自签名证书时，请先在手机上验证并安装证书或其签发 CA。若在 `.env` 中自定义 `CORS_ORIGINS`，请保留 Android WebView 的来源 `https://localhost`。
 
 远程访问时，在 Web 服务前配置 HTTPS 反向代理，保留公网 `Host` 并设置 `X-Forwarded-Proto: https`，再把 HTTPS 地址填入 Windows 或 Android 的服务器地址。隧道与托管 PostgreSQL 的配置见[自托管指南](docs/self-hosting.md)，远程 MCP 路由见 [AI 智能体部署指南（英文）](docs/AI_AGENT_GUIDE.md)。
 

@@ -49,7 +49,9 @@ Choose one of these four immediately usable remote-access setups based on what t
 
 For Docker, generate separate random values for `POSTGRES_PASSWORD` and `JWT_SECRET`, set the agreed `SIGNUP_MODE` in the Compose `.env`, and start the stack with `docker compose up -d --build --wait`. The default Compose Web origin is `http://localhost:8080`. Use that origin for local Web, MCP, and CLI verification, or use the configured public HTTPS origin for remote access. [Self-hosting guide](self-hosting.md)
 
-Use the chosen release's deployment instructions and environment examples. Set `DATABASE_URL`, `JWT_SECRET`, and `SIGNUP_MODE` in the backend service environment or `backend/.env` when running from source. Set `CORS_ORIGINS` to the exact allowed Web and native WebView origins when those clients use a separate origin.
+Use the chosen release's deployment instructions and environment examples. Set `DATABASE_URL`, `JWT_SECRET`, and `SIGNUP_MODE` in the backend service environment or `backend/.env` when running from source. If overriding `CORS_ORIGINS`, include the exact Web and native WebView origins. Keep `https://localhost` for Android, even when the server uses HTTP.
+
+For Android, use the server's reachable address, not the phone's `localhost`. Use explicit HTTP (`http://192.168.1.50:8080`, for example) only on a trusted LAN with a build that permits cleartext traffic. Prefer HTTPS. For self-signed HTTPS, check that the hostname or IP matches the certificate and that the app trusts the certificate or CA installed by the user.
 
 For username or email sign-in, set `AUTH_MODE=password`. With a frontend release that includes the first-run wizard, have the user open the Web origin on a fresh database and create the initial administrator in the browser. The wizard signs in the new administrator immediately, including with `SIGNUP_MODE=closed`. The backend automatically closes setup as soon as any user exists. Complete first-run setup before exposing a fresh deployment to other users.
 

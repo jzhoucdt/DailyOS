@@ -50,10 +50,24 @@ function tokenClaims(token?: string): { sub?: string; sid?: string } {
   } catch { return {}; }
 }
 
+function isLanHost(hostname: string): boolean {
+  if (hostname === 'localhost' || hostname.endsWith('.local')) return true;
+  const octets = hostname.split('.');
+  if (octets.length !== 4 || !octets.every(part => /^\d{1,3}$/.test(part) && Number(part) <= 255)) return false;
+  const [first, second] = octets.map(Number);
+  return first === 127 || first === 10 || (first === 192 && second === 168) ||
+    (first === 172 && second >= 16 && second <= 31);
+}
+
+function parseBareServer(input: string): URL {
+  const url = new URL(`https://${input}`);
+  return isLanHost(url.hostname) ? new URL(`http://${input}`) : url;
+}
+
 function normalizeServer(value: string): string {
   const input = value.trim();
   if (!input) return '';
-  const url = new URL(/^https?:\/\//i.test(input) ? input : 'https://' + input);
+  const url = /^https?:\/\//i.test(input) ? new URL(input) : parseBareServer(input);
   if (url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
     throw new TypeError(t('error.serverAddress'));
   }

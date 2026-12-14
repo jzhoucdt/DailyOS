@@ -171,7 +171,9 @@ Run `openssl rand -hex 32` twice, once for each value. In Windows PowerShell, ru
 </details>
 
 <details>
-<summary>Remote access and advanced deployment</summary>
+<summary>LAN access, HTTPS and advanced deployment</summary>
+
+On a trusted LAN, set `DAILYOS_BIND` to the host's LAN IP in `.env`, rerun `docker compose up -d --wait` and enter `http://192.168.1.50:8080` (replace the IP) in a browser or the Android app. HTTP is unencrypted. Prefer HTTPS; the app supports self-signed certificates you have verified and installed on the device. If you override `CORS_ORIGINS`, keep `https://localhost` for the Android WebView.
 
 For remote access, put the web service behind an HTTPS reverse proxy that preserves the public `Host` and sets `X-Forwarded-Proto: https`. Use that HTTPS origin as the server URL in the Windows or Android app. See the [self-hosting guide](docs/self-hosting.md) for tunnel options and managed PostgreSQL, and the [AI agent deployment guide](docs/AI_AGENT_GUIDE.md) for remote MCP routing.
 

@@ -31,7 +31,17 @@ Set `SIGNUP_MODE` in `.env` to control self-registration.
 
 An explicit `SIGNUP_MODE` takes precedence over `ALLOW_SIGNUP`. With `SIGNUP_MODE` unset, legacy `ALLOW_SIGNUP=true` enables open registration. Apply changes to the deployment environment by recreating the API service.
 
-The HTTP port binds to `127.0.0.1` by default. To connect from another device, run either of these on the same host as Docker and enter the resulting HTTPS origin in **Server URL** on Windows or Android.
+### Connect from another device
+
+**Trusted LAN only.** Compose binds to `127.0.0.1` by default. After creating the administrator, set `DAILYOS_BIND=192.168.1.50` in `.env` (use the Docker host's LAN IP), run `docker compose up -d --wait`, and restrict port `8080` to your LAN. HTTP sends credentials and data unencrypted; never expose this port to the internet.
+
+The Android app supports direct connections to `http://<LAN-IP>:<PORT>`. Enter `http://192.168.1.50:8080` in **Server URL**, not `localhost`, which refers to the phone. For private IPv4 addresses and `.local` names, the app defaults to HTTP, so `192.168.1.50:8080` also works.
+
+**Android CORS.** The WebView origin is `https://localhost`, even for an HTTP server. The API allows it by default. If you override `CORS_ORIGINS` in `.env`, keep it in the comma-separated list alongside other required origins, then run `docker compose up -d --wait` to apply the change. This origin is not the server URL.
+
+**HTTPS (recommended).** Use HTTPS for remote access. For a LAN server using TLS, enter `https://` explicitly. The Android app trusts system and user-installed certificates. For self-signed HTTPS, verify and install the certificate or its issuing CA on each device first. The certificate must match the hostname or IP you enter.
+
+For either tunnel below, keep the default loopback binding, run the connector on the Docker host and enter the resulting HTTPS origin in **Server URL** on Windows or Android.
 
 - **Tailscale Serve** runs inside your tailnet. Enable HTTPS for the tailnet and run `tailscale serve --bg http://127.0.0.1:8080`. Use the HTTPS URL printed by Tailscale. [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve)
 - **Cloudflare Tunnel** can expose DailyOS at your own hostname. Create a named tunnel and route the public hostname to `http://127.0.0.1:8080` through a `cloudflared` connector on the host. Keep DailyOS password authentication enabled and signup closed for a provisioned deployment. A cloud-hosted MCP client needs to reach OAuth discovery and MCP at this hostname. [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/)

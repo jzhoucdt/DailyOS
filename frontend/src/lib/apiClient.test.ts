@@ -6,6 +6,38 @@ const baseUrl = 'https://daily.example.com';
 const accessToken = `header.${btoa(JSON.stringify({ sid: 'current' }))}.signature`;
 const tokens = { accessToken, refreshToken: 'refresh' };
 
+describe('ApiClient server normalization', () => {
+  it.each([
+    ['192.168.1.10:8080', 'http://192.168.1.10:8080'],
+    ['10.0.0.5:8000', 'http://10.0.0.5:8000'],
+    ['172.16.0.2:8080', 'http://172.16.0.2:8080'],
+    ['172.31.255.1:8080', 'http://172.31.255.1:8080'],
+    ['172.15.0.1', 'https://172.15.0.1'],
+    ['172.32.0.1', 'https://172.32.0.1'],
+    ['127.0.0.1:8000', 'http://127.0.0.1:8000'],
+    ['127.255.0.1:443', 'http://127.255.0.1:443'],
+    ['localhost:8000', 'http://localhost:8000'],
+    ['nas.local:8080', 'http://nas.local:8080'],
+    ['NAS.LOCAL:8080/', 'http://nas.local:8080'],
+    ['daily.example.com', 'https://daily.example.com'],
+    ['192.168.1.10.example.com', 'https://192.168.1.10.example.com'],
+    ['http://daily.example.com', 'http://daily.example.com'],
+    ['https://192.168.1.10:8443', 'https://192.168.1.10:8443'],
+    ['HTTPS://NAS.LOCAL', 'https://nas.local'],
+  ])('normalizes %s to %s', (input, expected) => {
+    const client = new ApiClient({ baseUrl });
+    client.setBaseUrl(input);
+    expect(client.getConfiguredBaseUrl()).toBe(expected);
+  });
+
+  it.each(['nas.local:8080/daily', '127.0.0.256', 'user@nas.local', 'nas.local?query', 'nas.local#hash'])(
+    'rejects %s', input => {
+      const client = new ApiClient({ baseUrl });
+      expect(() => client.setBaseUrl(input)).toThrow(TypeError);
+    },
+  );
+});
+
 describe('ApiClient request lifecycle', () => {
   afterEach(() => {
     vi.useRealTimers();
