@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.8 (2026-12-18)
+
+- Fixed TickTick CSV import compatibility and added a TickTick CSV import option in Settings.
+- Standardized font sizes and alignment across all three rows in the task detail drawer.
+- Fixed pen and stylus taps on calendar timeline tasks on Windows.
+
 ## v0.2.7 (2026-12-18)
 
 - Aligned Date and Time in task details, showed same-day dates only once, and let users add a block from the Time row.
