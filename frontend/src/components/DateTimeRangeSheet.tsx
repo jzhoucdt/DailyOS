@@ -9,6 +9,7 @@ import { haptics } from '../lib/haptics';
 import { describeRepeat } from '../features/tasks/repeatMeta';
 import { joinReminderOffsets, splitReminderOffsets } from '../features/tasks/reminderMeta';
 import { useSheetFocus } from './sheetFocus';
+import { useBackdropDismiss } from '../lib/useBackdropDismiss';
 import { useCloseTopOverlay } from '../lib/useCloseTopOverlay';
 
 const UI_SCALE = 1.1;
@@ -89,6 +90,7 @@ function RangePanel({ value, onChange, onDismiss, title }: Omit<Props, 'open'>) 
   const { t } = useI18n();
   const reduced = useReducedMotion();
   const present = useIsPresent();
+  const backdrop = useBackdropDismiss(present, onDismiss);
   const dialog = useRef<HTMLElement>(null);
   const [draft, setDraft] = useState<DateTimeRangeValue>(() => (value.date ? value : { ...value, date: dateKey(new Date()) }));
   const [month, setMonth] = useState(() => {
@@ -130,7 +132,7 @@ function RangePanel({ value, onChange, onDismiss, title }: Omit<Props, 'open'>) 
   return <div className={`fixed inset-0 z-[60] pointer-events-none ${desktop ? 'flex items-center justify-center p-4' : ''}`} inert={!present}>
     <motion.button type="button" tabIndex={-1} className="absolute inset-0 pointer-events-auto bg-[color:color-mix(in_srgb,var(--text-primary)_35%,transparent)] backdrop-blur-sm"
       aria-label={t('tasks.closeDatePicker')} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-      transition={{ duration: reduced ? 0 : .18 }} onClick={onDismiss} />
+      transition={{ duration: reduced ? 0 : .18 }} {...backdrop} />
     <motion.section ref={dialog} role="dialog" aria-modal="true" aria-label={title ?? t('tasks.dateTimeRange')} data-sheet-dialog="60" tabIndex={-1}
       className={`${desktop ? 'relative my-auto max-w-[440px] max-h-[86dvh] rounded-2xl shadow-2xl' : 'absolute inset-x-0 bottom-0 max-w-[480px] max-h-[92dvh] rounded-t-2xl border-b-0'} mx-auto flex w-full flex-col overflow-hidden pointer-events-auto border ${border} bg-[color:var(--surface)] text-[color:var(--text-primary)] pb-[env(safe-area-inset-bottom)] shadow-[var(--card-shadow)] focus:outline-none`}
       initial={reduced ? false : hidden} animate={{ y: 0, opacity: 1, scale: 1 }} exit={reduced ? { opacity: 0 } : hidden}

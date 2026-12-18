@@ -1,4 +1,5 @@
 import { useI18n } from '../../i18n';
+import { useBackdropDismiss } from '../../lib/useBackdropDismiss';
 import { useState } from 'react';
 import { ChevronDown, Minus, Plus } from 'lucide-react';
 import { formatSchedule, formatWeeklyFrequency, weekdayLabel, weekdayLabels, type HabitSchedule } from './habitSchedule';
@@ -37,6 +38,7 @@ function withDays(s: HabitSchedule, days: number[]): HabitSchedule {
 export function HabitFrequencyPicker({ schedule, onChange }: { schedule: HabitSchedule; onChange: (next: HabitSchedule) => void }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
+  const backdrop = useBackdropDismiss(open, () => setOpen(false));
   const mode = modeOf(schedule);
   const days = selectedDays(schedule);
 
@@ -55,7 +57,7 @@ export function HabitFrequencyPicker({ schedule, onChange }: { schedule: HabitSc
       </button>
       {open && (
         <>
-          <div className='fixed inset-0 z-10' aria-hidden='true' onClick={() => setOpen(false)} />
+          <div className='fixed inset-0 z-10' aria-hidden='true' {...backdrop} />
           <div role='dialog' aria-label={t('views.habits.repeatFrequency')} className='absolute right-0 top-full z-20 mt-2 w-[296px] max-w-[calc(100vw-2.5rem)] space-y-3 rounded-2xl border border-[color:var(--border-hairline)] bg-[color:var(--surface)] p-3.5 shadow-xl'>
             <div className='grid grid-cols-3 gap-1 rounded-xl bg-[#F5F6F8] dark:bg-[#0F1012] p-1'>
               {MODES.map((item) => (

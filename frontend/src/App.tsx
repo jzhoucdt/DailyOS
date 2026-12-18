@@ -6,6 +6,7 @@ import { AnimatePresence } from 'motion/react';
 import { AddTagDialog } from './components/AddTagDialog';
 import { HalfSheet } from './components/HalfSheet';
 import { MobileNavDrawer } from './components/MobileNavDrawer';
+import { useBackdropDismiss } from './lib/useBackdropDismiss';
 import { dispatchCloseTopOverlay, useCloseTopOverlay } from './lib/useCloseTopOverlay';
 import { fileToAvatarDataUrl, readLocalAvatar, writeLocalAvatar } from './lib/avatarImage';
 import { CalendarView } from './components/CalendarView';
@@ -127,6 +128,9 @@ function Workspace({ inDemoShell }: { inDemoShell: boolean }) {
   const [deletingTag, setDeletingTag] = useState<{ id: string; label: string; count: number } | null>(null);
   const [projectDialog, setProjectDialog] = useState<{ id?: string } | null>(null);
   const [projectMenu, setProjectMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const profileBackdrop = useBackdropDismiss(profileMenuOpen, () => setProfileMenuOpen(false));
+  const projectBackdrop = useBackdropDismiss(Boolean(projectMenu), () => setProjectMenu(null));
+  const tagBackdrop = useBackdropDismiss(Boolean(tagMenu), () => setTagMenu(null));
   const [deletingProject, setDeletingProject] = useState<{ id: string; name: string; count: number } | null>(null);
   const [drag, setDrag] = useState<{ kind: 'project' | 'tag'; id: string; live?: string[] } | null>(null);
   const data = useWorkspaceData(now);
@@ -522,10 +526,7 @@ function Workspace({ inDemoShell }: { inDemoShell: boolean }) {
 
                 {profileMenuOpen && (
                   <>
-                    <div
-                      className="fixed inset-0 z-40"
-                      onClick={() => setProfileMenuOpen(false)}
-                    />
+                    <div className="fixed inset-0 z-40" {...profileBackdrop} />
                     <div className="absolute left-[52px] top-0 z-50 w-64 rounded-2xl bg-[color:var(--surface)] border border-[color:var(--border-hairline)] shadow-xl p-4 space-y-3.5 animate-fade-in">
                       <div className="flex items-center gap-3">
                         <div className="relative w-12 h-12 rounded-full overflow-hidden ring-1 ring-[color:var(--border-hairline)] shrink-0">
@@ -910,7 +911,7 @@ function Workspace({ inDemoShell }: { inDemoShell: boolean }) {
           if (!editingProject) { setActiveList(id); setActiveTab('tasks'); }
         }} />
       {projectMenu && <>
-        <div className="fixed inset-0 z-[60]" aria-hidden="true" onClick={() => setProjectMenu(null)} onContextMenu={(event) => { event.preventDefault(); setProjectMenu(null); }} />
+        <div className="fixed inset-0 z-[60]" aria-hidden="true" {...projectBackdrop} onContextMenu={(event) => { event.preventDefault(); setProjectMenu(null); }} />
         <div role="menu" className="fixed z-[61] min-w-[132px] rounded-xl border border-[color:var(--border-hairline)] bg-[color:var(--surface)] p-1 shadow-lg"
           style={{ left: Math.max(8, Math.min(projectMenu.x, window.innerWidth - 148)), top: Math.max(8, Math.min(projectMenu.y, window.innerHeight - 96)) }}>
           <button type="button" role="menuitem" onClick={() => { setProjectDialog({ id: projectMenu.id }); setProjectMenu(null); }}
@@ -943,7 +944,7 @@ function Workspace({ inDemoShell }: { inDemoShell: boolean }) {
         </div>}
       </HalfSheet>
       {tagMenu && <>
-        <div className="fixed inset-0 z-[60]" aria-hidden="true" onClick={() => setTagMenu(null)} onContextMenu={(event) => { event.preventDefault(); setTagMenu(null); }} />
+        <div className="fixed inset-0 z-[60]" aria-hidden="true" {...tagBackdrop} onContextMenu={(event) => { event.preventDefault(); setTagMenu(null); }} />
         <div role="menu" className="fixed z-[61] min-w-[132px] rounded-xl border border-[color:var(--border-hairline)] bg-[color:var(--surface)] p-1 shadow-lg"
           style={{ left: Math.max(8, Math.min(tagMenu.x, window.innerWidth - 148)), top: Math.max(8, Math.min(tagMenu.y, window.innerHeight - 96)) }}>
           <button type="button" role="menuitem" onClick={() => { setEditingTagId(tagMenu.id); setTagMenu(null); }}

@@ -3,6 +3,7 @@ import { animate, AnimatePresence, motion, useIsPresent, useMotionValue, useRedu
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useSheetFocus } from './sheetFocus';
+import { useBackdropDismiss } from '../lib/useBackdropDismiss';
 import { useCloseTopOverlay } from '../lib/useCloseTopOverlay';
 
 interface Props {
@@ -60,7 +61,7 @@ function Panel({ onDismiss, title, children, className, placement = 'side', init
   const [error, setError] = useState(false);
   const panel = useRef<HTMLElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
-  const backdropPointerDown = useRef(false);
+  const backdrop = useBackdropDismiss(present, dismiss);
   const gesture = useRef<TouchGesture | null>(null);
   const drag = useRef<Drag | null>(null);
   const closing = useRef(false);
@@ -161,11 +162,6 @@ function Panel({ onDismiss, title, children, className, placement = 'side', init
   useEffect(() => () => animation.current?.stop(), []);
 
   useEffect(() => {
-    backdropPointerDown.current = false;
-    return () => { backdropPointerDown.current = false; };
-  }, [present]);
-
-  useEffect(() => {
     const node = scroll.current;
     if (!compact || !present || !node) return;
     const start = (event: TouchEvent) => {
@@ -240,13 +236,7 @@ function Panel({ onDismiss, title, children, className, placement = 'side', init
     <motion.div className={`absolute inset-0 pointer-events-auto ${subtleBackdrop ? 'bg-[color:color-mix(in_srgb,var(--text-primary)_18%,transparent)]' : 'bg-[color:color-mix(in_srgb,var(--text-primary)_35%,transparent)] backdrop-blur-sm'}`} aria-hidden="true"
       initial={{ opacity: 0 }} animate={{ opacity: expanded ? .35 : 1 }} exit={{ opacity: 0 }}
       transition={{ duration: reduced ? 0 : .18 }}
-      onPointerDown={(event) => { backdropPointerDown.current = event.target === event.currentTarget; }}
-      onPointerCancel={() => { backdropPointerDown.current = false; }}
-      onClick={(event) => {
-        const shouldDismiss = backdropPointerDown.current && event.target === event.currentTarget;
-        backdropPointerDown.current = false;
-        if (shouldDismiss) void dismiss();
-      }} />
+      {...backdrop} />
     <motion.section ref={panel} role="dialog" aria-modal="true" aria-label={title ?? t('tasks.details')} data-sheet-dialog="45" tabIndex={-1}
       className={`${centered ? 'relative' : 'absolute'} pointer-events-auto flex flex-col overflow-hidden border border-[color:var(--border-hairline)] bg-[color:var(--surface)] text-[color:var(--text-primary)] shadow-[var(--card-shadow)] focus:outline-none ${centered
         ? 'my-auto w-full max-h-[86dvh] max-w-[440px] rounded-2xl shadow-2xl'

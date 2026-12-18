@@ -1,4 +1,5 @@
 import { formatDate, useI18n } from '../i18n';
+import { useBackdropDismiss } from '../lib/useBackdropDismiss';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
@@ -131,6 +132,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showQuickAdd, setShowQuickAdd] = useState(false);
   const [tagMenuOpen, setTagMenuOpen] = useState(false);
+  const tagMenuBackdrop = useBackdropDismiss(tagMenuOpen, () => setTagMenuOpen(false));
   const [quickNote, setQuickNote] = useState('');
   const [showNote, setShowNote] = useState(false);
   const [tagPickerOpen, setTagPickerOpen] = useState(false);
@@ -760,7 +762,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 </button>
                 {tagMenuOpen && (
                   <>
-                    <div className="fixed inset-0 z-30" aria-hidden="true" onClick={() => setTagMenuOpen(false)} />
+                    <div className="fixed inset-0 z-30" aria-hidden="true" {...tagMenuBackdrop} />
                     <div role="menu" className="absolute left-0 top-full mt-1 z-40 min-w-[132px] rounded-xl border border-[color:var(--border-hairline)] bg-[color:var(--surface)] p-1 shadow-lg">
                       <button type="button" role="menuitem" onClick={() => { setTagMenuOpen(false); onEditTag(activeTagItem.id); }}
                         className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-[color:var(--text-primary)] hover:bg-[color:var(--surface-hover)] outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] transition-colors">

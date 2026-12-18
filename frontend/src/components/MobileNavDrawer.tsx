@@ -2,6 +2,7 @@ import { useI18n } from '../i18n';
 import type { ComponentType } from 'react';
 import { Ban, Plus, Settings2 } from 'lucide-react';
 import type { ListId } from '../types';
+import { useBackdropDismiss } from '../lib/useBackdropDismiss';
 import { useCloseTopOverlay } from '../lib/useCloseTopOverlay';
 
 export interface DrawerSmartItem { id: ListId; label: string; count: number; icon: ComponentType<{ className?: string }> }
@@ -42,10 +43,11 @@ function SectionTitle({ title, onAdd, label }: { title: string; onAdd?: () => vo
 export function MobileNavDrawer({ open, onClose, userName, avatarUrl, avatarCustom, onOpenSettings, smartItems, tags, projects, abandonedCount, activeList, activeTagLabel, onSelectList, onAddTag, onAddProject }: Props) {
   const { t } = useI18n();
   useCloseTopOverlay(open, onClose);
+  const backdrop = useBackdropDismiss(open, onClose);
   const pick = (id: ListId) => { onSelectList(id); onClose(); };
   return (
     <div className={`fixed inset-0 z-[50] ${open ? '' : 'pointer-events-none'}`} inert={!open} aria-hidden={!open}>
-      <div onClick={onClose} aria-hidden="true" className={`absolute inset-0 bg-[color:color-mix(in_srgb,var(--text-primary)_40%,transparent)] backdrop-blur-[2px] transition-opacity duration-200 ${open ? 'opacity-100' : 'opacity-0'}`} />
+      <div {...backdrop} aria-hidden="true" className={`absolute inset-0 bg-[color:color-mix(in_srgb,var(--text-primary)_40%,transparent)] backdrop-blur-[2px] transition-opacity duration-200 ${open ? 'opacity-100' : 'opacity-0'}`} />
       <aside role="dialog" aria-label={t('views.nav.menu')} className={`absolute inset-y-0 left-0 w-[82%] max-w-[320px] flex flex-col bg-[color:var(--surface)] shadow-2xl pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] transition-transform duration-250 ease-out ${open ? 'translate-x-0' : '-translate-x-full'}`}>
         <div className="flex items-center gap-3 px-4 pt-4 pb-3">
           <div className="w-10 h-10 rounded-full overflow-hidden ring-1 ring-[color:var(--border-hairline)] shrink-0">
