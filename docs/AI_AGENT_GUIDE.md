@@ -11,7 +11,7 @@ Check Docker and Compose with `docker info` and `docker compose version`. Inspec
    - **`invite`** (family / small team / beta): require an invite code (`DAILY-XXXX-XXXX` or `/?invite=...` link) created by an administrator in **Settings → Admin**.
    - **`open`** (public self-signup): allow anyone to register freely.
 2. **Where should clients connect from? (Zero-Barrier MCP Ladder)** Present these four tiers so the user knows they do **not** need a custom domain or cloud account just to get started:
-   - **Level 0 · Local Direct (zero barrier — no domain, no ICP filing, no Cloudflare)**: Connect local AI clients (Claude Code, Cursor, Cherry Studio, Antigravity, Codex) directly to `http://localhost:8000/mcp/` and start using all 38 `daily_*` tools in ~30 seconds.
+   - **Level 0 · Local Direct (zero barrier — no domain, no ICP filing, no Cloudflare)**: Connect local AI clients (Claude Code, Cursor, Cherry Studio, Antigravity, Codex) directly to `http://localhost:8000/mcp/` and start using all 42 `daily_*` tools in ~30 seconds.
    - **Level 1 · Zero-Account Public Trial (Cloudflare Quick Tunnel)**: Run `cloudflared tunnel --url http://localhost:8000` — no Cloudflare account signup and no domain required; a single command gives an instant temporary public HTTPS endpoint for testing remote MCP or multi-device sync.
    - **Level 2 · Zero-Domain Long-Term Cloud MCP (Tailscale Funnel)**: Free built-in stable `https://<host>.ts.net` public HTTPS URL with no domain purchase or ICP filing, suitable for connecting web-based Claude / Gemini MCP clients long-term. *(Note: a **private-only Tailscale mesh without Funnel** provides maximum privacy for enrolled Web, Windows, and Android devices, but cloud-hosted Claude and Gemini MCP clients cannot directly reach private Tailscale IPs.)*
    - **Level 3 · Custom Domain Production Deployment**: Your own domain fronted by Caddy or a named Cloudflare Tunnel for permanent branded HTTPS, full Web/Windows/Android sync, and cloud MCP. Check each client's remote MCP support and authentication requirements before choosing a remote tier.
@@ -115,7 +115,7 @@ Pick the connection method that matches where the AI client runs — you do **no
 | **2. LAN Pure Chat / Desktop / Mobile MCP Clients** | Cherry Studio, Chatbox, Claude Desktop, mobile MCP clients | **Direct LAN Streamable HTTP MCP** | **No** (plain HTTP over LAN works directly) | `http://<LAN-IP>:<PORT>/mcp/` + `Authorization: Bearer dos_pat_...` (from **Settings → MCP access tokens**) |
 | **3. Cloud Web AI Clients** | ChatGPT, Claude.ai, Gemini Web | **Remote Streamable HTTP MCP + OAuth 2.1** | **Yes** (public HTTPS domain, Cloudflare Tunnel, or Tailscale Funnel — cloud servers cannot reach private LAN IPs) | `https://<public-domain-or-ts.net>/mcp/` + OAuth 2.1 login (or PAT if supported) |
 
-### MCP (38 `daily_*` tools)
+### MCP (42 `daily_*` tools)
 
 **LAN Pure Chat & Desktop Clients (Cherry Studio / Chatbox / Claude Desktop / Mobile MCP — No Public Domain or HTTPS Required).** For clients on the same local machine or home/office LAN, point them directly to `http://<LAN-IP>:<PORT>/mcp/` (e.g. `http://192.168.1.50:8080/mcp/` or `http://localhost:8000/mcp/`) with a Bearer PAT generated in DailyOS **Settings → MCP access tokens**. Grant `read` for queries and add `write` for changes.
 
@@ -134,11 +134,13 @@ If the client has a remote server form, select Streamable HTTP and enter the sam
 
 **Cloud Web AI Clients (ChatGPT / Claude.ai / Gemini Web — Public HTTPS + OAuth 2.1).** Because cloud-hosted AI services cannot reach private LAN IP addresses, expose DailyOS over public HTTPS (custom domain + reverse proxy, Cloudflare Tunnel, or Tailscale Funnel), then enter `https://<your-domain-or-ts.net>/mcp/` in the client's custom remote MCP connector and complete the DailyOS OAuth 2.1 login (or paste a `dos_pat_...` token if the client accepts Bearer headers).
 
-Initialize the connection, call `tools/list`, and check the returned schemas before generating arguments. Start by calling `daily_get_today` with the user's time zone using a read-scoped connection. Keep tokens out of URLs, tool arguments, transcripts, and shared configuration.
+To limit discovery and execution, append `?modules=tasks,calendar,views` or `?toolsets=tasks,calendar,views` to the MCP URL. Keep the query string on every request. See the [module and permission table](mcp-setup.md#the-42-dailyos-tools) for all six modules. Token scopes still apply.
+
+Initialize the connection and inspect `tools/list` before generating arguments. For a read-only check, call `daily_get_today` if `views` is enabled, or `daily_list_tasks` if only `tasks` is enabled. Keep tokens out of URLs, tool arguments, transcripts, and shared configuration.
 
 ### `dailyos` CLI + Skill
 
-**Claude Code / Codex CLI / Doubao CLI / WorkBuddy / Cursor / Antigravity.** The CLI adds zero resident token overhead from MCP tool schemas. The agent can inspect the live schemas with `dailyos tool --list --json` and call all 38 `daily_*` tools over the same MCP endpoint.
+**Claude Code / Codex CLI / Doubao CLI / WorkBuddy / Cursor / Antigravity.** The CLI adds zero resident token overhead from MCP tool schemas. The agent can inspect the live schemas with `dailyos tool --list --json` and call all 42 `daily_*` tools over the same MCP endpoint.
 
 1. From the repository root, install and log in using Python 3.11 or newer. Replace the server URL and token placeholders with your values.
 
@@ -163,19 +165,22 @@ The tool names are registered by the shared DailyOS MCP implementation. [Tool de
 
 | Area | Tools | Calling pattern |
 | --- | --- | --- |
-| Tasks and subtasks | `daily_list_tasks`, `daily_get_task`, `daily_create_task`, `daily_batch_create_tasks`, `daily_update_task`, `daily_batch_update_tasks`, `daily_complete_task`, `daily_abandon_task`, `daily_reopen_task`, `daily_delete_task`, `daily_toggle_subtask` | Search first and use returned task and subtask UUIDs. Read task details before changing a field. Supply `is_completed` to set the desired subtask state. |
+| Tasks | `daily_list_tasks`, `daily_get_task`, `daily_create_task`, `daily_batch_create_tasks`, `daily_update_task`, `daily_batch_update_tasks`, `daily_complete_task`, `daily_abandon_task`, `daily_reopen_task`, `daily_delete_task` | Search first and read task details before changing a field. |
+| Subtasks | `daily_create_subtask`, `daily_update_subtask`, `daily_delete_subtask`, `daily_toggle_subtask` | Create with the parent `task_id` and a `title`. Pass the returned `id` as `subtask_id` to change `title`, `sort_order` or `is_completed`, or to delete the subtask. Set `is_completed` explicitly when retrying a toggle. |
 | Comments | `daily_list_comments`, `daily_add_comment` | Read existing notes for the task before appending. Verify the new comment by ID after a write. |
 | Calendar and time blocks | `daily_get_today`, `daily_get_week_view`, `daily_get_overdue`, `daily_analyze_schedule`, `daily_get_execution_summary` | Use `daily_analyze_schedule` to check a proposed time block for conflicts. Set a task's `start_at` and `end_at` through task create or update. Set `due_at` when the task should appear in day and week due-task views. Compare planned blocks with actual focus time in the execution summary. |
 | Projects | `daily_list_projects`, `daily_create_project`, `daily_update_project`, `daily_delete_project` | Resolve project UUIDs by listing first. Verify where associated tasks should go before deleting a project. |
 | Tags | `daily_list_tags`, `daily_upsert_tag`, `daily_delete_tag` | Use existing tag UUIDs where possible. The first entry in a task's `tag_ids` controls its primary display color. |
 | Filters and view preferences | `daily_get_view_preferences`, `daily_update_view_preferences` | For a filtered task query, use the arguments to `daily_list_tasks`. Read current view preferences and send only the intended preference keys when updating them. |
 | Focus | `daily_start_focus`, `daily_stop_focus`, `daily_log_focus`, `daily_get_focus_stats`, `daily_delete_focus_session` | Save the returned focus ID to stop a live session. Handle `focus_already_active` by checking the existing session with the user. Use `daily_log_focus` for a completed session, with elapsed time in seconds. |
-| Habits | `daily_list_habits`, `daily_create_habit`, `daily_delete_habit`, `daily_checkin_habit`, `daily_delete_habit_checkin`, `daily_get_habit_stats` | Resolve the habit UUID first. Use an explicit `checkin_date` for historical entries. A check-in sets the count for the day, so read the existing count if the user asks to add to it. Delete a check-in by ID or by habit UUID and date. |
+| Habits | `daily_list_habits`, `daily_create_habit`, `daily_update_habit`, `daily_delete_habit`, `daily_checkin_habit`, `daily_delete_habit_checkin`, `daily_get_habit_stats` | Pass `habit_id` and only the fields to change. Set `archived` to `false` to restore a habit or `reminder_time` to `""` to clear its reminder. Use an explicit `checkin_date` for historical entries. A check-in sets the count for the day, so read the existing count if the user asks to add to it. Delete a check-in by ID or by habit UUID and date. |
 
 ### Filters, Dates, and Time Zones
 
 - For open tasks, set `status: "todo"` explicitly. Combine `query`, `project_id`, `tag_ids`, or `priority` to narrow results. `tag_ids` requires all supplied tags. Use `unscheduled_only: true` to find tasks with neither a start nor a due time. Read the `tasks` array and advance `offset` by the returned `limit` while `has_more` is true.
-- Use local calendar dates in `YYYY-MM-DD` for `day`, `week_start`, `checkin_date`, and date-range fields such as `start_date` and `end_date`. Pass the user's IANA zone wherever the schema accepts `timezone`, since defaults vary across tools.
+- Use local calendar dates in `YYYY-MM-DD` for `day`, `week_start`, `checkin_date`, and date-range fields such as `start_date` and `end_date`. For tools such as `daily_get_today` and `daily_get_focus_stats`, omit `timezone` to use the saved IANA time zone or pass one for a single call.
+- `daily_analyze_schedule` uses `active_hours_start` and `active_hours_end` to find free windows. You can override either boundary for one call. Each setting falls back to its saved value, then to the defaults: `Asia/Shanghai` and `08:00`–`22:00` local time.
+- To change [saved time preferences](mcp-setup.md#time-zone-and-active-hours), read `daily_get_view_preferences` first, then send only the requested keys in the `preferences` object of `daily_update_view_preferences`. Use 24-hour `HH:MM` times with the start before the end.
 - Use ISO 8601 timestamps with an explicit UTC offset for timed task fields, due-date filters, and historical focus entries. Compute the offset for the actual date, especially around daylight-saving changes. The `due_from` and `due_to` timestamp filters include both endpoints. For all-day tasks, set `is_all_day` and verify the resulting local date in the calendar.
 
 For example, find open, unscheduled tasks before proposing a time block.

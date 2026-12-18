@@ -3,14 +3,14 @@
 </p>
 
 <p align='center'>
-  <b>An open-source, self-hosted alternative to TickTick &amp; Todoist — built AI-native with 38 MCP tools (Web / Windows / Android).</b>
+  <b>An open-source, self-hosted alternative to TickTick &amp; Todoist — built AI-native with 42 MCP tools (Web / Windows / Android).</b>
 </p>
 
 <p align='center'>
   <a href='https://github.com/jzhoucdt/DailyOS'><img src='https://img.shields.io/github/stars/jzhoucdt/DailyOS?style=flat-square&logo=github' alt='GitHub stars'></a>
   <a href='./LICENSE'><img src='https://img.shields.io/badge/license-AGPL--3.0-blue?style=flat-square' alt='License: AGPL-3.0'></a>
   <a href='#self-host-with-docker'><img src='https://img.shields.io/badge/self--hosted-100%25-5A4FD8?style=flat-square' alt='Self-hosted'></a>
-  <a href='./docs/mcp-setup.md'><img src='https://img.shields.io/badge/MCP-38%20tools-5B86FF?style=flat-square' alt='MCP 38 tools'></a>
+  <a href='./docs/mcp-setup.md'><img src='https://img.shields.io/badge/MCP-42%20tools-5B86FF?style=flat-square' alt='MCP 42 tools'></a>
 </p>
 
 <p align='center'>
@@ -19,7 +19,7 @@
 
 ## Why DailyOS?
 
-We built DailyOS as an open-source, self-hosted alternative to TickTick and Todoist so your schedule and data stay yours for good. DailyOS works offline first and syncs changes in real time across Web, Windows, and Android when you're connected. From day one, we built DailyOS for AI agents, with 38 MCP tools that let them read your schedule, organize tasks, and time-block your day.
+We built DailyOS as an open-source, self-hosted alternative to TickTick and Todoist so your schedule and data stay yours for good. DailyOS works offline first and syncs changes in real time across Web, Windows, and Android when you're connected. From day one, we built DailyOS for AI agents, with 42 MCP tools that let them read your schedule, organize tasks, and time-block your day.
 
 ## AI Agents & MCP
 
@@ -56,6 +56,10 @@ flowchart LR
 | Projects, tags, view preferences | 9 |
 | Focus | 5 |
 | Habits | 6 |
+
+Agents can edit habits with `daily_update_habit` and manage individual steps with `daily_create_subtask`, `daily_update_subtask`, and `daily_delete_subtask`. Save your time zone and active hours with `daily_update_view_preferences` so schedule analysis looks for free time within your day.
+
+To limit which tools the client can discover and call, append `?modules=tasks,calendar` or `?toolsets=tasks,calendar` to the server URL. Include `views` for `daily_get_today`.
 
 See the [full tool list and client setup](docs/mcp-setup.md) or the [AI agent deployment guide](docs/AI_AGENT_GUIDE.md).
 
@@ -117,7 +121,7 @@ Images follow your GitHub light or dark theme.
 | **Filters** | Combine date, priority, status, project and tag. |
 | **Themes** | Accent presets, independent light and dark palettes, JSON import and export. |
 | **Sync** | Offline-first, one sync API for Web, Windows (Tauri) and Android. |
-| **MCP** | 38 `daily_*` tools with OAuth 2.1 or personal access tokens. |
+| **MCP** | 42 `daily_*` tools with OAuth 2.1 or personal access tokens. |
 
 ## Three clients, one offline-first sync
 

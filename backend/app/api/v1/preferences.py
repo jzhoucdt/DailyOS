@@ -11,6 +11,7 @@ from app.core.security import as_utc
 from app.db.models import Attachment, SyncChangelog, User, UserPreference
 from app.db.session import get_session
 from app.services.sync_engine import acquire_user_sync_lock, commit_changes
+from app.services.time_preferences import validate_time_preferences
 from app.ws.hub import hub
 
 router = APIRouter(tags=["profile"])
@@ -86,6 +87,10 @@ async def patch_preferences(data: dict[str, Any], user=Depends(get_current_user)
 
     await acquire_user_sync_lock(db, user.id)
     pref = await db.get(UserPreference, user.id)
+    try:
+        validate_time_preferences(pref.prefs_json if pref else {}, incoming)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
     if pref is None:
         pref = UserPreference(user_id=user.id, prefs_json={}, version=0)
         db.add(pref)

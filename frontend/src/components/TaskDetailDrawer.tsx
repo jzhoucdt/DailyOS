@@ -6,6 +6,7 @@ import { useFlipList } from '../lib/useFlipList';
 import {
   Bell,
   Calendar,
+  CalendarClock,
   FileText,
   Flag,
   Folder,
@@ -405,9 +406,10 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
               >
                 <div className="flex items-start gap-2.5">
                   <Calendar className="w-4 h-4 mt-0.5 text-[color:var(--accent)] shrink-0" />
+                  <span className="shrink-0 mt-0.5 text-11-5 font-medium text-[color:var(--text-secondary)]">{t('tasks.due')}</span>
                   <div>
                     <div className="text-13-5 font-medium text-[color:var(--text-primary)] tabular-nums">
-                      {task.dueLabel || t('tasks.date')}
+                      {task.dueLabel || t('tasks.noDate')}
                     </div>
                     <div className="text-xs text-[color:var(--text-secondary)] mt-0.5">
                       {task.lunarTag}
@@ -425,9 +427,10 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
               setShowPriorityPicker(false);
               setShowListPicker(false);
             }} className="w-full flex items-start justify-between gap-3 text-left py-1 rounded-lg hover:bg-[color:var(--surface-hover)] px-2 -mx-2 transition-colors">
-              <span className="flex items-center gap-2.5 text-13-5 font-medium text-[color:var(--text-primary)] tabular-nums">
-                <Timer className="w-4 h-4 text-[color:var(--accent)] shrink-0" />
-                {formatTaskRange(blockSchedule, t('calendar.block'))}
+              <span className="flex min-w-0 items-start gap-2.5 text-13-5 font-medium text-[color:var(--text-primary)] tabular-nums">
+                <CalendarClock className="w-4 h-4 mt-0.5 text-[color:var(--accent)] shrink-0" />
+                <span className="shrink-0 mt-0.5 text-11-5 text-[color:var(--text-secondary)]">{t('tasks.timeBlock')}</span>
+                <span className="min-w-0 wrap-anywhere">{formatTaskRange(blockSchedule, t('tasks.none'))}</span>
               </span>
               <span className="text-xs text-[color:var(--text-muted)] shrink-0">{t('tasks.change')}</span>
             </button>}

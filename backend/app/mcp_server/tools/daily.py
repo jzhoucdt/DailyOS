@@ -9,12 +9,12 @@ from datetime import UTC, date, datetime, time, timedelta
 from itertools import combinations
 from typing import Annotated, Any, Literal, NamedTuple
 from uuid import UUID
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo
 
 from mcp.server.fastmcp import FastMCP
-from pydantic import BaseModel, BeforeValidator, Field, StrictInt, StringConstraints
+from pydantic import BaseModel, BeforeValidator, Field, StrictInt, StringConstraints, WithJsonSchema
 from sqlalchemy import func, or_, select
-from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models import (
     FocusSession,
@@ -34,6 +34,9 @@ from app.services.reminders import default_reminder_offsets
 from app.services.sync_engine import (
     TaskStatus, acquire_user_sync_lock, commit_changes, commit_entity, find_active_focus,
     find_habit_checkin, habit_checkin_id, normalize_task_completion, record_change, record_task_recurrence,
+)
+from app.services.time_preferences import (
+    DEFAULT_TIMEZONE, TIME_PREFERENCE_KEYS, active_hours, time_zone as _time_zone, validate_time_preferences,
 )
 from app.ws.hub import hub
 
@@ -79,6 +82,7 @@ TASK_STATUS_UPDATE_DESCRIPTION = (
 PROJECT_FIELDS = ("id", "parent_id", "name", "color_hex", "icon", "sort_order", "is_folder", "version")
 TAG_FIELDS = ("id", "name", "color_hex", "opacity", "sort_order", "version")
 COMMENT_FIELDS = ("id", "task_id", "content", "kind", "version", "created_at")
+SUBTASK_FIELDS = ("id", "task_id", "title", "is_completed", "sort_order", "version")
 FOCUS_FIELDS = (
     "id", "task_id", "mode", "status", "planned_minutes", "actual_seconds",
     "note", "started_at", "ended_at", "version",
@@ -141,6 +145,28 @@ async def _require_active(session, model, user_id: UUID, entity_id: UUID, argume
     return entity
 
 
+async def _active_subtask(session, user_id: UUID, subtask_id: UUID) -> Subtask | None:
+    return await session.scalar(
+        _active(Subtask, user_id).join(Task, Task.id == Subtask.task_id).where(
+            Subtask.id == subtask_id, Task.user_id == user_id, Task.deleted_at.is_(None)
+        )
+    )
+
+
+def _habit_reminder(value: str) -> time | None:
+    if value == "":
+        return None
+    try:
+        parsed = time.fromisoformat(value)
+    except ValueError:
+        raise ValueError("reminder_time must use HH:MM or HH:MM:SS") from None
+    if parsed.tzinfo is not None:
+        raise ValueError("reminder_time must be a local time without an offset")
+    if value not in (parsed.isoformat(timespec="minutes"), parsed.isoformat(timespec="seconds")):
+        raise ValueError("reminder_time must use HH:MM or HH:MM:SS")
+    return parsed
+
+
 async def _validate_project_parent(session, user_id: UUID, parent_id: UUID, project_id: UUID):
     await _require_active(session, Project, user_id, parent_id, "parent_id")
     parents = dict((await session.execute(
@@ -154,11 +180,26 @@ async def _validate_project_parent(session, user_id: UUID, parent_id: UUID, proj
         parent_id = parents.get(parent_id)
 
 
-def _time_zone(name: str) -> ZoneInfo:
-    try:
-        return ZoneInfo(name)
-    except (ValueError, ZoneInfoNotFoundError):
-        raise ValueError("timezone must be a valid IANA time zone") from None
+async def _user_preferences(session: AsyncSession, user_id: UUID) -> dict[str, Any]:
+    row = await session.get(UserPreference, user_id)
+    return row.prefs_json if row else {}
+
+
+async def _resolve_timezone(session: AsyncSession, user_id: UUID, timezone: str | None) -> ZoneInfo:
+    if timezone is None:
+        prefs = await _user_preferences(session, user_id)
+        timezone = prefs.get("timezone", DEFAULT_TIMEZONE)
+    return _time_zone(timezone)
+
+
+async def _resolve_active_hours(
+    session: AsyncSession, user_id: UUID, active_hours_start: str | None, active_hours_end: str | None,
+) -> tuple[time, time]:
+    overrides = {"active_hours_start": active_hours_start, "active_hours_end": active_hours_end}
+    if active_hours_start is not None and active_hours_end is not None:
+        return active_hours(overrides)
+    prefs = await _user_preferences(session, user_id)
+    return active_hours({**prefs, **{key: value for key, value in overrides.items() if value is not None}})
 
 
 def _utc_datetime(value: datetime) -> datetime:
@@ -193,13 +234,13 @@ def _schedule_conflicts(intervals: list[_ScheduleInterval], zone: ZoneInfo) -> l
 
 
 def _schedule_free_windows(
-    intervals: list[_ScheduleInterval], days: Iterable[date], zone: ZoneInfo,
+    intervals: list[_ScheduleInterval], days: Iterable[date], zone: ZoneInfo, hours: tuple[time, time],
 ) -> list[dict[str, Any]]:
     intervals_by_start = sorted(intervals, key=lambda interval: interval.start)
     result = []
     for day in days:
-        core_start = datetime.combine(day, time(8), zone)
-        core_end = datetime.combine(day, time(22), zone)
+        core_start = _utc_datetime(datetime.combine(day, hours[0], zone))
+        core_end = _utc_datetime(datetime.combine(day, hours[1], zone))
         cursor = core_start
         gaps = []
         for interval in intervals_by_start:
@@ -215,13 +256,11 @@ def _schedule_free_windows(
         if cursor < core_end:
             gaps.append((cursor, core_end))
 
-        # Use a UTC reference so elapsed time includes any offset change within a window.
-        utc_midnight = datetime.combine(day, time.min, UTC)
         windows = [
             {
                 "start": start.astimezone(zone).isoformat(),
                 "end": end.astimezone(zone).isoformat(),
-                "minutes": ((end - utc_midnight) - (start - utc_midnight)).total_seconds() / 60,
+                "minutes": (end - start).total_seconds() / 60,
             }
             for start, end in gaps
         ]
@@ -273,6 +312,10 @@ class BatchUpdateItem(BaseModel):
     timezone: str | None = None
 
 
+InlineCreateItem = Annotated[BatchCreateItem, WithJsonSchema(BatchCreateItem.model_json_schema())]
+InlineUpdateItem = Annotated[BatchUpdateItem, WithJsonSchema(BatchUpdateItem.model_json_schema())]
+
+
 def _normalize_reminder_offsets(reminder_offsets: list[int]) -> list[int]:
     for value in reminder_offsets:
         if not isinstance(value, int) or isinstance(value, bool):
@@ -284,9 +327,11 @@ def _normalize_reminder_offsets(reminder_offsets: list[int]) -> list[int]:
 
 def _view_preferences(prefs: dict[str, Any]) -> dict[str, Any]:
     view = prefs.get("view")
-    return {**(view if isinstance(view, dict) else {}), **{
-        key: value for key, value in prefs.items() if key.startswith("week")
-    }}
+    result = dict(view) if isinstance(view, dict) else {}
+    for key in TIME_PREFERENCE_KEYS:
+        result.pop(key, None)
+    result.update({key: value for key, value in prefs.items() if key.startswith("week") or key in TIME_PREFERENCE_KEYS})
+    return result
 
 
 async def _validate_task_links(session, user_id: UUID, project_id: UUID | None, tag_ids: list[UUID] | None):
@@ -383,7 +428,7 @@ def register_daily_tools(mcp: FastMCP, session_factory: async_sessionmaker) -> N
         tag_ids: list[UUID] | None = None, priority: Priority | None = None,
         due_from: OptionalTimestamp | None = None, due_to: OptionalTimestamp | None = None,
         unscheduled_only: bool = False,
-        offset: Annotated[int, Field(ge=0)] = 0, timezone: str = "Asia/Shanghai",
+        offset: Annotated[int, Field(ge=0)] = 0, timezone: str | None = None,
     ) -> dict[str, Any]:
         """List or search tasks with optional filters and pagination.
 
@@ -398,12 +443,12 @@ def register_daily_tools(mcp: FastMCP, session_factory: async_sessionmaker) -> N
         Timestamps use the requested IANA time zone.
         """
         principal = _principal()
-        zone = _time_zone(timezone)
         due_start = _utc_datetime(due_from) if due_from else None
         due_end = _utc_datetime(due_to) if due_to else None
         if due_start is not None and due_end is not None and due_start > due_end:
             raise ValueError("due_from must be on or before due_to")
         async with session_factory() as session:
+            zone = await _resolve_timezone(session, principal.user_id, timezone)
             tasks = _active(Task, principal.user_id)
             if status is not None:
                 tasks = tasks.where(Task.status == status)
@@ -502,7 +547,7 @@ def register_daily_tools(mcp: FastMCP, session_factory: async_sessionmaker) -> N
 
     @mcp.tool()
     async def daily_batch_create_tasks(
-        items: Annotated[list[BatchCreateItem], Field(min_length=1, max_length=50)],
+        items: Annotated[list[InlineCreateItem], Field(min_length=1, max_length=50)],
         idempotency_key: BatchIdempotencyKey,
     ) -> dict[str, Any]:
         """Create tasks and subtasks in one transaction after validating every item.
@@ -573,7 +618,7 @@ def register_daily_tools(mcp: FastMCP, session_factory: async_sessionmaker) -> N
 
     @mcp.tool()
     async def daily_batch_update_tasks(
-        items: Annotated[list[BatchUpdateItem], Field(
+        items: Annotated[list[InlineUpdateItem], Field(
             min_length=1, max_length=50,
             description="Partial updates. Use `status: abandoned` (wont_do) to retain unfinished work for reviews "
                         "and completion-rate statistics. Use `daily_delete_task` for pre-execution cancellations, "
@@ -705,16 +750,60 @@ def register_daily_tools(mcp: FastMCP, session_factory: async_sessionmaker) -> N
             return True
 
     @mcp.tool()
+    async def daily_create_subtask(task_id: UUID, title: NonBlank, sort_order: int = 0) -> dict[str, Any]:
+        """Add a subtask to an active task."""
+        principal = _principal("write")
+        async with session_factory() as session:
+            await acquire_user_sync_lock(session, principal.user_id)
+            await _require_active(session, Task, principal.user_id, task_id, "task_id")
+            subtask = Subtask(user_id=principal.user_id, task_id=task_id, title=title, sort_order=sort_order)
+            session.add(subtask)
+            await _save(session, "subtask", subtask)
+            return _entity_dict(subtask, SUBTASK_FIELDS)
+
+    @mcp.tool()
+    async def daily_update_subtask(
+        subtask_id: UUID, title: NonBlank | None = None, is_completed: bool | None = None,
+        sort_order: int | None = None,
+    ) -> dict[str, Any]:
+        """Update only the supplied fields of a subtask on an active task."""
+        principal = _principal("write")
+        async with session_factory() as session:
+            await acquire_user_sync_lock(session, principal.user_id)
+            subtask = await _active_subtask(session, principal.user_id, subtask_id)
+            if subtask is None:
+                raise ValueError("subtask_id does not identify an active subtask on an active task")
+            if title is not None:
+                subtask.title = title
+            if is_completed is not None:
+                subtask.is_completed = is_completed
+            if sort_order is not None:
+                subtask.sort_order = sort_order
+            _bump(subtask)
+            await _save(session, "subtask", subtask)
+            return _entity_dict(subtask, SUBTASK_FIELDS)
+
+    @mcp.tool()
+    async def daily_delete_subtask(subtask_id: UUID) -> dict[str, Any]:
+        """Soft-delete a subtask on an active task and emit its sync tombstone."""
+        principal = _principal("write")
+        async with session_factory() as session:
+            await acquire_user_sync_lock(session, principal.user_id)
+            subtask = await _active_subtask(session, principal.user_id, subtask_id)
+            if subtask is None:
+                raise ValueError("subtask_id does not identify an active subtask on an active task")
+            subtask.deleted_at = datetime.now(UTC)
+            _bump(subtask)
+            await _save(session, "subtask", subtask, "delete", include_inline_changes=True)
+            return {"deleted": True, "subtask_id": str(subtask.id)}
+
+    @mcp.tool()
     async def daily_toggle_subtask(subtask_id: UUID, is_completed: bool | None = None) -> dict[str, Any] | None:
         """Toggle or set subtask completion."""
         principal = _principal("write")
         async with session_factory() as session:
             await acquire_user_sync_lock(session, principal.user_id)
-            subtask = await session.scalar(
-                _active(Subtask, principal.user_id).join(Task, Task.id == Subtask.task_id).where(
-                    Subtask.id == subtask_id, Task.user_id == principal.user_id, Task.deleted_at.is_(None)
-                )
-            )
+            subtask = await _active_subtask(session, principal.user_id, subtask_id)
             if subtask is None:
                 return None
             subtask.is_completed = not subtask.is_completed if is_completed is None else is_completed
@@ -753,39 +842,39 @@ def register_daily_tools(mcp: FastMCP, session_factory: async_sessionmaker) -> N
     def due_tasks(user_id: UUID):
         return _active(Task, user_id).where(Task.status == "todo")
 
-    async def quick_tasks(query, fields: tuple[str, ...], zone: ZoneInfo) -> list[dict[str, Any]]:
-        async with session_factory() as session:
-            rows = (await session.execute(query.order_by(Task.due_at).limit(500))).scalars().all()
-            return [_entity_dict(row, fields, zone=zone) for row in rows]
+    async def quick_tasks(session, query, fields: tuple[str, ...], zone: ZoneInfo) -> list[dict[str, Any]]:
+        rows = (await session.execute(query.order_by(Task.due_at).limit(500))).scalars().all()
+        return [_entity_dict(row, fields, zone=zone) for row in rows]
 
     @mcp.tool()
-    async def daily_get_today(day: date | None = None, timezone: str = "Asia/Shanghai") -> dict[str, Any]:
+    async def daily_get_today(day: date | None = None, timezone: str | None = None) -> dict[str, Any]:
         """Get open tasks due on a date and the count due before it in an IANA time zone."""
         principal = _principal()
-        zone = _time_zone(timezone)
-        today = day or datetime.now(zone).date()
-        start = _utc_datetime(datetime.combine(today, time.min, zone))
-        end = _utc_datetime(datetime.combine(today + timedelta(days=1), time.min, zone))
-        open_tasks = due_tasks(principal.user_id)
-        tasks = await quick_tasks(
-            open_tasks.where(Task.due_at >= start, Task.due_at < end), (*TASK_SCHEDULE_FIELDS, "completed_at"), zone,
-        )
         async with session_factory() as session:
+            zone = await _resolve_timezone(session, principal.user_id, timezone)
+            today = day or datetime.now(zone).date()
+            start = _utc_datetime(datetime.combine(today, time.min, zone))
+            end = _utc_datetime(datetime.combine(today + timedelta(days=1), time.min, zone))
+            open_tasks = due_tasks(principal.user_id)
+            tasks = await quick_tasks(
+                session, open_tasks.where(Task.due_at >= start, Task.due_at < end),
+                (*TASK_SCHEDULE_FIELDS, "completed_at"), zone,
+            )
             overdue_count = await session.scalar(
                 open_tasks.where(Task.due_at < start).with_only_columns(func.count(Task.id))
             )
         return {"date": today.isoformat(), "tasks": tasks, "overdue_count": overdue_count}
 
     @mcp.tool()
-    async def daily_get_week_view(week_start: date | None = None, timezone: str = "Asia/Shanghai") -> dict[str, Any]:
+    async def daily_get_week_view(week_start: date | None = None, timezone: str | None = None) -> dict[str, Any]:
         """Get seven days of open tasks, tag appearance, and calendar notes in an IANA time zone."""
         principal = _principal()
-        zone = _time_zone(timezone)
-        today = datetime.now(zone).date()
-        start_day = week_start or today - timedelta(days=today.weekday())
-        start = _utc_datetime(datetime.combine(start_day, time.min, zone))
-        end = _utc_datetime(datetime.combine(start_day + timedelta(days=7), time.min, zone))
         async with session_factory() as session:
+            zone = await _resolve_timezone(session, principal.user_id, timezone)
+            today = datetime.now(zone).date()
+            start_day = week_start or today - timedelta(days=today.weekday())
+            start = _utc_datetime(datetime.combine(start_day, time.min, zone))
+            end = _utc_datetime(datetime.combine(start_day + timedelta(days=7), time.min, zone))
             tasks = await session.scalars(
                 due_tasks(principal.user_id).where(Task.due_at >= start, Task.due_at < end).order_by(Task.due_at)
             )
@@ -802,16 +891,17 @@ def register_daily_tools(mcp: FastMCP, session_factory: async_sessionmaker) -> N
         return {"week_start": start_day.isoformat(), "days": days, "tasks": result}
 
     @mcp.tool()
-    async def daily_get_overdue(timezone: str = "Asia/Shanghai") -> dict[str, Any]:
+    async def daily_get_overdue(timezone: str | None = None) -> dict[str, Any]:
         """List open tasks due before today as ``{"tasks": [...], "count": n}`` in an IANA time zone."""
         principal = _principal()
-        zone = _time_zone(timezone)
-        today = _utc_datetime(datetime.combine(datetime.now(zone).date(), time.min, zone))
-        tasks = await quick_tasks(
-            due_tasks(principal.user_id).where(Task.due_at < today),
-            ("id", "project_id", "title", "content", "priority", "status", "due_at", "tag_ids_json"),
-            zone,
-        )
+        async with session_factory() as session:
+            zone = await _resolve_timezone(session, principal.user_id, timezone)
+            today = _utc_datetime(datetime.combine(datetime.now(zone).date(), time.min, zone))
+            tasks = await quick_tasks(
+                session, due_tasks(principal.user_id).where(Task.due_at < today),
+                ("id", "project_id", "title", "content", "priority", "status", "due_at", "tag_ids_json"),
+                zone,
+            )
         return {"tasks": tasks, "count": len(tasks)}
 
     @mcp.tool()
@@ -926,18 +1016,17 @@ def register_daily_tools(mcp: FastMCP, session_factory: async_sessionmaker) -> N
 
     @mcp.tool()
     async def daily_get_view_preferences() -> dict[str, Any]:
-        """Get saved view preferences."""
+        """Get saved view preferences including timezone, active_hours_start and active_hours_end."""
         principal = _principal()
         async with session_factory() as session:
-            row = await session.get(UserPreference, principal.user_id)
-            if row is None:
-                return {}
-            prefs = row.prefs_json or {}
-            return _view_preferences(prefs)
+            return _view_preferences(await _user_preferences(session, principal.user_id))
 
     @mcp.tool()
     async def daily_update_view_preferences(preferences: dict[str, Any]) -> dict[str, Any]:
-        """Merge view preferences into the user preference document."""
+        """Merge view preferences, including timezone (IANA), active_hours_start and active_hours_end (HH:MM).
+
+        Local active hours must start before they end. Defaults are Asia/Shanghai and 08:00–22:00.
+        """
         principal = _principal("write")
         async with session_factory() as session:
             await acquire_user_sync_lock(session, principal.user_id)
@@ -946,13 +1035,17 @@ def register_daily_tools(mcp: FastMCP, session_factory: async_sessionmaker) -> N
                 row = UserPreference(user_id=principal.user_id, prefs_json={})
                 session.add(row)
             prefs = dict(row.prefs_json or {})
-            prefs["view"] = {**_view_preferences(prefs), **preferences}
-            prefs.update({key: value for key, value in preferences.items() if key.startswith("week")})
+            validate_time_preferences(prefs, preferences)
+            view = {**_view_preferences(prefs), **preferences}
+            prefs["view"] = {key: value for key, value in view.items() if key not in TIME_PREFERENCE_KEYS}
+            prefs.update({
+                key: value for key, value in preferences.items() if key.startswith("week") or key in TIME_PREFERENCE_KEYS
+            })
             row.prefs_json = prefs
             row.version = (row.version or 0) + 1
             await session.commit()
             await hub.broadcast(principal.user_id, "preferences_updated", {"prefs_json": prefs, "version": row.version})
-            return prefs["view"]
+            return view
 
     @mcp.tool()
     async def daily_start_focus(
@@ -1058,14 +1151,14 @@ def register_daily_tools(mcp: FastMCP, session_factory: async_sessionmaker) -> N
 
     @mcp.tool()
     async def daily_get_focus_stats(
-        start_date: date | None = None, end_date: date | None = None, timezone: str = "UTC",
+        start_date: date | None = None, end_date: date | None = None, timezone: str | None = None,
     ) -> dict[str, Any]:
         """Get completed focus sessions and duration for an inclusive date range in an IANA time zone."""
         principal = _principal()
         _validate_date_range(start_date, end_date)
-        zone = _time_zone(timezone)
-        statement = completed_focus_sessions(principal.user_id, start_date, end_date, zone)
         async with session_factory() as session:
+            zone = await _resolve_timezone(session, principal.user_id, timezone)
+            statement = completed_focus_sessions(principal.user_id, start_date, end_date, zone)
             rows = (await session.scalars(statement.order_by(FocusSession.started_at))).all()
             return {
                 "total_seconds": sum(row.actual_seconds for row in rows),
@@ -1092,23 +1185,18 @@ def register_daily_tools(mcp: FastMCP, session_factory: async_sessionmaker) -> N
 
     @mcp.tool()
     async def daily_analyze_schedule(
-        start_date: date | None = None, end_date: date | None = None, timezone: str = "Asia/Shanghai",
+        start_date: date | None = None, end_date: date | None = None, timezone: str | None = None,
+        active_hours_start: str | None = None, active_hours_end: str | None = None,
     ) -> dict[str, Any]:
         """Summarize tasks, focus, scheduling conflicts, free windows, and planned time.
 
-        Free windows use 08:00–22:00 local time. Default to seven days ending today
-        or use a supplied date as one end.
+        Override the saved IANA timezone and local active hours (HH:MM) independently.
+        Defaults: Asia/Shanghai, 08:00–22:00. Use seven days ending today or supply a date range.
         """
         user_id = _principal().user_id
-        zone = _time_zone(timezone)
-        today = datetime.now(zone).date()
-        start_date, end_date = analytics_dates(start_date, end_date, today, 7)
         by_status = dict.fromkeys(("todo", "completed", "abandoned"), 0)
         by_priority = dict.fromkeys(("0", "1", "2", "3"), 0)
         by_project: dict[str, int] = {}
-        due_by_day = {
-            date.fromordinal(day): 0 for day in range(start_date.toordinal(), end_date.toordinal() + 1)
-        }
         scheduled = unscheduled = overdue_count = total = 0
         intervals: list[_ScheduleInterval] = []
         planned_total = timedelta()
@@ -1119,6 +1207,13 @@ def register_daily_tools(mcp: FastMCP, session_factory: async_sessionmaker) -> N
             Task.due_at, Task.is_all_day, Task.project_id, Task.tag_ids_json,
         )
         async with session_factory() as session:
+            zone = await _resolve_timezone(session, user_id, timezone)
+            hours = await _resolve_active_hours(session, user_id, active_hours_start, active_hours_end)
+            today = datetime.now(zone).date()
+            start_date, end_date = analytics_dates(start_date, end_date, today, 7)
+            due_by_day = {
+                date.fromordinal(day): 0 for day in range(start_date.toordinal(), end_date.toordinal() + 1)
+            }
             for task in await session.execute(statement):
                 total += 1
                 by_status[task.status] += 1
@@ -1165,7 +1260,7 @@ def register_daily_tools(mcp: FastMCP, session_factory: async_sessionmaker) -> N
             "overdue_count": overdue_count,
             "focus_seconds": focus["total_seconds"],
             "conflicts": _schedule_conflicts(intervals, zone),
-            "free_windows": _schedule_free_windows(intervals, due_by_day, zone),
+            "free_windows": _schedule_free_windows(intervals, due_by_day, zone, hours),
             "planned_seconds": {
                 "total": planned_total.total_seconds(),
                 "by_project": {project: duration.total_seconds() for project, duration in planned_by_project.items()},
@@ -1182,7 +1277,7 @@ def register_daily_tools(mcp: FastMCP, session_factory: async_sessionmaker) -> N
 
     @mcp.tool()
     async def daily_get_execution_summary(
-        start_date: date | None = None, end_date: date | None = None, timezone: str = "Asia/Shanghai",
+        start_date: date | None = None, end_date: date | None = None, timezone: str | None = None,
     ) -> dict[str, Any]:
         """Summarize task execution and focus. Default to 30 local days ending today.
 
@@ -1191,14 +1286,14 @@ def register_daily_tools(mcp: FastMCP, session_factory: async_sessionmaker) -> N
         open tasks. Deleted tasks are excluded from the summary.
         """
         user_id = _principal().user_id
-        zone = _time_zone(timezone)
-        today = datetime.now(zone).date()
-        start_date, end_date = analytics_dates(start_date, end_date, today, 30)
-        today_start = _utc_datetime(datetime.combine(today, time.min, zone))
         # Abandonment and legacy completions may only have the task's last update timestamp.
         status_at = func.coalesce(Task.completed_at, Task.updated_at)
-        tasks_in_range = in_date_window(_active(Task, user_id), status_at, start_date, end_date, zone)
         async with session_factory() as session:
+            zone = await _resolve_timezone(session, user_id, timezone)
+            today = datetime.now(zone).date()
+            start_date, end_date = analytics_dates(start_date, end_date, today, 30)
+            today_start = _utc_datetime(datetime.combine(today, time.min, zone))
+            tasks_in_range = in_date_window(_active(Task, user_id), status_at, start_date, end_date, zone)
             completed = (await session.scalars(
                 tasks_in_range.where(Task.status == "completed").order_by(status_at.desc(), Task.id),
             )).all()
@@ -1254,6 +1349,46 @@ def register_daily_tools(mcp: FastMCP, session_factory: async_sessionmaker) -> N
             return _entity_dict(habit, ("id", "name", "frequency_json", "target_count", "icon", "color_hex", "reminder_time", "version"))
 
     @mcp.tool()
+    async def daily_update_habit(
+        habit_id: UUID, name: NonBlank | None = None, frequency: dict[str, Any] | list[Any] | None = None,
+        target_count: PositiveCount | None = None, icon: str | None = None, color_hex: Color | None = None,
+        reminder_time: str | None = None, sort_order: int | None = None, archived: bool | None = None,
+    ) -> dict[str, Any]:
+        """Update a habit, including archived habits. Omitted or null fields stay unchanged.
+
+        Use local HH:MM or HH:MM:SS for reminder_time, or an empty string to clear it.
+        Set archived to false to restore the habit to the active list.
+        """
+        principal = _principal("write")
+        async with session_factory() as session:
+            await acquire_user_sync_lock(session, principal.user_id)
+            habit = await _require_active(session, Habit, principal.user_id, habit_id, "habit_id")
+            if reminder_time is not None:
+                habit.reminder_time = _habit_reminder(reminder_time)
+            if name is not None:
+                habit.name = name
+            if frequency is not None:
+                habit.frequency_json = frequency
+            if target_count is not None:
+                habit.target_count = target_count
+            if icon is not None:
+                habit.icon = icon
+            if color_hex is not None:
+                habit.color_hex = color_hex
+            if sort_order is not None:
+                habit.sort_order = sort_order
+            if archived is True and habit.archived_at is None:
+                habit.archived_at = datetime.now(UTC)
+            elif archived is False:
+                habit.archived_at = None
+            _bump(habit)
+            await _save(session, "habit", habit)
+            return _entity_dict(habit, (
+                "id", "name", "frequency_json", "target_count", "icon", "color_hex", "reminder_time",
+                "sort_order", "archived_at", "version",
+            ))
+
+    @mcp.tool()
     async def daily_delete_habit(habit_id: str) -> dict[str, Any]:
         """Soft-delete a habit and its active check-ins and emit their sync tombstones."""
         principal = _principal("write")
@@ -1280,14 +1415,14 @@ def register_daily_tools(mcp: FastMCP, session_factory: async_sessionmaker) -> N
     @mcp.tool()
     async def daily_checkin_habit(
         habit_id: UUID, checkin_date: date | None = None, count: PositiveCount = 1,
-        note: str | None = None, timezone: str = "Asia/Shanghai",
+        note: str | None = None, timezone: str | None = None,
     ) -> dict[str, Any]:
         """Create or update a habit check-in for a day."""
         principal = _principal("write")
-        zone = _time_zone(timezone)
-        day = checkin_date or datetime.now(zone).date()
         async with session_factory() as session:
             await acquire_user_sync_lock(session, principal.user_id)
+            zone = await _resolve_timezone(session, principal.user_id, timezone)
+            day = checkin_date or datetime.now(zone).date()
             habit = await session.scalar(_active(Habit, principal.user_id).where(Habit.id == habit_id))
             if habit is None:
                 return {"error": "habit_not_found"}
@@ -1305,7 +1440,7 @@ def register_daily_tools(mcp: FastMCP, session_factory: async_sessionmaker) -> N
                     _bump(checkin)
             else:
                 _bump(checkin)
-            checkin.count, checkin.note, checkin.timezone = count, note, timezone
+            checkin.count, checkin.note, checkin.timezone = count, note, zone.key
             await _save(session, "habit_checkin", checkin)
             return _entity_dict(checkin, ("id", "habit_id", "checkin_date", "timezone", "count", "note", "version"))
 

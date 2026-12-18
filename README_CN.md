@@ -3,14 +3,14 @@
 </p>
 
 <p align='center'>
-  <b>开源自托管的全平台日程、待办、习惯与专注工作台 — 原生内置 38 个 MCP 工具（Web / Windows / Android）</b>
+  <b>开源自托管的全平台日程、待办、习惯与专注工作台 — 原生内置 42 个 MCP 工具（Web / Windows / Android）</b>
 </p>
 
 <p align='center'>
   <a href='https://github.com/jzhoucdt/DailyOS'><img src='https://img.shields.io/github/stars/jzhoucdt/DailyOS?style=flat-square&logo=github' alt='GitHub stars'></a>
   <a href='./LICENSE'><img src='https://img.shields.io/badge/license-AGPL--3.0-blue?style=flat-square' alt='License: AGPL-3.0'></a>
   <a href='#docker-自托管部署'><img src='https://img.shields.io/badge/%E8%87%AA%E6%89%98%E7%AE%A1-100%25-5A4FD8?style=flat-square' alt='自托管'></a>
-  <a href='./docs/mcp-setup.md'><img src='https://img.shields.io/badge/MCP-38%20tools-5B86FF?style=flat-square' alt='MCP 38 tools'></a>
+  <a href='./docs/mcp-setup.md'><img src='https://img.shields.io/badge/MCP-42%20tools-5B86FF?style=flat-square' alt='MCP 42 tools'></a>
 </p>
 
 <p align='center'>
@@ -19,7 +19,7 @@
 
 ## 为什么做 DailyOS？
 
-我们把日序做成开源、可自托管的工具，让自己的日程和数据始终由自己掌控。Web、Windows 和 Android 都能离线使用，联网时实时同步。日序从第一天起就为 AI 智能体而设计，内置 38 个 MCP 工具，让它能读取日程、整理待办，并把任务排进日历的时间块。
+我们把日序做成开源、可自托管的工具，让自己的日程和数据始终由自己掌控。Web、Windows 和 Android 都能离线使用，联网时实时同步。日序从第一天起就为 AI 智能体而设计，内置 42 个 MCP 工具，让它能读取日程、整理待办，并把任务排进日历的时间块。
 
 ## AI Agent 与 MCP
 
@@ -56,6 +56,10 @@ flowchart LR
 | 清单、标签、视图偏好 | 9 |
 | 专注 | 5 |
 | 习惯 | 6 |
+
+智能体可以用 `daily_update_habit` 修改习惯，用 `daily_create_subtask`、`daily_update_subtask` 和 `daily_delete_subtask` 管理子任务。通过 `daily_update_view_preferences` 保存时区和活跃时段后，日程分析会在该时段内查找空闲时间。
+
+在服务地址后加上 `?modules=tasks,calendar` 或 `?toolsets=tasks,calendar`，即可限定客户端能发现和调用的工具。若要使用 `daily_get_today`，请在列表中加上 `views`。
 
 参阅[完整工具列表与客户端配置](docs/mcp-setup.md)和 [AI 智能体部署指南（英文）](docs/AI_AGENT_GUIDE.md)。
 
@@ -131,7 +135,7 @@ flowchart LR
 | **筛选器** | 按日期、优先级、状态、清单和标签自由组合。 |
 | **自定义配色** | 主色预设、亮暗独立配色、JSON 导入导出。 |
 | **三端同步** | 离线优先，Web、Windows（Tauri）、Android 共用同步 API。 |
-| **MCP · AI 生态** | 38 个 `daily_*` 工具，支持 OAuth 2.1 与个人访问令牌。 |
+| **MCP · AI 生态** | 42 个 `daily_*` 工具，支持 OAuth 2.1 与个人访问令牌。 |
 
 ## 三端同步，离线优先
 

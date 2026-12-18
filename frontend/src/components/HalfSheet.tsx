@@ -16,6 +16,13 @@ interface Props {
   subtleBackdrop?: boolean;
 }
 
+interface TouchGesture {
+  id: number;
+  x: number;
+  y: number;
+  mode: 'pending' | 'scroll' | 'pull';
+}
+
 interface Drag {
   id: number;
   startY: number;
@@ -29,6 +36,15 @@ interface Drag {
 const spring = { type: 'spring', stiffness: 420, damping: 32 } as const;
 const mobileQuery = '(width < 768px)';
 const viewportHeight = () => window.visualViewport?.height ?? (document.documentElement.clientHeight || window.innerHeight);
+
+function hasScrolledAncestor(target: EventTarget | null, container: HTMLElement) {
+  let element = target instanceof Element ? target : container;
+  while (element !== container) {
+    if (element.scrollTop > 0) return true;
+    element = element.parentElement ?? container;
+  }
+  return container.scrollTop > 0;
+}
 
 export function HalfSheet({ open, ...props }: Props) {
   if (typeof document === 'undefined') return null;
@@ -44,6 +60,8 @@ function Panel({ onDismiss, title, children, className, placement = 'side', init
   const [error, setError] = useState(false);
   const panel = useRef<HTMLElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
+  const backdropPointerDown = useRef(false);
+  const gesture = useRef<TouchGesture | null>(null);
   const drag = useRef<Drag | null>(null);
   const closing = useRef(false);
   const skipClick = useRef(false);
@@ -104,7 +122,7 @@ function Panel({ onDismiss, title, children, className, placement = 'side', init
     const distance = current.lastY - current.startY;
     const velocity = time - current.time > 90 ? 0 : current.velocity;
     if (!cancel && (scroll.current?.scrollTop ?? 0) <= 0 &&
-        (velocity > 600 || distance > .35 * (current.viewport * .52 + current.extra))) {
+        ((distance > 40 && velocity > 600) || distance > .35 * (current.viewport * .52 + current.extra))) {
       void dismiss();
       return;
     }
@@ -143,52 +161,69 @@ function Panel({ onDismiss, title, children, className, placement = 'side', init
   useEffect(() => () => animation.current?.stop(), []);
 
   useEffect(() => {
+    backdropPointerDown.current = false;
+    return () => { backdropPointerDown.current = false; };
+  }, [present]);
+
+  useEffect(() => {
     const node = scroll.current;
-    if (!compact || !node) return;
-    let touch: { id: number; x: number; y: number; pulled: boolean } | null = null;
+    if (!compact || !present || !node) return;
     const start = (event: TouchEvent) => {
+      const touch = gesture.current;
+      gesture.current = null;
       if (event.touches.length !== 1) {
-        if (touch?.pulled) methods.current.finish(touch.id, event.timeStamp, true);
-        touch = null;
+        if (touch?.mode === 'pull') methods.current.finish(touch.id, event.timeStamp, true);
         return;
       }
       if (event.target instanceof Element && event.target.closest('input,textarea,select,[contenteditable=true]')) return;
       const point = event.touches[0]!;
-      touch = { id: point.identifier, x: point.clientX, y: point.clientY, pulled: false };
+      gesture.current = {
+        id: point.identifier, x: point.clientX, y: point.clientY,
+        mode: hasScrolledAncestor(event.target, node) ? 'scroll' : 'pending',
+      };
     };
     const moveTouch = (event: TouchEvent) => {
-      if (event.touches.length !== 1 || !touch) return;
+      const touch = gesture.current;
+      if (!touch || touch.mode === 'scroll' || event.touches.length !== 1) return;
       const point = event.touches[0]!;
       if (point.identifier !== touch.id) return;
-      if (!touch.pulled) {
-        if (node.scrollTop > 0 || point.clientY <= touch.y) {
-          touch.x = point.clientX;
-          touch.y = point.clientY;
+      if (touch.mode === 'pending') {
+        const dx = Math.abs(point.clientX - touch.x);
+        const dy = point.clientY - touch.y;
+        if (dy < -4 || (dx > 4 && dx > Math.abs(dy)) || hasScrolledAncestor(event.target, node)) {
+          touch.mode = 'scroll';
           return;
         }
-        if (point.clientY - touch.y < 6 || point.clientY - touch.y < Math.abs(point.clientX - touch.x)) return;
-        touch.pulled = event.cancelable && methods.current.begin(touch.id, touch.y, event.timeStamp - 16);
+        if (dy < 10 || dy <= dx * 1.2) return;
+        if (!event.cancelable || !methods.current.begin(touch.id, touch.y, event.timeStamp)) {
+          touch.mode = 'scroll';
+          return;
+        }
+        touch.mode = 'pull';
       }
-      if (touch.pulled) {
-        if (event.cancelable) event.preventDefault();
-        methods.current.move(touch.id, point.clientY, event.timeStamp);
-      }
+      if (event.cancelable) event.preventDefault();
+      methods.current.move(touch.id, point.clientY, event.timeStamp);
     };
     const end = (event: TouchEvent) => {
-      if (touch?.pulled) methods.current.finish(touch.id, event.timeStamp, event.type === 'touchcancel');
-      touch = null;
+      const touch = gesture.current;
+      gesture.current = null;
+      if (touch?.mode === 'pull') {
+        methods.current.finish(touch.id, event.timeStamp, event.type === 'touchcancel' || hasScrolledAncestor(event.target, node));
+      }
     };
     node.addEventListener('touchstart', start, { passive: true });
     node.addEventListener('touchmove', moveTouch, { passive: false });
     node.addEventListener('touchend', end);
     node.addEventListener('touchcancel', end);
     return () => {
+      if (gesture.current?.mode === 'pull') drag.current = null;
+      gesture.current = null;
       node.removeEventListener('touchstart', start);
       node.removeEventListener('touchmove', moveTouch);
       node.removeEventListener('touchend', end);
       node.removeEventListener('touchcancel', end);
     };
-  }, [compact]);
+  }, [compact, present]);
 
   function pointerDown(event: PointerEvent<HTMLButtonElement>) {
     skipClick.current = false;
@@ -204,7 +239,14 @@ function Panel({ onDismiss, title, children, className, placement = 'side', init
   return <div className={`fixed inset-0 z-[45] pointer-events-none ${centered ? 'flex items-center justify-center p-4' : ''}`} inert={!present}>
     <motion.div className={`absolute inset-0 pointer-events-auto ${subtleBackdrop ? 'bg-[color:color-mix(in_srgb,var(--text-primary)_18%,transparent)]' : 'bg-[color:color-mix(in_srgb,var(--text-primary)_35%,transparent)] backdrop-blur-sm'}`} aria-hidden="true"
       initial={{ opacity: 0 }} animate={{ opacity: expanded ? .35 : 1 }} exit={{ opacity: 0 }}
-      transition={{ duration: reduced ? 0 : .18 }} onClick={() => void dismiss()} />
+      transition={{ duration: reduced ? 0 : .18 }}
+      onPointerDown={(event) => { backdropPointerDown.current = event.target === event.currentTarget; }}
+      onPointerCancel={() => { backdropPointerDown.current = false; }}
+      onClick={(event) => {
+        const shouldDismiss = backdropPointerDown.current && event.target === event.currentTarget;
+        backdropPointerDown.current = false;
+        if (shouldDismiss) void dismiss();
+      }} />
     <motion.section ref={panel} role="dialog" aria-modal="true" aria-label={title ?? t('tasks.details')} data-sheet-dialog="45" tabIndex={-1}
       className={`${centered ? 'relative' : 'absolute'} pointer-events-auto flex flex-col overflow-hidden border border-[color:var(--border-hairline)] bg-[color:var(--surface)] text-[color:var(--text-primary)] shadow-[var(--card-shadow)] focus:outline-none ${centered
         ? 'my-auto w-full max-h-[86dvh] max-w-[440px] rounded-2xl shadow-2xl'

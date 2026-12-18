@@ -22,6 +22,7 @@ from app.core.config import Settings
 from app.services.accounts import _hash_password
 from app.db.models import Base, McpOAuthGrant, McpToken, User
 from app.db.session import create_db_engine
+from app.main import McpRootPathMiddleware
 from app.mcp_server.asgi import create_mcp_asgi_app
 
 MCP_BASE = "https://mcp.example.test"
@@ -49,6 +50,7 @@ async def oauth_app():
     app.state.settings = settings
     app.state.session_factory = factory
     app.include_router(oauth_router)
+    app.add_middleware(McpRootPathMiddleware)
     app.mount("/mcp", create_mcp_asgi_app(factory, settings))
 
     async with httpx.AsyncClient(
@@ -278,7 +280,7 @@ async def test_existing_bound_flow_still_completes(oauth_app):
     )
     assert tools_list.status_code == 200
     tool_names = {tool["name"] for tool in tools_list.json()["result"]["tools"]}
-    assert len(tool_names) == 38
+    assert len(tool_names) == 42
     assert all(name.startswith("daily_") for name in tool_names)
 
     refreshed = await client.post(
@@ -286,6 +288,43 @@ async def test_existing_bound_flow_still_completes(oauth_app):
         data={"grant_type": "refresh_token", "refresh_token": tokens["refresh_token"], "client_id": client_id},
     )
     assert refreshed.status_code == 200
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("query", ["modules=calendar,habits", "toolsets=calendar&toolsets=habits"])
+async def test_module_filter_limits_discovery_and_execution_per_request(oauth_app, query):
+    client, _, _ = oauth_app
+    client_id = await _register(client)
+    verifier, challenge = _pkce_pair()
+    auth = await _authorize(client, client_id, challenge)
+    code = _code_from(auth.headers["location"])
+    tokens = (await _exchange(client, client_id, code, verifier)).json()
+
+    async def rpc(path, method, **params):
+        response = await client.post(
+            path,
+            headers={
+                "authorization": f"Bearer {tokens['access_token']}",
+                "accept": "application/json, text/event-stream",
+            },
+            json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params},
+        )
+        assert response.status_code == 200, response.text
+        return response.json()["result"]
+
+    path = f"/mcp?{query}"
+    tools = (await rpc(path, "tools/list"))["tools"]
+    assert {tool["name"] for tool in tools} == {
+        "daily_get_week_view", "daily_analyze_schedule", "daily_list_habits", "daily_create_habit",
+        "daily_update_habit", "daily_delete_habit", "daily_checkin_habit", "daily_get_habit_stats",
+        "daily_delete_habit_checkin",
+    }
+    allowed = await rpc(path, "tools/call", name="daily_list_habits", arguments={})
+    assert not allowed["isError"]
+    denied = await rpc(path, "tools/call", name="daily_list_tasks", arguments={})
+    assert denied["isError"] and "outside the enabled MCP modules" in denied["content"][0]["text"]
+    assert len((await rpc("/mcp/", "tools/list"))["tools"]) == 42
+    assert not (await rpc("/mcp/", "tools/call", name="daily_list_tasks", arguments={}))["isError"]
 
 
 @pytest.mark.asyncio

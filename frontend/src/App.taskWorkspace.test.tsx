@@ -142,6 +142,7 @@ describe.each(['tasks', 'filters'])('#/%s responsive layout', (route) => {
     expect(within(reopened).getByDisplayValue(secondTitle)).toBeTruthy();
     const backdrop = reopened.previousElementSibling;
     expect(backdrop?.getAttribute('aria-hidden')).toBe('true');
+    fireEvent.pointerDown(backdrop!);
     fireEvent.click(backdrop!);
     await waitFor(() => expect(drawerQuery()).toBeNull());
     expect(taskList()).toBe(list);

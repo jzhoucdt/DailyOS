@@ -12,6 +12,7 @@ from sqlalchemy import select
 from app.db.models import User
 from app.mcp_server import MCP_ORIGIN
 from app.mcp_server.auth import AccountDisabledError, AuthenticationError, McpPrincipal, authenticate_token
+from app.mcp_server.modules import current_modules, parse_modules
 from app.mcp_server.server import create_mcp_server
 from app.mcp_server.tools.daily import current_principal
 
@@ -111,6 +112,7 @@ class PatAuthMiddleware:
             return
 
         token = current_principal.set(principal)
+        modules_token = current_modules.set(parse_modules(scope.get("query_string", b"")))
         try:
             session_manager = self.server.session_manager if self.server is not None else None
             if session_manager is not None and session_manager._task_group is not None:
@@ -131,6 +133,7 @@ class PatAuthMiddleware:
             else:
                 await self.app(scope, receive, send)
         finally:
+            current_modules.reset(modules_token)
             current_principal.reset(token)
 
 
