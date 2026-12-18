@@ -11,6 +11,7 @@ import {
   Flag,
   Folder,
   Image as ImageIcon,
+  type LucideIcon,
   MessageSquare,
   Paperclip,
   Plus,
@@ -37,13 +38,34 @@ import { splitReminderOffsets } from '../features/tasks/reminderMeta';
 function reminderSummary(offsets: number[] | undefined): string {
   const parts = splitReminderOffsets(offsets);
   const count = parts.offsets.length + (parts.atEnd ? 1 : 0);
-  if (count === 0) return t('tasks.addReminder');
+  if (count === 0) return t('tasks.none');
   if (count > 1 || parts.atEnd || parts.persistent) return t('tasks.reminderSummary', { count, status: parts.persistent ? t('tasks.persistentReminderSuffix') : '' });
   const offset = parts.offsets[0] ?? 0;
   if (offset === 0) return t('tasks.reminderOnTime');
   if (offset === 1440) return t('tasks.reminderDayBefore');
   if (offset === 60) return t('tasks.reminderHourBefore');
   return t('tasks.reminderMinutesBefore', { count: offset });
+}
+
+function ScheduleRow({ icon: Icon, label, value, subtitle, onClick }: {
+  icon: LucideIcon;
+  label: string;
+  value: string;
+  subtitle?: string;
+  onClick: () => void;
+}) {
+  return (
+    <button type="button" onClick={onClick}
+      className="w-full flex items-start gap-2.5 text-left py-1 rounded-lg hover:bg-[color:var(--surface-hover)] px-2 -mx-2 transition-colors">
+      <Icon className="w-4 h-4 mt-0.5 shrink-0 text-[color:var(--accent)]" />
+      <span className="w-12 shrink-0 whitespace-nowrap text-sm font-medium text-[color:var(--text-secondary)]">{label}</span>
+      <span className="min-w-0 flex-1 text-sm font-medium text-[color:var(--text-primary)] tabular-nums">
+        {value}
+        {subtitle && <span className="block mt-0.5 text-xs font-normal text-[color:var(--text-secondary)]">{subtitle}</span>}
+      </span>
+      <span className="shrink-0 mt-0.5 text-xs text-[color:var(--text-muted)]">{t('tasks.change')}</span>
+    </button>
+  );
 }
 
 interface TaskDetailDrawerProps {
@@ -125,6 +147,12 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
   const [draftTitle, setDraftTitle] = useState<string>();
   const [draftDescription, setDraftDescription] = useState<string>();
   const fileInput = useRef<HTMLInputElement>(null);
+
+  function openSchedule(kind: 'due' | 'block') {
+    setShowDatePicker(kind);
+    setShowPriorityPicker(false);
+    setShowListPicker(false);
+  }
 
   async function run(action: () => void | Promise<void>) {
     setError('');
@@ -394,60 +422,13 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
 
           {/* Schedule, Lunar Tag, List & Priority Metadata Rows */}
           <div className="border-y border-[color:var(--border-hairline)] py-3.5 space-y-3">
-            {/* Due Date & Lunar Row */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowDatePicker('due');
-                  setShowPriorityPicker(false);
-                  setShowListPicker(false);
-                }}
-                className="w-full flex items-start justify-between gap-3 text-left py-1 rounded-lg hover:bg-[color:var(--surface-hover)] px-2 -mx-2 transition-colors"
-              >
-                <div className="flex min-w-0 items-start gap-2.5">
-                  <Calendar className="w-4 h-4 mt-0.5 text-[color:var(--accent)] shrink-0" />
-                  <span className="w-9 shrink-0 whitespace-nowrap mt-0.5 text-11-5 font-medium text-[color:var(--text-secondary)]">{t('tasks.date')}</span>
-                  <div className="min-w-0">
-                    <div className="text-13-5 font-medium text-[color:var(--text-primary)] tabular-nums">
-                      {dateLabel}
-                    </div>
-                    <div className="text-xs text-[color:var(--text-secondary)] mt-0.5">
-                      {task.lunarTag}
-                    </div>
-                  </div>
-                </div>
-                <span className="text-xs text-[color:var(--text-muted)] shrink-0 mt-0.5">
-                  {t('tasks.change')}
-                </span>
-              </button>
-
-            </div>
-            <button type="button" onClick={() => {
-              setShowDatePicker('block');
-              setShowPriorityPicker(false);
-              setShowListPicker(false);
-            }} className="w-full flex items-start justify-between gap-3 text-left py-1 rounded-lg hover:bg-[color:var(--surface-hover)] px-2 -mx-2 transition-colors">
-              <span className="flex min-w-0 items-start gap-2.5 text-13-5 font-medium text-[color:var(--text-primary)] tabular-nums">
-                <CalendarClock className="w-4 h-4 mt-0.5 text-[color:var(--accent)] shrink-0" />
-                <span className="w-9 shrink-0 whitespace-nowrap mt-0.5 text-11-5 font-medium text-[color:var(--text-secondary)]">{t('tasks.time')}</span>
-                <span className="min-w-0 wrap-anywhere">{timeLabel}</span>
-              </span>
-              <span className="text-xs text-[color:var(--text-muted)] shrink-0">{t('tasks.change')}</span>
-            </button>
-
-            {/* Reminder Row */}
-            <button type="button" onClick={() => {
-              setShowDatePicker(blockSchedule?.date ? 'block' : 'due');
-              setShowPriorityPicker(false);
-              setShowListPicker(false);
-            }} className="w-full flex items-center justify-between gap-3 text-left py-1 rounded-lg hover:bg-[color:var(--surface-hover)] px-2 -mx-2 transition-colors">
-              <span className="flex items-center gap-2.5 text-13-5 font-medium text-[color:var(--text-primary)]">
-                <Bell className="w-4 h-4 text-[color:var(--accent)] shrink-0" />
-                {reminderSummary((blockSchedule ?? schedule).reminderOffsets)}
-              </span>
-              <span className="text-xs text-[color:var(--text-muted)] shrink-0">{t('tasks.change')}</span>
-            </button>
+            <ScheduleRow icon={Calendar} label={t('tasks.date')} value={dateLabel} subtitle={task.lunarTag}
+              onClick={() => openSchedule('due')} />
+            <ScheduleRow icon={CalendarClock} label={t('tasks.time')} value={timeLabel}
+              onClick={() => openSchedule('block')} />
+            <ScheduleRow icon={Bell} label={t('tasks.drawerReminder')}
+              value={reminderSummary((blockSchedule ?? schedule).reminderOffsets)}
+              onClick={() => openSchedule(blockSchedule?.date ? 'block' : 'due')} />
 
             {/* Priority & List Row */}
             <div className="flex items-center justify-between gap-2 pt-1">

@@ -1,20 +1,25 @@
 import csv
 import io
+import re
 from datetime import datetime, timezone
 from uuid import uuid5
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from icalendar.prop import vDuration, vRecur
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.db.models import Project, Subtask, Tag, Task, TaskComment, User
 from app.db.session import get_session
+from app.services.ical_service import normalize_ical_rule
 from app.services.sync_engine import acquire_user_sync_lock, commit_changes, record_change
 
 router = APIRouter(prefix="/import", tags=["import"])
 MAX_TICKTICK_CSV_BYTES = 10 * 1024 * 1024
 MAX_TICKTICK_CSV_ROWS = 10_000
+END_REMINDER = 9_999_002
+CHECKBOX = re.compile(r"^(?:[-*]\s+)?(▪|▫|☑|☐|\[[xX ]\])\s*(.+)$")
 
 
 def _header_key(value: str) -> str:
@@ -39,8 +44,8 @@ def _parse_datetime(value: str) -> datetime | None:
             pass
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
-    except ValueError:
+        return parsed.astimezone(timezone.utc) if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+    except (ValueError, OverflowError):
         return None
 
 
@@ -56,7 +61,7 @@ def _read_rows(raw: bytes | bytearray) -> list[dict[str, str]]:
         raise HTTPException(400, "CSV file encoding is unsupported")
 
     try:
-        reader = csv.reader(io.StringIO(text), strict=True)
+        reader = csv.reader(io.StringIO(text, newline=""), strict=True)
         for columns in reader:
             if {_header_key(column) for column in columns} & {"task name", "title", "task", "任务名称", "标题"}:
                 rows: list[dict[str, str]] = []
@@ -72,10 +77,77 @@ def _read_rows(raw: bytes | bytearray) -> list[dict[str, str]]:
     raise HTTPException(400, "CSV task header not found")
 
 
-def _completed(row: dict[str, str]) -> bool:
-    return bool(_pick(row, "Completed Time", "Completed Date", "完成时间")) or _pick(
-        row, "Status", "状态"
-    ).lower() in {"2", "completed", "done", "已完成"}
+def _status(row: dict[str, str]) -> str:
+    status = _pick(row, "Status", "状态").lower()
+    if status in {"-1", "abandoned", "已放弃"}:
+        return "abandoned"
+    if status in {"2", "1", "completed", "done", "已完成"} or _pick(row, "Completed Time", "Completed Date", "完成时间"):
+        return "completed"
+    return "todo"
+
+
+def _reminder_offsets(value: str) -> list[int]:
+    offsets = set()
+    for part in re.split(r"[,\r\n]", value.upper()):
+        trigger = part.strip().removeprefix("TRIGGER").strip()
+        if trigger == ";RELATED=END:PT0S":
+            offsets.add(END_REMINDER)
+            continue
+        duration = trigger.removeprefix(":").strip()
+        if not duration or duration.endswith(("P", "T")):
+            continue
+        try:
+            seconds = -vDuration.from_ical(duration).total_seconds()
+        except (ValueError, OverflowError):
+            continue
+        if 0 <= seconds <= 10080 * 60 and seconds % 60 == 0:
+            offsets.add(int(seconds // 60))
+    return sorted(offsets)
+
+
+def _repeat(value: str) -> dict | None:
+    text = value.upper().removeprefix("RRULE:").strip()
+    if not text.startswith("FREQ="):
+        return None
+    try:
+        rule = vRecur.from_ical(text)
+        if len(rule) != len(text.split(";")) or any(len(values) != 1 for key, values in rule.items() if key != "BYDAY"):
+            return None
+        freq = rule["FREQ"][0]
+        if freq not in {"DAILY", "WEEKLY", "MONTHLY", "YEARLY"}:
+            return None
+        allowed = {"FREQ", "INTERVAL", "UNTIL", "COUNT"}
+        if freq == "WEEKLY":
+            allowed.add("BYDAY")
+        if freq == "MONTHLY":
+            allowed.add("BYMONTHDAY")
+        if set(rule) - allowed or ("UNTIL" in rule and "COUNT" in rule):
+            return None
+        result = normalize_ical_rule(rule)
+        if not result or result.setdefault("interval", 1) < 1 or result.get("count", 1) < 1:
+            return None
+        if not 1 <= result.get("bymonthday", 1) <= 31:
+            return None
+        if len(result.get("byday", [])) != len(result.get("byweekday", [])):
+            return None
+        return result
+    except (IndexError, KeyError, TypeError, ValueError, OverflowError):
+        return None
+
+
+def _content(row: dict[str, str]) -> tuple[str | None, list[tuple[str, bool]]]:
+    text = _pick(row, "Content", "Description", "内容").replace("\r\n", "\n").replace("\r", "\n")
+    if _pick(row, "Is Check list").lower() not in {"y", "true", "1"} and _pick(row, "Kind").upper() != "CHECKLIST":
+        return text or None, []
+    prose = []
+    items = []
+    for line in text.split("\n"):
+        match = CHECKBOX.fullmatch(line.strip())
+        if match:
+            items.append((match[2], match[1] in {"▪", "☑", "[x]", "[X]"}))
+        else:
+            prose.append(line)
+    return "\n".join(prose).strip() or None, items
 
 
 @router.post("/ticktick-csv")
@@ -98,6 +170,8 @@ async def import_ticktick_csv(
     tags: dict[str, Tag] = {}
     task_ids = {}
     children = []
+    checklist_sizes = {}
+    checklist_count = 0
     changes = []
     imported = skipped = 0
 
@@ -161,8 +235,13 @@ async def import_ticktick_csv(
                     changes.append(record_change(session, "tag", tag))
                 tags[tag_name] = tag
             tag_ids.append(str(tag.id))
-        completed = _completed(row)
+        status = _status(row)
         completed_at = _parse_datetime(_pick(row, "Completed Time", "Completed Date", "完成时间"))
+        start_at = _parse_datetime(_pick(row, "Start Date", "Start"))
+        content, checklist = _content(row)
+        checklist_count += len(checklist)
+        if checklist_count > MAX_TICKTICK_CSV_ROWS:
+            raise HTTPException(413, "CSV checklist item limit exceeded")
         try:
             priority = int(_pick(row, "Priority") or 0)
         except ValueError:
@@ -174,12 +253,15 @@ async def import_ticktick_csv(
             id=task_id,
             project_id=project_id,
             title=title,
-            content=_pick(row, "Content", "Description", "内容") or None,
+            content=content,
             priority=priority,
-            status="completed" if completed else "todo",
-            completed_at=completed_at,
+            status=status,
+            completed_at=completed_at if status == "completed" else None,
             due_at=due_at,
-            start_at=_parse_datetime(_pick(row, "Start Date", "Start")),
+            start_at=start_at,
+            end_at=due_at if start_at and due_at and due_at > start_at else None,
+            reminder_offsets_json=_reminder_offsets(_pick(row, "Reminder")),
+            rrule_json=_repeat(_pick(row, "Repeat")),
             is_all_day=_pick(row, "Is All Day").lower() in {"true", "yes", "1"},
             timezone=_pick(row, "Time Zone", "Timezone") or None,
             tag_ids_json=tag_ids,
@@ -187,6 +269,15 @@ async def import_ticktick_csv(
         session.add(task)
         await session.flush()
         changes.append(record_change(session, "task", task))
+        if checklist:
+            checklist_sizes[task.id] = len(checklist)
+            subtasks = [
+                Subtask(user_id=user.id, task_id=task.id, title=item, is_completed=checked, sort_order=index)
+                for index, (item, checked) in enumerate(checklist)
+            ]
+            session.add_all(subtasks)
+            await session.flush()
+            changes.extend(record_change(session, "subtask", subtask) for subtask in subtasks)
         if source_id:
             task_ids[source_id] = task.id
         note = _pick(row, "Notes", "Note", "Memo", "备注")
@@ -206,7 +297,7 @@ async def import_ticktick_csv(
             continue
         subtask = Subtask(
             id=child_id, user_id=user.id, task_id=parent_id, title=title,
-            is_completed=_completed(row), sort_order=position,
+            is_completed=_status(row) == "completed", sort_order=checklist_sizes.get(parent_id, 0) + position,
         )
         session.add(subtask)
         await session.flush()

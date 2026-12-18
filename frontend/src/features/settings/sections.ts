@@ -1,9 +1,10 @@
+import { isDemoMode } from '../../demo/demoMode';
 import { t } from '../../i18n';
-import { Bell, CalendarDays, Info, KeyRound, LayoutList, Monitor, ShieldCheck, Smartphone, Sun, UserRound, type LucideIcon } from 'lucide-react';
+import { Bell, CalendarDays, Database, Info, KeyRound, LayoutList, Monitor, ShieldCheck, Smartphone, Sun, UserRound, type LucideIcon } from 'lucide-react';
 
 export type SectionId =
   | 'profile' | 'sessions' | 'tokens' | 'admin'
-  | 'appearance' | 'navigation' | 'calendarSync'
+  | 'appearance' | 'navigation' | 'calendarSync' | 'dataManagement'
   | 'reminders' | 'local'
   | 'about';
 
@@ -44,6 +45,7 @@ export const SECTIONS: SectionMeta[] = [
   { id: 'appearance', get title() { return t('settings.sections.appearance'); }, get caption() { return t('settings.sections.appearanceCaption'); }, group: 'preferences', icon: Sun, visible: everywhere },
   { id: 'navigation', get title() { return t('settings.sections.navigation'); }, get caption() { return t('settings.sections.navigationCaption'); }, group: 'preferences', icon: LayoutList, visible: everywhere },
   { id: 'calendarSync', get title() { return t('settings.sections.calendarSync'); }, get caption() { return t('settings.sections.calendarSyncCaption'); }, group: 'preferences', icon: CalendarDays, visible: everywhere },
+  { id: 'dataManagement', get title() { return t('settings.sections.dataManagement'); }, get caption() { return t('settings.sections.dataManagementCaption'); }, group: 'preferences', icon: Database, visible: () => !isDemoMode() },
   {
     id: 'reminders', get title() { return t('settings.sections.reminders'); }, get caption() { return t('settings.sections.remindersCaption'); }, group: 'device', icon: Bell,
     visible: (env) => (!env.isDesktop && env.notifySupported) || env.isDesktop,

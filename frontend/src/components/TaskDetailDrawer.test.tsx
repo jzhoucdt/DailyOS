@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import type { Task } from '../types';
 import { emptyTaskRange } from '../features/tasks/taskTiming';
+import { END_REMINDER, PERSISTENT_REMINDER } from '../features/tasks/reminderMeta';
 import type { DateTimeRangeValue } from './DateTimeRangeSheet';
 import { TaskDetailDrawer } from './TaskDetailDrawer';
 import { TaskWorkspaceLayout } from './TaskWorkspaceLayout';
@@ -58,8 +59,50 @@ describe('docked task detail panel', () => {
 
   const datedTask = { ...makeTask('a', '任务 A'), dueDate: '2026-12-19', dueLabel: '12月19日周六 · 08:30', lunarTag: '十一月11日' };
   const block = { ...emptyTaskRange, date: datedTask.dueDate, startTime: '08:30', endTime: '10:30' };
-  const rowText = (label: string) => Array.from(container.querySelectorAll('button'))
-    .find(button => button.textContent?.startsWith(label))?.textContent;
+  const row = (label: string) => Array.from(container.querySelectorAll('button'))
+    .find(button => button.textContent?.startsWith(label));
+  const rowText = (label: string) => row(label)?.textContent;
+
+  it.each([
+    { locale: 'zh-CN', labels: ['日期', '时间', '提醒'], today: '今天', count: '2 个', change: '更改' },
+    { locale: 'en-US', labels: ['Date', 'Time', 'Alert'], today: 'Today', count: '2', change: 'Change' },
+  ] as const)('aligns schedule labels, values and the lunar subtitle in $locale', async ({ locale, labels, today, count, change }) => {
+    useI18nStore.getState().setLanguage(locale);
+    await render({ ...datedTask, dueLabel: `${today} · 08:30` }, true, { ...block, endTime: '12:00', reminderOffsets: [0, 5] });
+    const values = [today, '08:30–12:00', count];
+    labels.forEach((name, index) => {
+      const button = row(name);
+      if (!button) throw new Error(`Missing schedule row: ${name}`);
+      const [icon, label, value, action] = Array.from(button.children);
+      if (!icon || !label || !value || !action) throw new Error(`Missing schedule column: ${name}`);
+      expect(button.classList.contains('flex')).toBe(true);
+      expect(icon.tagName).toBe('svg');
+      expect(icon.classList.contains('w-4')).toBe(true);
+      expect(label.textContent).toBe(name);
+      expect(Array.from(label.classList)).toEqual(expect.arrayContaining([
+        'w-12', 'shrink-0', 'whitespace-nowrap', 'text-sm', 'text-[color:var(--text-secondary)]',
+      ]));
+      expect(Array.from(value.classList)).toEqual(expect.arrayContaining(['flex-1', 'text-sm']));
+      expect(value.firstChild?.textContent).toBe(values[index]);
+      if (index === 0) {
+        expect(value.firstElementChild?.textContent).toBe(datedTask.lunarTag);
+        expect(value.firstElementChild?.classList.contains('block')).toBe(true);
+      }
+      expect(action.textContent).toBe(change);
+    });
+  });
+
+  it.each([
+    { offsets: [], value: '无' },
+    { offsets: [0], value: '准时' },
+    { offsets: [15], value: '提前 15 分钟' },
+    { offsets: [60], value: '提前 1 小时' },
+    { offsets: [1440], value: '提前 1 天' },
+    { offsets: [0, END_REMINDER, PERSISTENT_REMINDER], value: '2 个（持续）' },
+  ])('shows the reminder value $value without repeating the label', async ({ offsets, value }) => {
+    await render(datedTask, true, { ...block, reminderOffsets: offsets });
+    expect(rowText('提醒')).toBe(`提醒${value}更改`);
+  });
 
   it('shows the date and lunar subtitle once above a same-day time range', async () => {
     await render(datedTask, true, block);
@@ -72,6 +115,7 @@ describe('docked task detail panel', () => {
     await render({ ...datedTask, dueLabel: 'Today · 08:30', lunarTag: '' }, true, block);
     expect(rowText('Date')).toBe('DateTodayChange');
     expect(rowText('Time')).toBe('Time08:30–10:30Change');
+    expect(rowText('Alert')).toBe('AlertNoneChange');
   });
 
   it('keeps the due time and empty time placeholder without a block', async () => {

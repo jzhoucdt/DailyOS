@@ -118,8 +118,7 @@ def _rule_item(value: Any) -> str | int:
     return int(value) if isinstance(value, int) else str(value)
 
 
-def _import_rule(component: Event | Todo) -> dict[str, Any] | None:
-    rule = _value(component, "RRULE")
+def normalize_ical_rule(rule: vRecur | None) -> dict[str, Any] | None:
     if rule is None:
         return None
     if not rule.get("FREQ"):
@@ -205,7 +204,7 @@ def _parse_item(
         end_at=_utc_datetime(end) if end is not None else None,
         due_at=_utc_datetime(due) if due is not None else None,
         timezone=zone_key if zone_key and len(zone_key) <= 64 and _zone(zone_key) else "UTC" if anchor is not None else None,
-        rrule_json=_import_rule(component),
+        rrule_json=normalize_ical_rule(_value(component, "RRULE")),
         completed_at=_utc_datetime(completed) if completed is not None else None,
     )
 

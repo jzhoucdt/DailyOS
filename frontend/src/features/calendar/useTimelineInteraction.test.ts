@@ -31,7 +31,8 @@ function setup(surface: 'task' | 'blank', pointerType: PointerEvent['pointerType
     act(() => result.current.handlers[handler](event as PointerEvent<HTMLDivElement>));
   }
   send('onPointerDown');
-  return { result, send, onCreate, onMove, onOpenTask, capture: viewport.setPointerCapture };
+  const clickTask = () => act(() => result.current.handleTaskClick(task.id));
+  return { result, send, clickTask, onCreate, onMove, onOpenTask, capture: viewport.setPointerCapture };
 }
 
 beforeEach(() => {
@@ -46,10 +47,10 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('timeline pen input', () => {
+describe('timeline pointer input', () => {
   describe.each(['task', 'blank'] as const)('%s', surface => {
-    it.each([0, 9, 10])('treats %ipx of pen movement as a tap at the original point', distance => {
-      const { send, result, capture, onOpenTask, onMove, onCreate } = setup(surface);
+    it.each([0, 12, 15, 16])('treats %ipx of pen movement as a tap at the original point', distance => {
+      const { send, clickTask, result, capture, onOpenTask, onMove, onCreate } = setup(surface);
       send('onPointerMove', distance);
       expect(result.current.flight).toBeNull();
       expect(result.current.creation).toBeNull();
@@ -58,6 +59,8 @@ describe('timeline pen input', () => {
       expect(onMove).not.toHaveBeenCalled();
       if (surface === 'task') {
         expect(onOpenTask).toHaveBeenCalledExactlyOnceWith('task-1');
+        clickTask();
+        expect(onOpenTask).toHaveBeenCalledTimes(1);
         expect(onCreate).not.toHaveBeenCalled();
       } else {
         expect(onCreate).toHaveBeenCalledExactlyOnceWith({ day: 0, start: 600, end: 660 });
@@ -65,18 +68,25 @@ describe('timeline pen input', () => {
       }
     });
 
-    it('measures diagonal jitter from the initial press throughout a tap', () => {
-      const { send, capture, onOpenTask, onCreate } = setup(surface);
-      send('onPointerMove', -8, -6);
+    it('keeps a pen tap through leave and diagonal jitter until pointerup', () => {
+      const { send, clickTask, capture, onOpenTask, onCreate } = setup(surface);
+      send('onPointerMove', -12, -9);
+      send('onPointerLeave', -12, -9);
       act(() => { vi.advanceTimersByTime(250); });
-      send('onPointerMove', 8, 6);
-      send('onPointerUp', 8, 6);
+      send('onPointerMove', 12, 9);
+      const onTap = surface === 'task' ? onOpenTask : onCreate;
+      expect(onTap).not.toHaveBeenCalled();
+      send('onPointerUp', 12, 9);
       expect(capture).not.toHaveBeenCalled();
-      expect(surface === 'task' ? onOpenTask : onCreate).toHaveBeenCalledTimes(1);
+      expect(onTap).toHaveBeenCalledTimes(1);
+      if (surface === 'task') {
+        clickTask();
+        expect(onOpenTask).toHaveBeenCalledTimes(1);
+      }
     });
 
-    it('cancels a pending tap on leave and accepts a new pointer', () => {
-      const { send, onOpenTask, onCreate } = setup(surface);
+    it('cancels a pending mouse tap on leave and accepts a new pointer', () => {
+      const { send, onOpenTask, onCreate } = setup(surface, 'mouse');
       send('onPointerLeave');
       send('onPointerUp');
       expect(onOpenTask).not.toHaveBeenCalled();
@@ -87,23 +97,61 @@ describe('timeline pen input', () => {
     });
   });
 
-  it('moves a task immediately beyond 10px and keeps the grab offset through leave', () => {
-    const { send, result, capture, onMove, onOpenTask } = setup('task');
-    send('onPointerMove', 10);
-    send('onPointerMove', 11);
+  it('allows a fallback task click after pen cancellation', () => {
+    const { send, clickTask, onOpenTask, onMove } = setup('task');
+    send('onPointerMove', 14);
+    send('onPointerCancel', 14);
+    expect(onOpenTask).not.toHaveBeenCalled();
+    clickTask();
+    expect(onOpenTask).toHaveBeenCalledExactlyOnceWith('task-1');
+    expect(onMove).not.toHaveBeenCalled();
+  });
+
+  it('starts a pen drag at 17px, keeps the offset through leave and ignores the trailing click', () => {
+    const { send, clickTask, result, capture, onMove, onOpenTask } = setup('task');
+    send('onPointerMove', 16);
+    expect(capture).not.toHaveBeenCalled();
+    send('onPointerMove', 17);
     expect(capture).toHaveBeenCalledWith(1);
     expect(result.current.flight?.phase).toBe('drag');
-    send('onPointerLeave', 11);
+    send('onPointerLeave', 17);
     send('onPointerUp', 45);
+    clickTask();
     expect(onMove).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ id: 'task-1' }), { day: 0, start: 630, end: 690 }, { day: 0, start: 585, end: 645 },
     );
     expect(onOpenTask).not.toHaveBeenCalled();
   });
 
+  it.each(['stationary hold', 'drag back to origin'])('clears flight after a %s and accepts the next tap immediately', gesture => {
+    const { send, clickTask, result, onOpenTask, onMove } = setup('task');
+    if (gesture === 'stationary hold') act(() => { vi.advanceTimersByTime(350); });
+    else send('onPointerMove', 30);
+    expect(result.current.flight?.phase).toBe('drag');
+    send('onPointerUp');
+    expect(result.current.flight).toBeNull();
+    clickTask();
+    expect(onMove).not.toHaveBeenCalled();
+    expect(onOpenTask).not.toHaveBeenCalled();
+    send('onPointerDown', 0, 0, 2);
+    send('onPointerUp', 0, 0, 2);
+    expect(onOpenTask).toHaveBeenCalledExactlyOnceWith('task-1');
+  });
+
+  it('expires task click suppression 500ms after a pen tap', () => {
+    const { send, clickTask, onOpenTask } = setup('task');
+    send('onPointerUp');
+    act(() => { vi.advanceTimersByTime(499); });
+    clickTask();
+    expect(onOpenTask).toHaveBeenCalledTimes(1);
+    act(() => { vi.advanceTimersByTime(1); });
+    clickTask();
+    expect(onOpenTask).toHaveBeenCalledTimes(2);
+  });
+
   it('previews and commits a dragged blank range without waiting for a hold', () => {
     const { send, result, onCreate } = setup('blank');
-    send('onPointerMove', 11);
+    send('onPointerMove', 17);
     expect(result.current.creation?.range).toEqual({ day: 0, start: 600, end: 615 });
     send('onPointerMove', 30);
     expect(onCreate).not.toHaveBeenCalled();
@@ -112,8 +160,18 @@ describe('timeline pen input', () => {
     expect(result.current.creation).toBeNull();
   });
 
+  it.each(['mouse', 'touch'] as const)('opens a %s task tap once including the trailing click', pointerType => {
+    const { send, clickTask, onOpenTask } = setup('task', pointerType);
+    send('onPointerUp');
+    expect(onOpenTask).toHaveBeenCalledExactlyOnceWith('task-1');
+    clickTask();
+    expect(onOpenTask).toHaveBeenCalledTimes(1);
+  });
+
   it('preserves the 8px mouse threshold and native touch scrolling', () => {
     const mouse = setup('blank', 'mouse');
+    mouse.send('onPointerMove', 8);
+    expect(mouse.result.current.creation).toBeNull();
     mouse.send('onPointerMove', 9);
     expect(mouse.result.current.creation).not.toBeNull();
     mouse.send('onPointerCancel');

@@ -398,7 +398,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
 
   const {
     hours, folds, setFold, height, yFor, tasks, nowMinute, hourHeight, zoomHeight, defaultHeight, setHourHeight,
-    timelineScrollRef, columnsContainerRef, handlers, flight, creation, tier, fitMode, toggleFit,
+    timelineScrollRef, columnsContainerRef, handlers, handleTaskClick, flight, creation, tier, fitMode, toggleFit,
   } = useCalendarTimeline({ enabled: isTimelineView, isMobile, days: visibleDays, byDay, now, onCreateTask: onAddTask ? setQuickCreate : onCreateTask, onOpenTask, onPage: paginateWindow, onError: setNotice, onSwipeMove: (dx) => dragSlide(timelineSlideRef.current, dx), onSwipeRelease: (paged) => settleSlide(timelineSlideRef.current, paged) });
   const zoomPercent = Math.round(zoomHeight / defaultHeight * 100);
   const approxVisibleHours = Math.max(3, Math.min(24, Math.round(520 / hourHeight)));
@@ -1676,12 +1676,16 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ isDark, isMobile = f
                               data-task-id={tb.task.id}
                               role="button"
                               tabIndex={0}
+                              onClick={(event) => {
+                                if ((event.target as Element).closest('button, [data-resize]')) return;
+                                handleTaskClick(tb.task.id);
+                              }}
                               onKeyDown={(event) => {
                                 if (event.key !== 'Enter' && event.key !== ' ') return;
                                 event.preventDefault();
                                 onOpenTask(tb.task.id);
                               }}
-                              className={`group absolute z-10 hover:z-20 border transition-shadow overflow-hidden select-none touch-pan-y ${
+                              className={`group absolute z-10 hover:z-20 border transition-shadow overflow-hidden select-none ${isMobile ? 'touch-pan-y' : 'touch-none'} ${
                                 isDenseCol
                                   ? 'rounded-[calc(6*var(--u))] px-1 py-0.5'
                                   : hasOverlap

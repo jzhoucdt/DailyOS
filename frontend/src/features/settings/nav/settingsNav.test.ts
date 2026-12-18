@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SECTIONS, type SectionId, type SettingsEnv } from '../sections';
 import {
   createNavState, getVisibleSections, groupSections, handleBack, resolveSelected, settingsNavReducer,
@@ -40,7 +40,16 @@ describe('getVisibleSections (T9)', () => {
 
   it('shows calendar sync and other shared sections on every platform', () => {
     for (const env of [web, webNoNotify, desktop, android]) {
-      expect(ids(env)).toEqual(expect.arrayContaining(['profile', 'sessions', 'tokens', 'appearance', 'navigation', 'calendarSync', 'about']));
+      expect(ids(env)).toEqual(expect.arrayContaining(['profile', 'sessions', 'tokens', 'appearance', 'navigation', 'calendarSync', 'dataManagement', 'about']));
+    }
+  });
+
+  it('hides CSV import in the offline demo', () => {
+    vi.stubEnv('VITE_DEMO_MODE', 'true');
+    try {
+      expect(ids(web)).not.toContain('dataManagement');
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 

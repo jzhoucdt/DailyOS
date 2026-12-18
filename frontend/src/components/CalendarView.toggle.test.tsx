@@ -29,20 +29,21 @@ function task(id: string, status: Task['status']): Task {
   } as unknown as Task;
 }
 
-describe('CalendarView completion toggle', () => {
+describe('CalendarView timeline cards', () => {
   let container: HTMLElement;
   let root: Root;
   const onOpenTask = vi.fn();
   const onToggleTask = vi.fn(async () => {});
 
-  async function mount(status: Task['status'], withToggle = true) {
+  async function mount(status: Task['status'], { withToggle = true, isMobile = false } = {}) {
     mocks.tasks = [task('t1', status)];
     await act(async () => root.render(
-      <CalendarView isDark={false} isMobile={false} onCreateTask={() => {}} onOpenTask={onOpenTask}
+      <CalendarView isDark={false} isMobile={isMobile} onCreateTask={() => {}} onOpenTask={onOpenTask}
         onToggleTask={withToggle ? onToggleTask : undefined} />,
     ));
   }
-  const toggle = () => container.querySelector<HTMLButtonElement>('[data-complete-toggle]');
+  const card = () => container.querySelector<HTMLElement>('[data-task-id="t1"]')!;
+  const toggle = () => card().querySelector<HTMLButtonElement>('[data-complete-toggle]');
 
   beforeEach(() => {
     environment.IS_REACT_ACT_ENVIRONMENT = true;
@@ -58,15 +59,39 @@ describe('CalendarView completion toggle', () => {
     container.remove();
   });
 
-  it('completes a todo card without opening the task', async () => {
-    await mount('todo');
-    const button = toggle();
-    expect(button).not.toBeNull();
-    expect(button!.getAttribute('aria-pressed')).toBe('false');
-    await act(async () => { button!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
-    expect(onToggleTask).toHaveBeenCalledTimes(1);
-    expect(onToggleTask).toHaveBeenCalledWith('t1', true);
-    expect(onOpenTask).not.toHaveBeenCalled();
+  describe.each([
+    { layout: 'desktop', isMobile: false, touchClass: 'touch-none' },
+    { layout: 'mobile', isMobile: true, touchClass: 'touch-pan-y' },
+  ])('$layout', ({ isMobile, touchClass }) => {
+    it('opens the task once on a native click without pointer events', async () => {
+      await mount('todo', { isMobile });
+      await act(async () => { card().click(); });
+      expect(onOpenTask).toHaveBeenCalledExactlyOnceWith('t1');
+      expect(onToggleTask).not.toHaveBeenCalled();
+    });
+
+    it('applies the layout touch class to the card', async () => {
+      await mount('todo', { isMobile });
+      expect(card().classList.contains(touchClass)).toBe(true);
+    });
+
+    it('completes a todo card without opening the task', async () => {
+      await mount('todo', { isMobile });
+      const button = toggle();
+      expect(button).not.toBeNull();
+      expect(button!.getAttribute('aria-pressed')).toBe('false');
+      await act(async () => { button!.click(); });
+      expect(onToggleTask).toHaveBeenCalledExactlyOnceWith('t1', true);
+      expect(onOpenTask).not.toHaveBeenCalled();
+    });
+
+    it('ignores clicks inside the resize handle', async () => {
+      await mount('todo', { isMobile });
+      const grip = card().querySelector<HTMLElement>('[data-resize="end"] span');
+      await act(async () => { grip!.click(); });
+      expect(onOpenTask).not.toHaveBeenCalled();
+      expect(onToggleTask).not.toHaveBeenCalled();
+    });
   });
 
   it('reopens a completed card', async () => {
@@ -85,7 +110,7 @@ describe('CalendarView completion toggle', () => {
   });
 
   it('renders no toggle button when onToggleTask is absent', async () => {
-    await mount('todo', false);
+    await mount('todo', { withToggle: false });
     expect(toggle()).toBeNull();
   });
 });

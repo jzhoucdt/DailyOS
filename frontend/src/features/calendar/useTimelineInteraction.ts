@@ -18,10 +18,12 @@ const TOUCH_HOLD_MS = 320;
 const TAP_MAX_MS = TOUCH_HOLD_MS;
 const TAP_SLOP = 10;
 const MOUSE_SLOP = 8;
+const PEN_SLOP = 16;
+const CLICK_SUPPRESSION_MS = 500;
 const SWIPE_LOCK_PX = 28;
 const SWIPE_RATIO = 1.4;
 const isMouseLike = (pointerType: string) => pointerType === 'mouse' || pointerType === 'pen';
-const pointerSlop = (pointerType: string) => pointerType === 'mouse' ? MOUSE_SLOP : TAP_SLOP;
+const pointerSlop = (pointerType: string) => pointerType === 'mouse' ? MOUSE_SLOP : pointerType === 'pen' ? PEN_SLOP : TAP_SLOP;
 const position = (event: PointerEvent) => ({ x: event.clientX, y: event.clientY });
 const distance = (a: Point, b: Point) => Math.hypot(a.x-b.x,a.y-b.y);
 const equal = (a: CalendarRange,b: CalendarRange) => a.day===b.day&&a.endDay===b.endDay&&a.start===b.start&&a.end===b.end;
@@ -32,6 +34,16 @@ const nextRange=(current:Drag,where:Location,step:number):CalendarRange=>{if(cur
 export function useTimelineInteraction(options: Options) {
  const [flight,setFlight]=useState<Flight|null>(null); const [creation,setCreation]=useState<{range:CalendarRange;point:Point}|null>(null);
  const latest=useRef(options); latest.current=options; const drag=useRef<Drag|null>(null); const touches=useRef(new Map<number,Point>()); const pinch=useRef<{span:number;height:number;minute:number}|null>(null); const swipe=useRef<{id:number;origin:Point;locked:boolean}|null>(null); const id=useRef(0); const frame=useRef(0);
+ const suppressedClick = useRef<{ taskId: string; until: number } | null>(null);
+ const suppressTaskClick = useCallback((taskId: string) => {
+  suppressedClick.current = { taskId, until: performance.now() + CLICK_SUPPRESSION_MS };
+ }, []);
+ const handleTaskClick = useCallback((taskId: string) => {
+  const suppressed = suppressedClick.current;
+  if (suppressed?.taskId === taskId && performance.now() < suppressed.until) return;
+  suppressTaskClick(taskId);
+  latest.current.onOpenTask(taskId);
+ }, [suppressTaskClick]);
  useEffect(()=>()=>{clearTimeout(drag.current?.hold);cancelAnimationFrame(frame.current)},[]);
  const draw=(current:Drag)=>{ if(current.item&&current.bounds)setFlight({id:id.current,item:current.item,origin:current.origin,current:current.current,point:current.point,bounds:{...current.bounds,x:current.bounds.x+current.point.x-current.initial.x,y:current.bounds.y+current.point.y-current.initial.y},phase:'drag'}); else setCreation({range:current.current,point:current.point}); };
  const update=(current:Drag,point:Point)=>{current.point=point;const where=latest.current.locate(point);const valid=where.day>=0&&(current.mode==='move'||current.mode==='create'||where.day===current.origin.day);if(valid){if(where.fold)latest.current.expand(where.fold);const step=current.mode==='create'?quarterHour:snapStep(latest.current.tier);const next=nextRange(current,where,step);if(!equal(next,current.current)){const now=performance.now();if(now-current.lastTick>=40){haptics.fire('tick');current.lastTick=now}current.current=next}}draw(current);return valid};
@@ -43,18 +55,25 @@ export function useTimelineInteraction(options: Options) {
   current.target.removeAttribute('data-dragging');
   current.target.style.removeProperty('touch-action');
   if(!current.active)return;
+  if(current.item){
+   suppressTaskClick(current.item.task.id);
+   if(!current.moved||equal(current.origin,current.current)){
+    setFlight(null);
+    return;
+   }
+  }
   haptics.fire(cancelled?'cancel':'drop');
   if(current.item&&current.bounds){
    const range=cancelled?current.origin:current.current;
    const originBounds={...current.bounds,y:current.bounds.y+current.scrollTop-current.target.scrollTop};
    const bounds=cancelled?originBounds:latest.current.slotBounds(range,current.item)??originBounds;
    setFlight({id:id.current,item:current.item,origin:current.origin,current:range,point:current.point,bounds,phase:cancelled?'cancel':'drop'});
-   if(!cancelled&&!equal(current.origin,current.current))latest.current.onMove(current.item.task,current.current,current.origin);
+   if(!cancelled)latest.current.onMove(current.item.task,current.current,current.origin);
   }else{
    setCreation(null);
    if(!cancelled){const created=equal(current.current,current.origin)?{...current.current,end:Math.min(dayMinutes,current.current.start+60)}:current.current;latest.current.onCreate(created)}
   }
- },[]);
+ },[suppressTaskClick]);
  useEffect(()=>{
   const cancel=(event:KeyboardEvent)=>{
    if(event.key==='Escape'&&drag.current){swipe.current=null;finish(drag.current,true);}
@@ -91,6 +110,7 @@ export function useTimelineInteraction(options: Options) {
  if(flight||drag.current||pinch.current)return;
  const target=event.target as HTMLElement;
  const card=target.closest<HTMLElement>('[data-task-id]');
+ if(card)suppressedClick.current=null;
  if(event.pointerType==='touch')swipe.current={id:event.pointerId,origin:point,locked:false};
  if(target.closest('[data-fold-control], [data-timeline-header]'))return;
  const where=latest.current.locate(point);
@@ -120,13 +140,15 @@ export function useTimelineInteraction(options: Options) {
  const end=(event:PointerEvent<HTMLDivElement>,cancelled:boolean)=>{touches.current.delete(event.pointerId);if(pinch.current){if(touches.current.size<2)pinch.current=null;return}const pending=swipe.current;if(pending?.id===event.pointerId){swipe.current=null;const dx=event.clientX-pending.origin.x,dy=event.clientY-pending.origin.y;const go=!cancelled&&Math.abs(dx)>=56&&Math.abs(dx)>Math.abs(dy)*SWIPE_RATIO;if(pending.locked||go)latest.current.onSwipeRelease?.(go);if(go){if(drag.current)finish(drag.current,true);latest.current.onPage(dx<0?1:-1);return}if(pending.locked){if(drag.current)finish(drag.current,true);return}}const current=drag.current;if(!current||current.id!==event.pointerId)return;if(current.active){const where=latest.current.locate(position(event));const valid=where.day>=0&&(current.mode==='move'||current.mode==='create'||where.day===current.origin.day);if(valid&&current.moved)update(current,position(event));finish(current,!valid||cancelled);return}
   finish(current,cancelled);
   if(cancelled||distance(position(event),current.initial)>pointerSlop(event.pointerType))return;
-  if(current.item)latest.current.onOpenTask(current.item.task.id);
+  if(current.item){
+   if(current.mode==='move')handleTaskClick(current.item.task.id);
+  }
   else if(isMouseLike(event.pointerType)||(event.pointerType==='touch'&&performance.now()-current.downAt<=TAP_MAX_MS))latest.current.onCreate({...current.origin,end:Math.min(dayMinutes,current.origin.start+60)});
  };
  const finishFlight=useCallback((flightId:number)=>setFlight(current=>current?.id===flightId?null:current),[]);
  const onPointerLeave=(event:PointerEvent<HTMLDivElement>)=>{
   const current=drag.current;
-  if(isMouseLike(event.pointerType)&&current?.id===event.pointerId&&!current.active)finish(current,true);
+  if(event.pointerType==='mouse'&&current?.id===event.pointerId&&!current.active)finish(current,true);
  };
- return {flight,creation,finishFlight,handlers:{onPointerDown,onPointerMove,onPointerUp:(event:PointerEvent<HTMLDivElement>)=>end(event,false),onPointerCancel:(event:PointerEvent<HTMLDivElement>)=>end(event,true),onLostPointerCapture:(event:PointerEvent<HTMLDivElement>)=>end(event,true),onPointerLeave}};
+ return {flight,creation,finishFlight,handleTaskClick,handlers:{onPointerDown,onPointerMove,onPointerUp:(event:PointerEvent<HTMLDivElement>)=>end(event,false),onPointerCancel:(event:PointerEvent<HTMLDivElement>)=>end(event,true),onLostPointerCapture:(event:PointerEvent<HTMLDivElement>)=>end(event,true),onPointerLeave}};
 }

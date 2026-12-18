@@ -1,4 +1,5 @@
 import { useI18nStore } from '../../i18n';
+import { ApiClient, ApiError } from '../../lib/apiClient';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   me: undefined as unknown,
   request: vi.fn(),
   requestBlob: vi.fn(),
+  refreshSnapshot: vi.fn(),
   revokeSession: vi.fn(),
   appearance: { theme: 'system', applyAppearancePreferences: () => undefined },
 }));
@@ -23,6 +25,7 @@ vi.mock('../../sessionLifecycle', () => ({
   getPendingOutboxCount: async () => 0,
 }));
 vi.mock('../../runtime', () => ({
+  syncEngine: { refreshSnapshot: mocks.refreshSnapshot },
   apiClient: { request: mocks.request, requestBlob: mocks.requestBlob, revokeSession: mocks.revokeSession, getSessionId: () => undefined, resolveUrl: (path: string) => new URL(path, 'http://localhost') },
   describeError: (error: unknown) => (error instanceof Error ? error.message : String(error)),
   refreshProfile: async () => undefined,
@@ -104,6 +107,7 @@ describe('SettingsView', () => {
     environment.IS_REACT_ACT_ENVIRONMENT = true;
     Object.assign(mocks, { android: false, desktop: false, permission: 'default', sessions: [], pats: [], failPats: false, me: undefined });
     mocks.request.mockReset();
+    mocks.refreshSnapshot.mockReset().mockResolvedValue(undefined);
     mocks.requestBlob.mockReset();
     mocks.revokeSession.mockReset();
     mocks.request.mockImplementation(async (url: string) => {
@@ -174,8 +178,89 @@ describe('SettingsView', () => {
       root = createRoot(container);
       setEnv('android');
       await mount();
-      expect(entryIds()).toHaveLength(8);
+      expect(entryIds()).toHaveLength(9);
       expect(entry('local')).toBeNull();
+    });
+  });
+
+  describe('TickTick CSV import', () => {
+    async function openPicker() {
+      await mount();
+      await click(entry('dataManagement'));
+      return container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    }
+
+    async function selectFile(picker: HTMLInputElement, file?: File) {
+      await act(async () => {
+        Object.defineProperty(picker, 'files', { configurable: true, value: file ? [file] : [] });
+        picker.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    }
+
+    it('opens the picker, uploads with bearer auth and refreshes tasks after success', async () => {
+      useI18nStore.getState().setLanguage('en-US');
+      const picker = await openPicker();
+      expect(container.querySelector('h2')?.textContent).toBe('Data Management');
+      expect(picker.accept).toBe('.csv,text/csv');
+      const showPicker = vi.spyOn(picker, 'click').mockImplementation(() => undefined);
+      await click(button('Import TickTick (Dida365) CSV'));
+      expect(showPicker).toHaveBeenCalledOnce();
+
+      let finish!: (response: Response) => void;
+      const fetch = vi.fn<typeof globalThis.fetch>().mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+      const baseUrl = 'https://example.test/daily';
+      const client = new ApiClient({ baseUrl, fetch, tokens: { accessToken: 'test-access', refreshToken: 'test-refresh' } });
+      mocks.request.mockImplementationOnce(client.request.bind(client));
+      const file = new File(['Title\nExample'], 'backup.CSV', { type: 'text/csv' });
+      await selectFile(picker, file);
+      expect(button('Importing…')?.disabled).toBe(true);
+      expect(picker.disabled).toBe(true);
+      expect(mocks.refreshSnapshot).not.toHaveBeenCalled();
+      const [url, init] = fetch.mock.calls[0]!;
+      expect(String(url)).toBe(`${baseUrl}/api/v1/import/ticktick-csv`);
+      expect(init?.method).toBe('POST');
+      expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer test-access');
+      expect(new Headers(init?.headers).has('Content-Type')).toBe(false);
+      expect(init?.body).toBeInstanceOf(FormData);
+      expect((init?.body as FormData).get('file')).toBe(file);
+
+      await act(async () => finish(Response.json({ imported: 3, skipped: 1 })));
+      expect(mocks.refreshSnapshot).toHaveBeenCalledOnce();
+      expect(container.textContent).toContain('3 imported, 1 skipped.');
+      expect(button('Import TickTick (Dida365) CSV')?.disabled).toBe(false);
+      expect(picker.disabled).toBe(false);
+    });
+
+    it('shows upload errors, permits retry and keeps counts if only the refresh fails', async () => {
+      setWidth(500);
+      const picker = await openPicker();
+      expect(container.querySelector('h2')?.textContent).toBe('数据管理');
+      const file = new File(['Title\nExample'], 'tasks.csv');
+      mocks.request.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ imported: 1, skipped: 0 });
+      await selectFile(picker, file);
+      expect(container.querySelector('[role="alert"]')?.textContent).toContain('导入失败：offline');
+      expect(mocks.refreshSnapshot).not.toHaveBeenCalled();
+      expect(button('导入滴答清单（TickTick）CSV')?.disabled).toBe(false);
+
+      mocks.refreshSnapshot.mockRejectedValueOnce(new Error('offline'));
+      await selectFile(picker, file);
+      expect(container.textContent).toContain('已导入 1 项，跳过 0 项。');
+      expect(container.textContent).not.toContain('导入失败');
+      expect(container.querySelector('[role="alert"]')?.textContent).toContain('下次同步');
+    });
+
+    it('ignores cancellation, rejects non-CSV files and localizes server limits', async () => {
+      const picker = await openPicker();
+      mocks.request.mockClear();
+      await selectFile(picker);
+      expect(container.querySelector('[role="alert"]')).toBeNull();
+      await selectFile(picker, new File(['Example'], 'tasks.txt'));
+      expect(container.querySelector('[role="alert"]')?.textContent).toContain('CSV');
+      expect(mocks.request).not.toHaveBeenCalled();
+      mocks.request.mockRejectedValueOnce(new ApiError(413, { detail: 'CSV row limit exceeded' }));
+      await selectFile(picker, new File(['Title\nExample'], 'tasks.csv'));
+      expect(container.querySelector('[role="alert"]')?.textContent).toContain('10,000 行');
+      expect(mocks.refreshSnapshot).not.toHaveBeenCalled();
     });
   });
 
