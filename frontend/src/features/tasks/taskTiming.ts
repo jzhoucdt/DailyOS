@@ -1,5 +1,6 @@
 import { formatDate, t } from '../../i18n';
 import type { DateTimeRangeValue } from '../../components/DateTimeRangeSheet';
+import type { Task as TaskView } from '../../types';
 import type { Task } from '../../types/domain';
 import { localDateTime, taskDay, timezone, toIso } from './taskData';
 import { DEFAULT_NEW_TASK_REMINDER_OFFSETS } from './reminderMeta';
@@ -26,6 +27,18 @@ export function formatTaskRange(range: DateTimeRangeValue, empty = t('tasks.date
   const day = displayDay(range.date);
   const endDay = range.endDate && range.endDate !== range.date ? `${displayDay(range.endDate)} ` : '';
   return range.endTime ? `${day} · ${range.startTime}–${endDay}${range.endTime}` : range.startTime ? `${day} · ${range.startTime}` : day;
+}
+export function formatTaskDetailTiming(
+  { dueDate, dueLabel }: Pick<TaskView, 'dueDate' | 'dueLabel'>,
+  block: DateTimeRangeValue = emptyTaskRange,
+) {
+  const hasRange = Boolean(block.date && block.startTime && block.endTime);
+  const sameStartDay = hasRange && Boolean(dueLabel) && dueDate === block.date;
+  const sameDayRange = sameStartDay && (!block.endDate || block.endDate === block.date);
+  return {
+    dateLabel: sameStartDay ? dueLabel.replace(/ · \d{2}:\d{2}$/, '') : dueLabel || t('tasks.noDate'),
+    timeLabel: sameDayRange ? `${block.startTime}–${block.endTime}` : formatTaskRange(block, t('tasks.none')),
+  };
 }
 export function timingPatch(range: DateTimeRangeValue, mode: 'due' | 'block' | 'create', task?: Task): Partial<Task> {
   if (task && mode !== 'create') {

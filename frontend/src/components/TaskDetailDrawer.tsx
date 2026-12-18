@@ -25,7 +25,7 @@ import {
   Tag,
 } from 'lucide-react';
 import type { CustomList, Priority, Task } from '../types';
-import { emptyTaskRange, formatTaskRange } from '../features/tasks/taskTiming';
+import { emptyTaskRange, formatTaskDetailTiming } from '../features/tasks/taskTiming';
 import { useHashTagAutocomplete } from '../features/tasks/HashTagAutocomplete';
 import { resolveTagColor } from '../utils/colorUtils';
 import { DateTimeRangeSheet, type DateTimeRangeValue } from './DateTimeRangeSheet';
@@ -111,6 +111,7 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
   docked,
 }) => {
   const { t } = useI18n();
+  const { dateLabel, timeLabel } = formatTaskDetailTiming(task, blockSchedule);
   const [newSubtask, setNewSubtask] = useState('');
   const [newComment, setNewComment] = useState('');
   const [showDatePicker, setShowDatePicker] = useState<'due' | 'block'>();
@@ -404,12 +405,12 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
                 }}
                 className="w-full flex items-start justify-between gap-3 text-left py-1 rounded-lg hover:bg-[color:var(--surface-hover)] px-2 -mx-2 transition-colors"
               >
-                <div className="flex items-start gap-2.5">
+                <div className="flex min-w-0 items-start gap-2.5">
                   <Calendar className="w-4 h-4 mt-0.5 text-[color:var(--accent)] shrink-0" />
-                  <span className="shrink-0 mt-0.5 text-11-5 font-medium text-[color:var(--text-secondary)]">{t('tasks.due')}</span>
-                  <div>
+                  <span className="w-9 shrink-0 whitespace-nowrap mt-0.5 text-11-5 font-medium text-[color:var(--text-secondary)]">{t('tasks.date')}</span>
+                  <div className="min-w-0">
                     <div className="text-13-5 font-medium text-[color:var(--text-primary)] tabular-nums">
-                      {task.dueLabel || t('tasks.noDate')}
+                      {dateLabel}
                     </div>
                     <div className="text-xs text-[color:var(--text-secondary)] mt-0.5">
                       {task.lunarTag}
@@ -422,18 +423,18 @@ const TaskDetailContent: React.FC<Omit<TaskDetailDrawerProps, 'task' | 'presenta
               </button>
 
             </div>
-            {blockSchedule && <button type="button" onClick={() => {
+            <button type="button" onClick={() => {
               setShowDatePicker('block');
               setShowPriorityPicker(false);
               setShowListPicker(false);
             }} className="w-full flex items-start justify-between gap-3 text-left py-1 rounded-lg hover:bg-[color:var(--surface-hover)] px-2 -mx-2 transition-colors">
               <span className="flex min-w-0 items-start gap-2.5 text-13-5 font-medium text-[color:var(--text-primary)] tabular-nums">
                 <CalendarClock className="w-4 h-4 mt-0.5 text-[color:var(--accent)] shrink-0" />
-                <span className="shrink-0 mt-0.5 text-11-5 text-[color:var(--text-secondary)]">{t('tasks.timeBlock')}</span>
-                <span className="min-w-0 wrap-anywhere">{formatTaskRange(blockSchedule, t('tasks.none'))}</span>
+                <span className="w-9 shrink-0 whitespace-nowrap mt-0.5 text-11-5 font-medium text-[color:var(--text-secondary)]">{t('tasks.time')}</span>
+                <span className="min-w-0 wrap-anywhere">{timeLabel}</span>
               </span>
               <span className="text-xs text-[color:var(--text-muted)] shrink-0">{t('tasks.change')}</span>
-            </button>}
+            </button>
 
             {/* Reminder Row */}
             <button type="button" onClick={() => {

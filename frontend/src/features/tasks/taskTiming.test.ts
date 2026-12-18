@@ -1,7 +1,37 @@
 import { describe, expect, it } from 'vitest';
 import type { Task } from '../../types/domain';
 import { END_REMINDER, PERSISTENT_REMINDER } from './reminderMeta';
-import { defaultNewTaskRange, emptyTaskRange, taskRange, timingPatch } from './taskTiming';
+import { t } from '../../i18n';
+import { defaultNewTaskRange, emptyTaskRange, formatTaskDetailTiming, taskRange, timingPatch } from './taskTiming';
+
+describe('task detail timing', () => {
+  const task = { dueDate: '2026-12-19', dueLabel: 'Today · 08:30' };
+  const block = { ...emptyTaskRange, date: task.dueDate, startTime: '08:30', endTime: '10:30' };
+
+  it('compacts a complete range on the displayed local day', () => {
+    expect(formatTaskDetailTiming(task, block)).toEqual({ dateLabel: 'Today', timeLabel: '08:30–10:30' });
+  });
+
+  it('keeps the due time without a complete block', () => {
+    expect(formatTaskDetailTiming(task, emptyTaskRange)).toEqual({ dateLabel: task.dueLabel, timeLabel: t('tasks.none') });
+    expect(formatTaskDetailTiming(task, { ...block, endTime: '' }).dateLabel).toBe(task.dueLabel);
+  });
+
+  it('shows both block dates when the end is on the next day', () => {
+    expect(formatTaskDetailTiming(task, { ...block, endDate: '2026-12-20', endTime: '01:00' }))
+      .toEqual({ dateLabel: 'Today', timeLabel: '12/19 · 08:30–12/20 01:00' });
+  });
+
+  it('keeps independent dates and times when the block starts on another day', () => {
+    expect(formatTaskDetailTiming(task, { ...block, date: '2026-12-20' }))
+      .toEqual({ dateLabel: task.dueLabel, timeLabel: '12/20 · 08:30–10:30' });
+  });
+
+  it('keeps the block date when there is no displayed date', () => {
+    expect(formatTaskDetailTiming({ dueDate: '', dueLabel: '' }, block))
+      .toEqual({ dateLabel: t('tasks.noDate'), timeLabel: '12/19 · 08:30–10:30' });
+  });
+});
 
 describe('new-task reminder defaults', () => {
   it('seeds [0, 5] only when a date anchor exists; without an anchor reminders stay empty', () => {

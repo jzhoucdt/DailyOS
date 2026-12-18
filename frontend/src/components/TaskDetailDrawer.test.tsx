@@ -2,6 +2,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import type { Task } from '../types';
+import { emptyTaskRange } from '../features/tasks/taskTiming';
+import type { DateTimeRangeValue } from './DateTimeRangeSheet';
 import { TaskDetailDrawer } from './TaskDetailDrawer';
 import { TaskWorkspaceLayout } from './TaskWorkspaceLayout';
 import { useI18nStore } from '../i18n';
@@ -23,11 +25,12 @@ describe('docked task detail panel', () => {
   let root: Root;
   let onClose: Mock<() => void>;
 
-  async function render(task: Task | null, docked = true) {
+  async function render(task: Task | null, docked = true, blockSchedule?: DateTimeRangeValue) {
     const presentation = docked ? 'docked' : 'mobile';
     await act(async () => root.render(
       <TaskWorkspaceLayout viewport={presentation} selectedTaskId={task?.id ?? null} detail={
         <TaskDetailDrawer task={task} presentation={presentation} onClose={onClose}
+          blockSchedule={blockSchedule}
           onUpdateTask={() => {}} onDeleteTask={() => {}} />
       }>
         <div />
@@ -51,6 +54,42 @@ describe('docked task detail panel', () => {
     await act(async () => root.unmount());
     container.remove();
     delete environment.IS_REACT_ACT_ENVIRONMENT;
+  });
+
+  const datedTask = { ...makeTask('a', '任务 A'), dueDate: '2026-12-19', dueLabel: '12月19日周六 · 08:30', lunarTag: '十一月11日' };
+  const block = { ...emptyTaskRange, date: datedTask.dueDate, startTime: '08:30', endTime: '10:30' };
+  const rowText = (label: string) => Array.from(container.querySelectorAll('button'))
+    .find(button => button.textContent?.startsWith(label))?.textContent;
+
+  it('shows the date and lunar subtitle once above a same-day time range', async () => {
+    await render(datedTask, true, block);
+    expect(rowText('日期')).toBe('日期12月19日周六十一月11日更改');
+    expect(rowText('时间')).toBe('时间08:30–10:30更改');
+  });
+
+  it('uses the English labels and preserves a relative day', async () => {
+    useI18nStore.getState().setLanguage('en-US');
+    await render({ ...datedTask, dueLabel: 'Today · 08:30', lunarTag: '' }, true, block);
+    expect(rowText('Date')).toBe('DateTodayChange');
+    expect(rowText('Time')).toBe('Time08:30–10:30Change');
+  });
+
+  it('keeps the due time and empty time placeholder without a block', async () => {
+    await render(datedTask, true, emptyTaskRange);
+    expect(rowText('日期')).toBe('日期12月19日周六 · 08:30十一月11日更改');
+    expect(rowText('时间')).toBe('时间无更改');
+  });
+
+  it('shows both dates for an overnight block', async () => {
+    await render(datedTask, true, { ...block, startTime: '23:00', endDate: '2026-12-20', endTime: '01:00' });
+    expect(rowText('日期')).toBe('日期12月19日周六十一月11日更改');
+    expect(rowText('时间')).toBe('时间12/19 · 23:00–12/20 01:00更改');
+  });
+
+  it('keeps the full due label and date prefix on different days', async () => {
+    await render(datedTask, true, { ...block, date: '2026-12-20' });
+    expect(rowText('日期')).toBe('日期12月19日周六 · 08:30十一月11日更改');
+    expect(rowText('时间')).toBe('时间12/20 · 08:30–10:30更改');
   });
 
   it('renders a fixed-width column so content never re-wraps while the panel animates', async () => {
