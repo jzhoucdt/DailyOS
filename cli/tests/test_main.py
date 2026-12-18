@@ -47,7 +47,7 @@ def server(monkeypatch, tmp_path):
             state.initialize_calls += 1
             if state.initialize_error:
                 raise state.initialize_error
-            return {"protocolVersion": "2025-03-26", "serverInfo": {"name": "Example Server", "version": "0.1.9",
+            return {"protocolVersion": "2025-03-26", "serverInfo": {"name": "Example Server", "version": "0.2.5",
                                                                   "websiteUrl": "https://example.com"}}
 
         def list_tools(self):
@@ -109,13 +109,13 @@ def test_login_and_status_round_trip(server, monkeypatch, capsys, verify):
 
     monkeypatch.delenv("DAILYOS_URL")
     monkeypatch.delenv("DAILYOS_TOKEN")
-    server.tools.extend([{"name": f"daily_example_{index}"} for index in range(38)] + [{"name": "other_tool"}])
+    server.tools.extend([{"name": f"daily_example_{index}"} for index in range(42)] + [{"name": "other_tool"}])
     assert cli.main(["--json", "status"]) == 0
     output = capsys.readouterr()
     assert not output.err
     assert json.loads(output.out) == {
-        "connected": True, "url": URL, "token": "dos_pat_****here", "server": {"name": "DailyOS", "version": "0.1.9"},
-        "protocol_version": "2025-03-26", "tool_count": 38,
+        "connected": True, "url": URL, "token": "dos_pat_****here", "server": {"name": "DailyOS", "version": "0.2.5"},
+        "protocol_version": "2025-03-26", "tool_count": 42,
     }
     assert TOKEN not in output.out
     assert cli.main(["status"]) == 0

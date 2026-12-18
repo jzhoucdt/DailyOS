@@ -75,7 +75,7 @@ Base the decision on what happened to the plan. If a meeting was canceled before
 
 ## Discover and call MCP tools
 
-`dailyos tool --list --json` discovers all 38 `daily_*` tools and their live input schemas. Read the target schema before sending raw arguments. Pass a JSON object with `--args` or save it in a UTF-8 file and pass `--args-file` to avoid shell quoting differences. Inspect the returned JSON for tool-specific errors and partial failures.
+`dailyos tool --list --json` discovers all 42 `daily_*` tools and their live input schemas. Read the target schema before sending raw arguments. Pass a JSON object with `--args` or save it in a UTF-8 file and pass `--args-file` to avoid shell quoting differences. Inspect the returned JSON for tool-specific errors and partial failures.
 
 ```sh
 dailyos tool --list --json

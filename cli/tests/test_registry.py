@@ -23,10 +23,10 @@ def registered_daily_tools() -> list[str]:
     ]
 
 
-def test_open_source_registry_has_38_distinct_daily_tools():
+def test_open_source_registry_has_42_distinct_daily_tools():
     names = registered_daily_tools()
 
-    assert len(names) == len(set(names)) == 38
+    assert len(names) == len(set(names)) == 42
     assert all(DAILY_TOOL_NAME.fullmatch(name) for name in names)
 
 
