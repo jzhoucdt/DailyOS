@@ -43,6 +43,7 @@ ACTIVE_FOCUS_STATUSES = ("running", "paused")
 TaskStatus = Literal["todo", "completed", "abandoned"]
 TASK_STATUSES = get_args(TaskStatus)
 SYNC_MANAGED_FIELDS = {"id", "user_id", "version", "created_at", "updated_at", "deleted_at", "caldav_resource_name"}
+ATTACHMENT_BLOB_FIELDS = {"size_bytes", "sha256", "storage_path", "mime_type"}
 
 
 def is_valid_required_text(value: Any) -> bool:
@@ -320,6 +321,12 @@ async def apply_mutation(
         .with_for_update()
     )
     payload = mutation.get("payload") or {}
+    if op == "upsert" and entity_model is models.Attachment:
+        if "size_bytes" in payload and (type(payload["size_bytes"]) is not int or payload["size_bytes"] < 0):
+            return await reject("Attachment size_bytes must be a non-negative integer")
+        if entity is None:
+            return await reject("Attachment must be uploaded before syncing changes")
+        payload = {key: value for key, value in payload.items() if key not in ATTACHMENT_BLOB_FIELDS}
     if op == "upsert" and entity_model is models.Task and "tag_ids_json" in payload:
         raw_tag_ids = payload["tag_ids_json"]
         if not isinstance(raw_tag_ids, list):
@@ -511,6 +518,7 @@ async def apply_mutation(
         and "reminder_offsets_json" not in payload
     ):
         # 客户端新建任务且未显式提供提醒偏移：有时间锚点落默认 [0, 5]，无锚点保持空。
+        # 仅作用于本次插入；已有任务的提醒不被改写，批量导入（import_ticktick）也不走本路径。
         entity.reminder_offsets_json = default_reminder_offsets(entity.start_at, entity.due_at)
     completed_task = False
     if op == "upsert" and isinstance(entity, models.Task):

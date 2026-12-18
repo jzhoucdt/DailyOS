@@ -833,102 +833,64 @@ async fn check_for_updates(app: AppHandle, silent: Option<bool>) -> Result<Optio
     Ok(Some(version))
 }
 
+fn trusted_release_url(input: &str) -> Option<Url> {
+    let url = Url::parse(input).ok()?;
+    if url.scheme() != "https"
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.port().is_some()
+        || url.fragment().is_some()
+        || input.chars().any(|character| character == '\\' || character.is_control() || character.is_whitespace())
+    {
+        return None;
+    }
+
+    let host = url.host_str()?.to_ascii_lowercase();
+    let path = url.path().to_ascii_lowercase();
+    if host == "github.com" && url.query().is_some() {
+        return None;
+    }
+    if path.contains("%2f") || path.contains("%5c") {
+        return None;
+    }
+    let trusted = match host.as_str() {
+        "github.com" => path == "/jzhoucdt/dailyos/releases"
+            || path.starts_with("/jzhoucdt/dailyos/releases/"),
+        "objects.githubusercontent.com" | "release-assets.githubusercontent.com" => true,
+        _ => false,
+    };
+    trusted.then_some(url)
+}
+
 #[tauri::command]
-async fn download_and_run_installer(url: String, filename: String) -> Result<String, String> {
+async fn open_trusted_release_url(url: String) -> Result<(), String> {
+    let target = trusted_release_url(&url).ok_or_else(|| "Untrusted release URL".to_string())?;
     #[cfg(windows)]
     {
-        tauri::async_runtime::spawn_blocking(move || download_windows_installer(&url, &filename))
+        tauri::async_runtime::spawn_blocking(move || open_release_in_browser(target))
             .await
             .map_err(|error| error.to_string())?
     }
     #[cfg(not(windows))]
     {
-        let _ = (url, filename);
-        Err("安装程序下载仅适用于 Windows".to_string())
+        let _ = target;
+        Err("The desktop release opener is only available on Windows".to_string())
     }
 }
 
 #[cfg(windows)]
-fn download_windows_installer(url: &str, filename: &str) -> Result<String, String> {
-    use std::{os::windows::process::CommandExt, process::Command};
+fn open_release_in_browser(target: Url) -> Result<(), String> {
+    use std::ptr::{null, null_mut};
+    use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
 
-    const CREATE_NO_WINDOW: u32 = 0x08000000;
-
-    if !url.starts_with("https://") || Url::parse(url).is_err() {
-        return Err("安装包必须使用有效的 HTTPS 地址".to_string());
+    let address: Vec<u16> = target.as_str().encode_utf16().chain([0]).collect();
+    let result = unsafe {
+        ShellExecuteW(null_mut(), windows_sys::w!("open"), address.as_ptr(), null(), null(), SW_SHOWNORMAL)
+    } as isize;
+    if result <= 32 {
+        return Err(format!("Could not open the release in the system browser ({result})"));
     }
-
-    let safe_filename = filename.rsplit(['/', '\\']).next().unwrap_or_default();
-    let (stem, extension) = safe_filename
-        .rsplit_once('.')
-        .ok_or_else(|| "无效的安装包文件名".to_string())?;
-    let is_msi = extension.eq_ignore_ascii_case("msi");
-    if stem.is_empty()
-        || !(extension.eq_ignore_ascii_case("exe") || is_msi)
-        || !safe_filename
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'))
-    {
-        return Err("无效的安装包文件名".to_string());
-    }
-
-    let system_directory = std::env::var_os("SystemRoot")
-        .map(|root| PathBuf::from(root).join("System32"))
-        .ok_or_else(|| "无法找到 Windows 系统目录".to_string())?;
-    let temp_dir = std::env::temp_dir();
-    let mut dest = temp_dir.join(safe_filename);
-    // Reserve an empty file so a retry cannot reuse or overwrite an older installer.
-    if let Err(error) = fs::File::create_new(&dest) {
-        if error.kind() != std::io::ErrorKind::AlreadyExists {
-            return Err(format!("无法创建临时安装包: {error}"));
-        }
-        let timestamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_err(|error| error.to_string())?
-            .as_nanos();
-        dest = temp_dir.join(format!(
-            "{}-{timestamp}-{safe_filename}",
-            std::process::id()
-        ));
-        fs::File::create_new(&dest).map_err(|error| format!("无法创建临时安装包: {error}"))?;
-    }
-
-    let result = (|| {
-        let output = Command::new(system_directory.join("curl.exe"))
-            .args(["-q", "-fsSL", "--globoff"])
-            .args(["--proto", "=https", "--proto-redir", "=https", "-o"])
-            .arg(&dest)
-            .args(["--", url])
-            .creation_flags(CREATE_NO_WINDOW)
-            .output()
-            .map_err(|error| format!("无法运行系统下载程序: {error}"))?;
-        if !output.status.success() {
-            return Err(format!(
-                "下载安装包失败: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
-            ));
-        }
-        let metadata = fs::metadata(&dest).map_err(|error| format!("无法读取安装包: {error}"))?;
-        if !metadata.is_file() || metadata.len() == 0 {
-            return Err("下载的安装包为空或无效".to_string());
-        }
-
-        let mut installer = if is_msi {
-            let mut command = Command::new(system_directory.join("msiexec.exe"));
-            command.arg("/i").arg(&dest);
-            command
-        } else {
-            Command::new(&dest)
-        };
-        installer
-            .spawn()
-            .map_err(|error| format!("无法启动安装程序: {error}"))?;
-        Ok(dest.to_string_lossy().into_owned())
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(&dest);
-    }
-    result
+    Ok(())
 }
 
 fn restore_main_window<R: Runtime>(app: &AppHandle<R>) {
@@ -1081,9 +1043,67 @@ fn install_window_handlers<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+#[cfg(windows)]
+struct StartupLock(windows_sys::Win32::Foundation::HANDLE);
+
+#[cfg(windows)]
+impl StartupLock {
+    fn acquire(identifier: &str) -> std::io::Result<Self> {
+        use windows_sys::Win32::{
+            Foundation::{CloseHandle, WAIT_ABANDONED, WAIT_OBJECT_0},
+            System::Threading::{CreateMutexW, WaitForSingleObject, INFINITE},
+        };
+
+        let name: Vec<u16> = format!("{identifier}-startup")
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        // The single-instance plugin creates its activation window after claiming its mutex.
+        // Serialize startup until that window exists so a simultaneous launch cannot miss it.
+        let handle = unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
+        if handle.is_null() {
+            return Err(std::io::Error::last_os_error());
+        }
+        if matches!(
+            unsafe { WaitForSingleObject(handle, INFINITE) },
+            WAIT_OBJECT_0 | WAIT_ABANDONED
+        ) {
+            return Ok(Self(handle));
+        }
+        let error = std::io::Error::last_os_error();
+        unsafe { CloseHandle(handle) };
+        Err(error)
+    }
+}
+
+#[cfg(windows)]
+impl Drop for StartupLock {
+    fn drop(&mut self) {
+        use windows_sys::Win32::{Foundation::CloseHandle, System::Threading::ReleaseMutex};
+
+        unsafe {
+            ReleaseMutex(self.0);
+            CloseHandle(self.0);
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let context = tauri::generate_context!();
+    #[cfg(windows)]
+    let startup_lock = StartupLock::acquire(&context.config().identifier)
+        .expect("could not serialize DailyOS startup");
+
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        // Return from the synchronous Windows activation message before showing the window.
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move { restore_main_window(&app) });
+    }));
+
+    let app = builder
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_http::init())
@@ -1110,7 +1130,7 @@ pub fn run() {
             list_desktop_reminder_cards,
             reminder_card_action,
             check_for_updates,
-            download_and_run_installer
+            open_trusted_release_url
         ])
         .setup(|app| {
             app.manage(Mutex::new(load_state(app.handle())));
@@ -1121,8 +1141,11 @@ pub fn run() {
             install_task_reminder_actions(app.handle())?;
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .build(context)
         .expect("DailyOS desktop shell failed to start");
+    #[cfg(windows)]
+    drop(startup_lock);
+    app.run(|_, _| {});
 }
 
 #[cfg(test)]
@@ -1293,5 +1316,55 @@ mod reminder_geometry_tests {
         assert_eq!(take_reminder_card(&mut cards, "third", None), Some(true));
         assert!(cards.is_empty());
         assert_eq!(take_reminder_card(&mut cards, "third", None), None);
+    }
+}
+
+#[cfg(test)]
+mod release_url_tests {
+    use super::trusted_release_url;
+
+    #[test]
+    fn accepts_public_dailyos_release_hosts() {
+        for url in [
+            "https://github.com/jzhoucdt/DailyOS/releases/latest",
+            "https://github.com/jzhoucdt/DailyOS/releases/download/v1.0/DailyOS.msi",
+            "https://objects.githubusercontent.com/releases/download/file?token=public",
+            "https://release-assets.githubusercontent.com/releases/file?token=public",
+        ] {
+            assert!(trusted_release_url(url).is_some(), "{url}");
+        }
+    }
+
+    #[test]
+    fn rejects_untrusted_release_urls() {
+        for url in [
+            "https://github.com/other/DailyOS/releases",
+            "https://github.com/jzhoucdt/other/releases",
+            "https://github.com.untrusted.example/jzhoucdt/DailyOS/releases",
+            "http://github.com/jzhoucdt/DailyOS/releases",
+            "https://user@github.com/jzhoucdt/DailyOS/releases",
+            "https://github.com:444/jzhoucdt/DailyOS/releases",
+            "https://github.com/jzhoucdt/DailyOS/releases/../archive",
+            "https://github.com/jzhoucdt/DailyOS/releases/tag%2fother",
+            "https://untrusted.example/releases",
+        ] {
+            assert!(trusted_release_url(url).is_none(), "{url}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod csp_config_tests {
+    use serde_json::Value;
+
+    #[test]
+    fn desktop_shell_uses_restricted_csp_without_global_tauri() {
+        let config: Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(config["app"]["withGlobalTauri"], false);
+        let csp = config["app"]["security"]["csp"].as_str().unwrap();
+        let script_src = csp.split(';').find(|part| part.trim().starts_with("script-src ")).unwrap();
+        assert!(!script_src.contains("'unsafe-inline'"));
+        assert!(script_src.contains("alicdn.com"));
+        assert!(!csp.contains("https:;") && !csp.contains("http:;"));
     }
 }

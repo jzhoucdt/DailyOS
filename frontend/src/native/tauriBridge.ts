@@ -7,36 +7,33 @@ interface TauriEvent<T> {
   payload: T;
 }
 
-interface TauriGlobal {
-  core?: { invoke?: <T>(command: string, args?: Record<string, unknown>) => Promise<T> };
-  event?: { listen?: <T>(event: string, handler: (event: TauriEvent<T>) => void) => Promise<() => void> };
-}
-
 interface TauriWindow extends Window {
-  __TAURI__?: TauriGlobal;
   __TAURI_INTERNALS__?: { invoke?: <T>(command: string, args?: Record<string, unknown>) => Promise<T> };
-  isTauri?: boolean;
 }
 
-/** Detect the public Tauri v2 bridge without touching it in browser or Capacitor builds. */
+function tauriInternals() {
+  return typeof window === 'undefined' ? undefined : (window as TauriWindow).__TAURI_INTERNALS__;
+}
+
 export function isTauri(): boolean {
-  if (typeof window === 'undefined') return false;
-  const runtime = window as TauriWindow;
-  return typeof runtime.__TAURI__?.core?.invoke === 'function'
-    || typeof runtime.__TAURI_INTERNALS__?.invoke === 'function'
-    || runtime.isTauri === true;
-}
-
-function tauriGlobal(): TauriGlobal | undefined {
-  if (!isTauri() || typeof window === 'undefined') return undefined;
-  return (window as TauriWindow).__TAURI__;
+  return typeof tauriInternals()?.invoke === 'function';
 }
 
 async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T | undefined> {
-  const bridge = tauriGlobal();
-  const internalInvoke = typeof window === 'undefined' ? undefined : (window as TauriWindow).__TAURI_INTERNALS__?.invoke;
-  const call = bridge?.core?.invoke ?? internalInvoke;
-  return typeof call === 'function' ? call<T>(command, args) : undefined;
+  const runtime = tauriInternals();
+  return typeof runtime?.invoke === 'function' ? runtime.invoke<T>(command, args) : undefined;
+}
+
+type TauriListen = <T>(event: string, handler: (event: TauriEvent<T>) => void) => Promise<() => void>;
+let desktopListen: TauriListen | undefined;
+
+/** Each desktop entry point supplies Tauri's module API before mounting. */
+export function setTauriEventListener(listen: TauriListen | undefined): void {
+  desktopListen = listen;
+}
+
+function listen<T>(event: string, handler: (event: TauriEvent<T>) => void): Promise<() => void> {
+  return desktopListen?.(event, handler) ?? Promise.resolve(() => undefined);
 }
 
 export const toggleDesktopWidget = (): Promise<boolean | undefined> => invoke<boolean>('toggle_desktop_widget');
@@ -61,25 +58,24 @@ export const showMainWindow = (): Promise<void | undefined> => invoke<void>('sho
 export const setDesktopLocale = (locale: ResolvedLocale): Promise<void | undefined> =>
   invoke<void>('set_desktop_locale', { locale });
 export const checkForUpdates = (silent = false): Promise<string | null | undefined> => invoke('check_for_updates', { silent });
-export const downloadAndRunInstaller = (url: string, filename: string): Promise<string | undefined> =>
-  invoke<string>('download_and_run_installer', { url, filename });
+export async function openTrustedReleaseUrl(url: string): Promise<void> {
+  const runtime = tauriInternals();
+  if (typeof runtime?.invoke !== 'function') throw new Error('Tauri IPC is unavailable');
+  await runtime.invoke<void>('open_trusted_release_url', { url });
+}
 export const notifyDesktopWidget = (focusStatus: string): Promise<void | undefined> =>
   invoke('notify_desktop_widget', { focusStatus });
 export const onDesktopWidgetUpdate = (listener: (focusStatus: string) => void): Promise<() => void> =>
-  tauriGlobal()?.event?.listen?.<string>('dailyos://widget-update', ({ payload }) => listener(payload))
-  ?? Promise.resolve(() => undefined);
+  listen<string>('dailyos://widget-update', ({ payload }) => listener(payload));
 export const onDesktopWidgetOpacity = (listener: (opacity: number) => void): Promise<() => void> =>
-  tauriGlobal()?.event?.listen?.<number>('dailyos://widget-opacity', ({ payload }) => listener(payload))
-  ?? Promise.resolve(() => undefined);
+  listen<number>('dailyos://widget-opacity', ({ payload }) => listener(payload));
 export const showDesktopTaskReminder = (taskId: string, title: string, body: string): Promise<void | undefined> =>
   invoke('show_task_reminder', { taskId, title, body });
 type ReminderAction = { taskId: string; action: 'complete' | 'snooze' };
 export const onDesktopTaskReminderAction = (listener: (action: ReminderAction) => void): Promise<() => void> =>
-  tauriGlobal()?.event?.listen?.<ReminderAction>('dailyos://task-reminder-action', ({ payload }) => listener(payload))
-  ?? Promise.resolve(() => undefined);
+  listen<ReminderAction>('dailyos://task-reminder-action', ({ payload }) => listener(payload));
 export const onDesktopTaskReminderOpen = (listener: (taskId: string) => void): Promise<() => void> =>
-  tauriGlobal()?.event?.listen?.<{ taskId: string }>('dailyos://task-reminder-open', ({ payload }) => listener(payload.taskId))
-  ?? Promise.resolve(() => undefined);
+  listen<{ taskId: string }>('dailyos://task-reminder-open', ({ payload }) => listener(payload.taskId));
 
 /** Payload shared between the main window and the self-drawn desktop reminder card window. */
 export interface ReminderCardPayload {
@@ -125,12 +121,10 @@ export const reminderCardAction = (cardId: string, taskId: string, action: Remin
   invoke<void>('reminder_card_action', { cardId, taskId, action });
 
 export const onReminderCardUpsert = (listener: (card: ReminderCardPayload) => void): Promise<() => void> =>
-  tauriGlobal()?.event?.listen?.<ReminderCardPayload>('dailyos://reminder-card', ({ payload }) => listener(payload))
-  ?? Promise.resolve(() => undefined);
+  listen<ReminderCardPayload>('dailyos://reminder-card', ({ payload }) => listener(payload));
 
 export const onReminderCardDismiss = (listener: (dismiss: { id: string }) => void): Promise<() => void> =>
-  tauriGlobal()?.event?.listen?.<{ id: string }>('dailyos://reminder-card-dismiss', ({ payload }) => listener(payload))
-  ?? Promise.resolve(() => undefined);
+  listen<{ id: string }>('dailyos://reminder-card-dismiss', ({ payload }) => listener(payload));
 
 /** Uses the OS-backed Windows toast plugin. Web and Android runtimes remain untouched. */
 export async function sendNativeToast(title: string, body: string): Promise<boolean> {
@@ -145,9 +139,6 @@ export async function sendNativeToast(title: string, body: string): Promise<bool
 
 export const sleepArchiveEvent = 'dailyos:sleep-archive';
 
-export async function installTauriMainListeners(): Promise<() => void> {
-  const listen = tauriGlobal()?.event?.listen;
-  if (!listen) return () => undefined;
-
+export function installTauriMainListeners(): Promise<() => void> {
   return listen('dailyos://toggle-sleep', () => window.dispatchEvent(new Event(sleepArchiveEvent)));
 }

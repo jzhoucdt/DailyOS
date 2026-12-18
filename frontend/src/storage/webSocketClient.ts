@@ -1,5 +1,4 @@
 import { apiClient, type ApiClient } from '../lib/apiClient';
-import { isDemoMode } from '../demo/demoMode';
 
 export interface SyncSocketEvent {
   type: 'sync_available' | 'focus_state_changed' | 'preferences_updated';
@@ -12,6 +11,7 @@ interface WebSocketClientOptions {
   onEvent: (event: SyncSocketEvent) => void;
   onReconnect?: () => void;
   onConnectionChange?: (connected: boolean) => void;
+  onRevoked?: (code: number) => void;
 }
 
 export class WebSocketClient {
@@ -28,7 +28,7 @@ export class WebSocketClient {
   }
 
   start(): void {
-    if (isDemoMode() || this.running || typeof WebSocket === 'undefined') return;
+    if (this.running || typeof WebSocket === 'undefined') return;
     this.running = true;
     this.connect();
   }
@@ -90,12 +90,17 @@ export class WebSocketClient {
         this.options.onEvent(event as SyncSocketEvent);
       }
     });
-    socket.addEventListener('close', () => {
+    socket.addEventListener('close', (event) => {
       if (this.socket !== socket) return;
       clearInterval(this.heartbeat);
       this.heartbeat = undefined;
       this.socket = undefined;
       this.options.onConnectionChange?.(false);
+      if ([4001, 4401, 4403].includes(event.code)) {
+        this.running = false;
+        this.options.onRevoked?.(event.code);
+        return;
+      }
       if (Date.now() - startedAt >= 30_000) this.attempts = 0;
       this.reconnect();
     });

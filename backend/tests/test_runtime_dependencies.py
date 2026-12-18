@@ -14,6 +14,8 @@ PYPROJECT = ROOT / "pyproject.toml"
 IMPORT_DIST_ALIASES = {
     "jwt": "pyjwt",
     "chinese-calendar": "chinesecalendar",
+    "pil": "pillow",
+    "pillow-avif": "pillow-avif-plugin",
 }
 
 

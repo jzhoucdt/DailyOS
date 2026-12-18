@@ -2,6 +2,7 @@ import { t } from '../i18n';
 import { demoFetch, demoTokens } from '../demo/demoApi';
 import { isDemoMode } from '../demo/demoMode';
 import { getNativeSession, isAndroidCapacitor } from '../native/androidBridge';
+import { isTauri } from '../native/tauriBridge';
 import { abortable, withRequestTimeout } from './requestTimeout';
 
 export interface AuthTokens {
@@ -124,6 +125,7 @@ export class ApiClient {
   private readonly fetcher: typeof globalThis.fetch;
   private session: Session | null = null;
   private readonly sessionListeners = new Set<(authenticated: boolean) => void>();
+  private readonly revocationListeners = new Set<(reason: string) => void>();
 
   constructor(options: ApiClientOptions = {}) {
     this.defaultBaseUrl = (options.baseUrl ?? import.meta.env?.VITE_API_BASE_URL ??
@@ -150,7 +152,7 @@ export class ApiClient {
   }
 
   isNative(): boolean {
-    return isAndroidCapacitor() || Boolean((globalThis as { __TAURI__?: unknown }).__TAURI__);
+    return isAndroidCapacitor() || isTauri();
   }
 
   getConfiguredBaseUrl(): string {
@@ -203,6 +205,17 @@ export class ApiClient {
     this.sessionListeners.add(listener);
     listener(this.session !== null);
     return () => { this.sessionListeners.delete(listener); };
+  }
+
+  subscribeRevocation(listener: (reason: string) => void): () => void {
+    this.revocationListeners.add(listener);
+    return () => { this.revocationListeners.delete(listener); };
+  }
+
+  revokeLocally(reason: string): void {
+    if (!this.session) return;
+    this.setTokens(null);
+    for (const listener of this.revocationListeners) listener(reason);
   }
 
   getAccessToken(): string | undefined {
@@ -266,7 +279,13 @@ export class ApiClient {
 
       signal.throwIfAborted();
       if (session && this.session !== session) throw new DOMException('The active session changed', 'AbortError');
-      if (!response.ok) throw new ApiError(response.status, await readBody(response));
+      if (!response.ok) {
+        const body = await readBody(response);
+        if (isExplicitRevocation(response.status, body) && session && this.session === session) {
+          this.revokeLocally(response.status === 401 ? 'unauthorized' : 'account-suspended');
+        }
+        throw new ApiError(response.status, body);
+      }
       const result = await decode(response);
       if (session && this.session !== session) throw new DOMException('The active session changed', 'AbortError');
       return result;
@@ -320,7 +339,7 @@ export class ApiClient {
       }
     } catch (error) {
       if (this.session === session && error instanceof ApiError && (error.status === 401 || error.status === 403)) {
-        this.setTokens(null);
+        this.revokeLocally(error.status === 401 ? 'unauthorized' : 'account-suspended');
       }
       throw error;
     }
@@ -359,3 +378,19 @@ export class ApiClient {
 export const apiClient = new ApiClient(isDemoMode()
   ? { baseUrl: '', fetch: demoFetch, tokens: demoTokens }
   : { persistSession: true });
+
+function isExplicitRevocation(status: number, body: unknown): boolean {
+  if (status === 401) return true;
+  if (status !== 403) return false;
+  const values: unknown[] = [body];
+  const strings: string[] = [];
+  while (values.length) {
+    const value = values.pop();
+    if (typeof value === 'string') strings.push(value.toLowerCase());
+    else if (value && typeof value === 'object') {
+      const fields = value as Record<string, unknown>;
+      values.push(fields.code, fields.error_code, fields.detail, fields.message);
+    }
+  }
+  return strings.some((text) => text.includes('suspend') || text.includes('bann') || text.includes('disabled'));
+}

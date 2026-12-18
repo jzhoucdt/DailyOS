@@ -65,6 +65,7 @@ async def test_all_models_create_in_sqlite() -> None:
         "habit_checkins",
         "habits",
         "invite_codes",
+        "mcp_oauth_authorization_codes",
         "mcp_oauth_grants",
         "mcp_tokens",
         "processed_mutations",

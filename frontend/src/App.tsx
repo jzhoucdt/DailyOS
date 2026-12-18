@@ -19,6 +19,7 @@ import { TaskDetailDrawer } from './components/TaskDetailDrawer';
 import { TaskWorkspaceLayout, useTaskWorkspaceViewport } from './components/TaskWorkspaceLayout';
 import { TasksView } from './components/TasksView';
 import { AuthView } from './features/auth/AuthView';
+import { hasRevocationNotice, subscribeRevocationNotice } from './sessionLifecycle';
 import { OidcCallbackFeedback } from './features/auth/OidcCallbackFeedback';
 import { useOidcCallback } from './features/auth/useOidcCallback';
 import { isDemoMode } from './demo/demoMode';
@@ -1007,6 +1008,7 @@ export default function App({ inDemoShell = false }: { inDemoShell?: boolean }) 
   const authenticated = useSyncExternalStore(subscribeSession, getAuthenticated, () => '');
   const userId = useUserId();
   const oidc = useOidcCallback();
+  const revoked = useSyncExternalStore(subscribeRevocationNotice, hasRevocationNotice, () => false);
   useEffect(() => startNativeWorkspace(userId), [authenticated, userId]);
   const content = authenticated ? <>
     <Workspace key={authenticated} inDemoShell={inDemoShell} />
@@ -1014,7 +1016,11 @@ export default function App({ inDemoShell = false }: { inDemoShell?: boolean }) 
       <OidcCallbackFeedback error={oidc.error} />
     </div>}
   </> : <AuthView oidcError={oidc.error} oidcPending={oidc.pending} />;
-  return inDemoShell ? content : <ThemeProvider>{content}</ThemeProvider>;
+  const appContent = <>
+    {content}
+    {revoked && <div role="alert" className="fixed inset-x-4 top-4 z-[100] mx-auto max-w-xl rounded-xl border border-[color:var(--priority-high)] bg-[color:var(--surface)] px-4 py-3 text-sm text-[color:var(--priority-high)] shadow-lg">{t('auth.sessionRevoked')}</div>}
+  </>;
+  return inDemoShell ? appContent : <ThemeProvider>{appContent}</ThemeProvider>;
 }
 
 let sessionUpdateChecked = false;

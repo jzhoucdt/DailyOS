@@ -1,4 +1,5 @@
 import './nativeFetch';
+import './nativeEvents';
 
 await import('../src/main');
 

@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
-from app.api.v1.preferences import profile_payload
+from app.api.v1.preferences import profile_payload, resolve_avatar_url
 from app.db.models import SyncChangelog, SyncEntity, Tag, User
 from app.db.session import get_session
 from app.services.sync_engine import (
@@ -156,12 +156,14 @@ async def pull_changes(
 
 @router.get("/snapshot")
 async def get_snapshot(
+    request: Request,
     user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)
 ):
     latest_seq = await session.scalar(
         select(func.max(SyncChangelog.seq)).where(SyncChangelog.user_id == user.id)
     )
-    entities = {"user_profile": [profile_payload(user)]}
+    avatar_url = await resolve_avatar_url(session, user, getattr(request.app.state, "settings", None))
+    entities = {"user_profile": [profile_payload(user, avatar_url)]}
     for name, model in ENTITY_MODELS.items():
         if name.endswith("s"):
             continue

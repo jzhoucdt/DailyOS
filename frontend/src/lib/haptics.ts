@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { demoLocalKey } from '../demo/demoMode';
+import { isTauri } from '../native/tauriBridge';
 export type HapticKind = 'lift' | 'tick' | 'drop' | 'success' | 'cancel';
 type Plugin = {
   fireHaptic?: (options: { kind: HapticKind }) => Promise<unknown>;
@@ -13,8 +13,8 @@ type CapacitorRuntime = {
   registerPlugin?: <T>(name: string) => T;
   isPluginAvailable?: (name: string) => boolean;
 };
-type RuntimeWindow = Window & { Capacitor?: CapacitorRuntime; __TAURI__?: unknown; __TAURI_INTERNALS__?: unknown; isTauri?: boolean };
-const key = demoLocalKey('dailyos:haptics-enabled'), eventName = 'dailyos:haptics-pref';
+type RuntimeWindow = Window & { Capacitor?: CapacitorRuntime };
+const key = 'dailyos:haptics-enabled', eventName = 'dailyos:haptics-pref';
 const patterns: Record<HapticKind, number | number[]> = { lift: 12, tick: 4, drop: 8, success: [10,40,14], cancel: [6,30,6] };
 let enabledFallback = true, last = -Infinity, pending: HapticKind | undefined, timer: ReturnType<typeof setTimeout> | undefined;
 function enabled() { try { const v = localStorage.getItem(key); return v === null ? enabledFallback : v !== 'false'; } catch { return enabledFallback; } }
@@ -57,9 +57,8 @@ async function emit(runtime: RuntimeWindow, kind: HapticKind) {
   web(runtime, kind);
 }
 export const haptics = { fire(kind: HapticKind) {
-  if (typeof window === 'undefined' || !enabled()) return;
+  if (typeof window === 'undefined' || !enabled() || isTauri()) return;
   const runtime = window as RuntimeWindow;
-  if (runtime.__TAURI__ || runtime.__TAURI_INTERNALS__ || runtime.isTauri) return;
   const wait = 30 - (performance.now() - last);
   if (wait <= 0 && timer === undefined) { void emit(runtime, kind); return; }
   if (kind !== 'tick' || !pending) pending = kind;

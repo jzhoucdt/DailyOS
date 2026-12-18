@@ -28,5 +28,5 @@ describe('haptics', () => {
    expect(impact).toHaveBeenCalledExactlyOnceWith({ style: 'LIGHT' });
    expect(vibrate).not.toHaveBeenCalled();
  });
- it('falls back when native haptics reject and no-ops on Tauri',async () => { const impact=vi.fn().mockRejectedValue(new Error('offline')); vi.stubGlobal('Capacitor',{getPlatform:()=> 'android',Plugins:{Haptics:{impact}}}); const {haptics}=await import('./haptics'); haptics.fire('lift'); await Promise.resolve(); expect(vibrate).toHaveBeenCalledWith(12); vi.stubGlobal('__TAURI_INTERNALS__',{}); haptics.fire('drop'); expect(vibrate).toHaveBeenCalledTimes(1); });
+ it('falls back when native haptics reject and no-ops on Tauri',async () => { const impact=vi.fn().mockRejectedValue(new Error('offline')); vi.stubGlobal('Capacitor',{getPlatform:()=> 'android',Plugins:{Haptics:{impact}}}); const {haptics}=await import('./haptics'); haptics.fire('lift'); await Promise.resolve(); expect(vibrate).toHaveBeenCalledWith(12); vi.stubGlobal('__TAURI_INTERNALS__',{invoke:vi.fn()}); haptics.fire('drop'); vi.runAllTimers(); expect(vibrate).toHaveBeenCalledTimes(1); });
 });

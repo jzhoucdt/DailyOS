@@ -75,6 +75,27 @@ class Settings(DatabaseSettings, CorsSettings):
     aliyun_captcha_access_key_secret: SecretStr = SecretStr("")
 
     files_root: Path = Path("./files")
+    release_download_hosts: list[str] = [
+        "github.com",
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com",
+    ]
+    avatar_oss_bucket: str = ""
+    avatar_oss_endpoint: str = ""
+    avatar_oss_prefix: str = "avatars"
+    avatar_cdn_base_url: str = ""
+    avatar_oss_access_key_id: str = ""
+    avatar_oss_access_key_secret: SecretStr = SecretStr("")
+
+    @property
+    def avatar_oss_enabled(self) -> bool:
+        return all((
+            self.avatar_oss_bucket.strip(),
+            self.avatar_oss_endpoint.strip(),
+            self.avatar_cdn_base_url.strip(),
+            self.avatar_oss_access_key_id.strip(),
+            self.avatar_oss_access_key_secret.get_secret_value().strip(),
+        ))
 
     @field_validator("signup_mode", mode="before")
     @classmethod

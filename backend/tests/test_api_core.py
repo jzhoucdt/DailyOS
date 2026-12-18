@@ -296,7 +296,7 @@ def test_focus_profile_smart_filter_and_release_routes(tmp_path):
 
         release = client.post(
             "/api/v1/releases",
-            json={"platform": "windows", "version_name": "1.0.0", "version_code": 1, "changelog": "Initial", "download_url": "https://example.test/dailyos.exe", "sha256": "a" * 64, "signature": "test-signature"},
+            json={"platform": "windows", "version_name": "1.0.0", "version_code": 1, "changelog": "Initial", "download_url": "https://github.com/jzhoucdt/DailyOS/releases/download/v1.0.0/DailyOS.exe", "sha256": "a" * 64, "signature": "test-signature"},
             headers=headers,
         )
         assert release.status_code == 201, release.text

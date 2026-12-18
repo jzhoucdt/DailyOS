@@ -1,7 +1,7 @@
 import { useI18n } from '../../../i18n';
 import { Check, Copy } from 'lucide-react';
 import { useState } from 'react';
-import { APP_VERSION, checkLatestRelease, compareSemver, detectUpdatePlatform, downloadAndInstallUpdate, type ReleaseInfo } from '../../../lib/appUpdater';
+import { APP_VERSION, checkLatestRelease, compareSemver, detectUpdatePlatform, openDownloadUrl, openUpdateDownload, type ReleaseInfo } from '../../../lib/appUpdater';
 import { useVersionCheck } from '../../../lib/useVersionCheck';
 import { describeServer, describeVersion } from '../../../lib/versionMessages';
 import { copyText } from '../../../lib/versionStatus';
@@ -16,10 +16,11 @@ export function AboutSection({ notify, onUpdateFound }: { notify: SettingsResult
   const [release, setRelease] = useState<ReleaseInfo | null>(null);
   const [upToDate, setUpToDate] = useState(false);
   const [offline, setOffline] = useState(false);
-  const [installing, setInstalling] = useState(false);
+  const [opening, setOpening] = useState(false);
   const [copied, setCopied] = useState(false);
-  const versions = useVersionCheck(true);
-  const notice = describeVersion(versions.result);
+  const versions = useVersionCheck(true, true);
+  const described = describeVersion(versions.result);
+  const notice = described?.state === 'client-ahead' ? described : null;
   const serverLabel = describeServer(versions.result);
 
   async function check() {
@@ -40,19 +41,19 @@ export function AboutSection({ notify, onUpdateFound }: { notify: SettingsResult
       } else {
         setRelease(null);
         if (next.state !== 'server-upgrade') onUpdateFound?.(null);
-        setUpToDate(next.state === 'up-to-date' && !next.offline);
+        setUpToDate(true);
       }
     } catch (error) { notify(t('settings.about.checkError', { message: messageFor(error) })); }
     finally { setChecking(false); }
   }
-  async function install() {
+  async function openUpdate() {
     if (!release) return;
-    setInstalling(true);
+    setOpening(true);
     try {
-      const result = await downloadAndInstallUpdate(release);
-      notify(result.message ?? (result.ok ? t('settings.about.downloadStarted') : t('settings.about.downloadFailed')));
+      const { message } = await openUpdateDownload(release);
+      notify(message);
     } catch (error) { notify(t('settings.about.downloadError', { message: messageFor(error) })); }
-    finally { setInstalling(false); }
+    finally { setOpening(false); }
   }
   async function copyCommand() {
     if (!notice?.copyCommand || !(await copyText(notice.copyCommand))) return;
@@ -73,14 +74,16 @@ export function AboutSection({ notify, onUpdateFound }: { notify: SettingsResult
         <p className={`${caption} text-[color:var(--text-primary)]`}>{notice.message}</p>
         <div className='flex flex-wrap gap-2'>
           {notice.copyCommand && <button type='button' className={quietButton} onClick={() => void copyCommand()}>{copied ? <Check className='w-3.5 h-3.5' /> : <Copy className='w-3.5 h-3.5' />}{copied ? t('settings.about.copied') : t('settings.about.copyCommand')}</button>}
-          {notice.linkUrl && <a className={quietButton} href={notice.linkUrl} target='_blank' rel='noopener noreferrer'>{notice.linkLabel}</a>}
+          {notice.linkUrl && <button type='button' className={quietButton} onClick={async () => {
+            if (notice.linkUrl && !(await openDownloadUrl(notice.linkUrl))) notify(t('settings.updater.linkFailed'));
+          }}>{notice.linkLabel}</button>}
         </div>
       </div>}
       {release && <div className={subsection}>
         <div className={heading}>{t('settings.about.updateFound', { version: release.version.replace(/^v/i, '') })}</div>
         {release.notes && <p className={`${caption} whitespace-pre-line`}>{release.notes}</p>}
         <div className='flex flex-wrap gap-2'>
-          <button type='button' className={primaryButton} disabled={installing} onClick={() => void install()}>{installing ? t('settings.about.installing') : t('settings.about.install')}</button>
+          <button type='button' className={primaryButton} disabled={opening} onClick={() => void openUpdate()}>{opening ? t('settings.updater.opening') : t('app.update.download')}</button>
           <button type='button' className={quietButton} onClick={() => { setRelease(null); onUpdateFound?.(null); }}>{t('settings.about.later')}</button>
         </div>
       </div>}

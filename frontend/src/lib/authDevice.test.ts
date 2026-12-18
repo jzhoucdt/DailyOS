@@ -16,7 +16,7 @@ describe('getAuthDevice', () => {
     ['Macintosh; Intel Mac OS X 10_15_7', 'macOS', 'macos'],
     ['X11; Linux x86_64', 'Linux', 'linux'],
   ])('labels the Tauri desktop build with %s', (agent, os, platform) => {
-    vi.stubGlobal('isTauri', true);
+    vi.stubGlobal('__TAURI_INTERNALS__', { invoke: vi.fn() });
     vi.stubGlobal('navigator', { userAgent: agent });
     expect(getAuthDevice()).toEqual({ device_name: `DailyOS Desktop (${os})`, platform });
   });

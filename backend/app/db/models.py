@@ -23,6 +23,7 @@ from sqlalchemy import (
     text,
     true,
 )
+from sqlalchemy.schema import conv
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -269,6 +270,14 @@ class McpOAuthGrant(UserOwned, Base):
     created_at: Mapped[CreatedAt]
 
 
+class McpOAuthAuthorizationCode(Base):
+    __tablename__ = "mcp_oauth_authorization_codes"
+
+    code_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    expires_at: Mapped[datetime]
+    consumed_at: Mapped[datetime | None]
+
+
 class Project(SyncEntity, Base):
     __tablename__ = "projects"
     __table_args__ = (
@@ -376,6 +385,7 @@ class Attachment(SyncEntity, Base):
     __table_args__ = (
         UniqueConstraint("user_id", "id"),
         ForeignKeyConstraint(("user_id", "task_id"), ("tasks.user_id", "tasks.id")),
+        CheckConstraint("size_bytes >= 0", name=conv("ck_attachments_size_bytes_non_negative")),
         Index("ix_attachments_user_id_task_id", "user_id", "task_id"),
     )
 

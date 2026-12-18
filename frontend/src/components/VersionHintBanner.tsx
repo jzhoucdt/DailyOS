@@ -15,6 +15,7 @@ export function VersionHintBanner({ only, serverOnly = false, bottomClass = 'bot
   const { result } = useVersionCheck(true, serverOnly);
   const [hidden, setHidden] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [failedLink, setFailedLink] = useState<string | null>(null);
   const notice = describeVersion(result);
   if (!notice || (only && !only.includes(notice.state)) || hidden === notice.id || isHintDismissed(notice.id)) return null;
 
@@ -23,6 +24,9 @@ export function VersionHintBanner({ only, serverOnly = false, bottomClass = 'bot
     if (!notice.copyCommand || !(await copyText(notice.copyCommand))) return;
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1800);
+  };
+  const openLink = async () => {
+    if (notice.linkUrl) setFailedLink(await openDownloadUrl(notice.linkUrl) ? null : notice.id);
   };
   const action = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[color:var(--border-hairline)] text-xs font-medium text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)] active:scale-[0.97] transition-all';
 
@@ -34,8 +38,9 @@ export function VersionHintBanner({ only, serverOnly = false, bottomClass = 'bot
       </div>
       {(notice.copyCommand || notice.linkUrl) && <div className="mt-2.5 flex flex-wrap items-center gap-2">
         {notice.copyCommand && <button type="button" className={action} onClick={() => void copy()}>{copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}{copied ? t('views.version.copied') : t('views.version.copyUpgrade')}</button>}
-        {notice.linkUrl && <button type="button" className={action} onClick={() => openDownloadUrl(notice.linkUrl!)}>{notice.linkLabel}</button>}
+        {notice.linkUrl && <button type="button" className={action} onClick={() => void openLink()}>{notice.linkLabel}</button>}
       </div>}
+      {failedLink === notice.id && <p className="mt-2 text-xs text-[color:var(--text-secondary)]">{t('settings.updater.linkFailed')}</p>}
     </div>
   );
 }

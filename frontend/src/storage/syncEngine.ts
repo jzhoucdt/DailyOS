@@ -123,6 +123,9 @@ export class SyncEngine {
     this.socket = new WebSocketClient({
       api: this.api, onEvent: this.handleEvent,
       onConnectionChange: this.handleConnectionChange,
+      onRevoked: () => {
+        void import('../sessionLifecycle').then(({ forceSessionRevocation }) => forceSessionRevocation());
+      },
     });
   }
 

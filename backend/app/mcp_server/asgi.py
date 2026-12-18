@@ -50,10 +50,7 @@ class PatAuthMiddleware:
                     principal = await authenticate_token(session, authorization, client_ip)
             elif scheme.lower() == "bearer" and credential:
                 host = headers.get(b"host", b"").decode("latin-1").strip()
-                proto = headers.get(b"x-forwarded-proto", b"").decode("latin-1").split(",", 1)[0].strip()
-                if not proto:
-                    proto = "https"
-                origin = f"{proto}://{host}" if host else MCP_ORIGIN
+                origin = f"{scope['scheme']}://{host}" if host else MCP_ORIGIN
                 claims = jwt.decode(
                     credential,
                     self.settings.jwt_secret.get_secret_value(),
@@ -78,10 +75,7 @@ class PatAuthMiddleware:
             return
         except (AuthenticationError, jwt.PyJWTError, KeyError, ValueError, TypeError):
             host = headers.get(b"host", b"").decode("latin-1").strip()
-            proto = headers.get(b"x-forwarded-proto", b"").decode("latin-1").split(",", 1)[0].strip()
-            if not proto:
-                proto = "https"
-            origin = f"{proto}://{host}" if host else MCP_ORIGIN
+            origin = f"{scope['scheme']}://{host}" if host else MCP_ORIGIN
             body = b'{"detail":"Invalid or missing MCP personal access token"}'
             await send({
                 "type": "http.response.start",

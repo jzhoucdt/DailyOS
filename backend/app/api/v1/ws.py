@@ -23,19 +23,25 @@ async def websocket_endpoint(websocket: WebSocket, token: str):
     except Exception:
         await websocket.close(code=4401)
         return
-    async with websocket.app.state.session_factory() as db:
-        is_active = await db.scalar(
-            select(User.is_active).join(DeviceSession, DeviceSession.user_id == User.id).where(
-                DeviceSession.id == session_id,
-                DeviceSession.user_id == user_id,
-                DeviceSession.revoked_at.is_(None),
-                DeviceSession.expires_at > datetime.now(timezone.utc),
+    async def authorization_close_code() -> int | None:
+        async with websocket.app.state.session_factory() as db:
+            device = await db.scalar(
+                select(DeviceSession.id).where(
+                    DeviceSession.id == session_id,
+                    DeviceSession.user_id == user_id,
+                    DeviceSession.revoked_at.is_(None),
+                    DeviceSession.expires_at > datetime.now(timezone.utc),
+                )
             )
-        )
-        if is_active is not True:
-            await websocket.close(code=4403 if is_active is False else 4401)
-            return
-    await hub.connect(user_id, websocket)
+            if device is None:
+                return 4401
+            user = await db.get(User, user_id)
+            if user is None or user.is_active is not True:
+                return 4403
+            return None
+
+    if not await hub.connect(user_id, session_id, websocket, authorization_close_code):
+        return
     try:
         while True:
             text = await websocket.receive_text()
@@ -46,7 +52,9 @@ async def websocket_endpoint(websocket: WebSocket, token: str):
                 except (TypeError, ValueError):
                     message = None
                 is_ping = isinstance(message, dict) and message.get("type") == "ping"
-            if is_ping:
+            if is_ping and websocket.application_state.value == "connected":
                 await websocket.send_text("pong")
     except WebSocketDisconnect:
+        pass
+    finally:
         await hub.disconnect(user_id, websocket)

@@ -110,4 +110,19 @@ describe('ApiClient request lifecycle', () => {
     expect(new Headers(init?.headers).get('Authorization')).toBe(`Bearer ${accessToken}`);
     expect(client.getAccessToken()).toBe(accessToken);
   });
+
+  it('clears local credentials and notifies listeners after account revocation', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      Response.json({ detail: 'Account is disabled' }, { status: 403 }),
+    );
+    const client = new ApiClient({ baseUrl, fetch, tokens, persistSession: true });
+    const revoked = vi.fn();
+    client.subscribeRevocation(revoked);
+
+    await expect(client.request('/api/v1/me')).rejects.toMatchObject({ status: 403 });
+
+    expect(client.getAccessToken()).toBeUndefined();
+    expect(localStorage.getItem('dailyos-api-session')).toBeNull();
+    expect(revoked).toHaveBeenCalledExactlyOnceWith('account-suspended');
+  });
 });

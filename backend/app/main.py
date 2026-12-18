@@ -15,6 +15,7 @@ from app.api.v1.calendar_sync import router as calendar_sync_router
 from app.api.v1.files import avatar_router, router as files_router
 from app.api.v1.focus import router as focus_router
 from app.api.v1.habits import router as habits_router
+from app.api.v1.import_ticktick import router as import_ticktick_router
 from app.api.v1.mcp_oauth import router as mcp_oauth_router
 from app.api.v1.oidc import router as oidc_router
 from app.api.v1.preferences import router as preferences_router
@@ -27,6 +28,7 @@ from app.api.v1.ws import router as ws_router
 from app.core.config import CorsSettings, Settings
 from app.db.session import create_db_engine
 from app.mcp_server.asgi import create_mcp_asgi_app
+from app.services.password_login import PasswordLoginLimiter
 from app.ws.hub import hub
 
 api_v1_router = APIRouter(prefix="/api/v1")
@@ -55,6 +57,7 @@ for router in (
     tasks_router,
     focus_router,
     habits_router,
+    import_ticktick_router,
     preferences_router,
     releases_router,
     sync_router,
@@ -80,6 +83,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.settings = settings if settings is not None else Settings()
+        application.state.password_login_limiter = PasswordLoginLimiter()
         engine = create_db_engine(application.state.settings.database_url)
         try:
             application.state.session_factory = async_sessionmaker(

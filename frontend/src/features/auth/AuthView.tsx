@@ -5,7 +5,7 @@ import { ApiError } from '../../lib/apiClient';
 import { getAuthDevice, getClientId } from '../../lib/authDevice';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { apiClient } from '../../runtime';
-import { useAliyunCaptcha, type AliyunConfig } from './useAliyunCaptcha';
+import { useAliyunCaptcha } from './useAliyunCaptcha';
 import { Turnstile } from './Turnstile';
 import { AnnouncementBanner } from '../../components/AnnouncementBanner';
 import type { Announcement } from '../../lib/announcements';
@@ -29,7 +29,7 @@ function readInviteParam(): string {
   try { return new URLSearchParams(window.location.search).get('invite')?.trim() ?? ''; } catch { return ''; }
 }
 
-interface AuthConfig extends AliyunConfig {
+interface AuthConfig {
   auth_mode: 'password' | 'sms';
   allow_signup: boolean;
   signup_mode?: 'closed' | 'invite' | 'open';
@@ -117,7 +117,7 @@ export function AuthView({ oidcError, oidcPending = false }: { oidcError?: Messa
   const signupAllowed = signupMode !== 'closed';
   const inviteRequired = signupMode === 'invite';
   const captchaAction = !setup && (sms || signup);
-  const aliyun = useAliyunCaptcha(captchaAction && config?.provider === 'aliyun' ? config : undefined, async (token) => {
+  const aliyun = useAliyunCaptcha(captchaAction && config?.provider === 'aliyun', async (token) => {
     const ok = await authenticate(sms ? 'send' : 'signup', token);
     return { captchaResult: ok, bizResult: ok };
   });

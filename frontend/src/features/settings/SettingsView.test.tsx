@@ -17,6 +17,11 @@ const mocks = vi.hoisted(() => ({
   appearance: { theme: 'system', applyAppearancePreferences: () => undefined },
 }));
 
+vi.mock('../../sessionLifecycle', () => ({
+  completeLogout: vi.fn(),
+  flushPendingOutbox: vi.fn(),
+  getPendingOutboxCount: async () => 0,
+}));
 vi.mock('../../runtime', () => ({
   apiClient: { request: mocks.request, requestBlob: mocks.requestBlob, revokeSession: mocks.revokeSession, getSessionId: () => undefined, resolveUrl: (path: string) => new URL(path, 'http://localhost') },
   describeError: (error: unknown) => (error instanceof Error ? error.message : String(error)),
@@ -357,15 +362,14 @@ describe('SettingsView', () => {
   });
 
   describe('detail open and back (T3)', () => {
-    it('requires confirmation before revoking the current profile session', async () => {
+    it('offers an explicit local-data choice before signing out', async () => {
+      const { completeLogout } = await import('../../sessionLifecycle');
       await mount();
       await click(button('退出登录'));
-      expect(mocks.revokeSession).not.toHaveBeenCalled();
-      await click(button('取消'));
-      expect(button('确认退出')).toBeUndefined();
-      await click(button('退出登录'));
-      await click(button('确认退出'));
-      expect(mocks.revokeSession).toHaveBeenCalledExactlyOnceWith();
+      expect(completeLogout).not.toHaveBeenCalled();
+      expect(button('退出并保留本地数据')).toBeTruthy();
+      await click(button('退出并保留本地数据'));
+      expect(completeLogout).toHaveBeenCalledExactlyOnceWith({ clearCache: false });
     });
 
     it('narrow: opens a second level and returns to the list', async () => {

@@ -1,7 +1,7 @@
 import { t } from '../i18n';
 import { isDemoMode } from '../demo/demoMode';
 import { isAndroidCapacitor } from '../native/androidBridge';
-import { downloadAndRunInstaller, isTauri } from '../native/tauriBridge';
+import { isTauri, openTrustedReleaseUrl } from '../native/tauriBridge';
 
 export const APP_VERSION = '0.2.6';
 
@@ -18,6 +18,34 @@ export interface ReleaseInfo {
 }
 
 const dismissedKey = 'dailyos-update-dismissed';
+
+// Keep in sync with validate_trusted_release_url in the desktop shell.
+const trustedReleasePaths: ReadonlyMap<string, readonly string[]> = new Map([
+  ['github.com', ['/jzhoucdt/dailyos/releases']],
+  ['objects.githubusercontent.com', []],
+  ['release-assets.githubusercontent.com', []],
+]);
+
+function parseTrustedReleaseUrl(value: string): URL | null {
+  const authority = /^https:\/\/([^/?#]+)/i.exec(value)?.[1]?.toLowerCase();
+  if (!authority || /[\s\x00-\x1f\x7f\\#]/.test(value)) return null;
+
+  try {
+    const url = new URL(value);
+    if (authority !== url.hostname && authority !== `${url.hostname}:443`) return null;
+    if (url.port || url.hash || (url.hostname === 'github.com' && url.search) || /%(?:2f|5c)/i.test(url.pathname)) return null;
+
+    const gitHost = url.hostname === 'github.com';
+    const path = gitHost ? url.pathname.toLowerCase() : url.pathname;
+    const allowedPaths = trustedReleasePaths.get(url.hostname);
+    const allowed = allowedPaths !== undefined && (allowedPaths.length === 0
+      ? path.startsWith('/')
+      : allowedPaths.some((prefix) => path === prefix || path.startsWith(`${prefix}/`)));
+    return allowed ? url : null;
+  } catch {
+    return null;
+  }
+}
 
 /** 'windows' inside the Tauri desktop shell, 'android' inside Capacitor, null in a plain browser. */
 export function detectUpdatePlatform(): UpdatePlatform | null {
@@ -91,33 +119,30 @@ export function dismissUpdate(version: string): void {
   try { globalThis.localStorage?.setItem(dismissedKey, version); } catch { /* shown again next session */ }
 }
 
-/** Opens the download link; only http(s) URLs are allowed. */
-export function openDownloadUrl(url: string): void {
+/** Opens a trusted release page or asset in the user's browser. */
+export async function openDownloadUrl(url: string): Promise<boolean> {
+  const target = parseTrustedReleaseUrl(url);
+  if (!target) return false;
+
   try {
-    const target = new URL(url, globalThis.location?.origin);
-    if (target.protocol !== 'https:' && target.protocol !== 'http:') return;
-    globalThis.open?.(target.href, '_blank', 'noopener,noreferrer');
-  } catch { /* invalid URL: ignore */ }
+    if (isTauri()) {
+      await openTrustedReleaseUrl(target.href);
+    } else {
+      if (typeof globalThis.open !== 'function') return false;
+      globalThis.open(target.href, '_blank', 'noopener,noreferrer');
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-/**
- * Windows (Tauri): ask the native shell to download and launch the installer; falls back to a plain browser download
- * when the command is unavailable or fails. Android / Web: open the direct download link.
- */
-export async function downloadAndInstallUpdate(release: ReleaseInfo): Promise<{ ok: boolean; message?: string }> {
-  let desktop = false;
-  try { desktop = isTauri(); } catch { /* treat as web */ }
-  if (desktop) {
-    try {
-      const filename = new URL(release.download_url).pathname.split('/').pop() || 'DailyOS-setup.exe';
-      const installedPath = await downloadAndRunInstaller(release.download_url, filename);
-      if (installedPath) return { ok: true, message: t('settings.updater.installerStarted') };
-    } catch { /* command missing or failed: fall back to the browser download below */ }
-  }
-  try {
-    openDownloadUrl(release.download_url);
-    return { ok: true, message: t('settings.updater.linkOpened') };
-  } catch {
-    return { ok: false, message: t('settings.updater.linkFailed') };
-  }
+export async function openUpdateDownload(release: ReleaseInfo): Promise<{ ok: boolean; message: string }> {
+  const ok = await openDownloadUrl(release.download_url);
+  return { ok, message: t(ok ? 'settings.updater.linkOpened' : 'settings.updater.linkFailed') };
+}
+
+export async function downloadAndInstallUpdate(release: ReleaseInfo): Promise<{ ok: boolean; message: string }> {
+  const ok = await openDownloadUrl(release.download_url);
+  return { ok, message: t(ok ? 'settings.updater.linkOpened' : 'settings.updater.linkFailed') };
 }

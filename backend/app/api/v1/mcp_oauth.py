@@ -12,16 +12,20 @@ from uuid import UUID, uuid4
 import jwt
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import select, update
 
+from app.api.request_body import read_body_limited
 from app.core.security import verify_pat
-from app.db.models import McpOAuthGrant, User
+from app.db.models import McpOAuthAuthorizationCode, McpOAuthGrant, User
 from app.mcp_server import BRAND_ASSETS, MCP_ORIGIN, SERVER_NAME
 from app.services.accounts import authenticate_password
+from app.services.password_login import verify_login_password
 
 router = APIRouter(tags=["mcp-oauth"])
 ALGORITHM = "HS256"
 SCOPES = ["read", "write"]
+MAX_OAUTH_BODY_BYTES = 64 * 1024
+CLIENT_AUTH_METHODS = {"none", "client_secret_post", "client_secret_basic"}
 LOGO_PATH = "/mcp/icons/dailyos-192.png"
 ICON_MEDIA_TYPES = {
     "dailyos-192.png": "image/png",
@@ -41,23 +45,19 @@ def _secret(request: Request) -> str:
 
 def _origin(request: Request) -> str:
     host = request.headers.get("host", "").strip()
-    proto = request.headers.get("x-forwarded-proto", "").split(",", 1)[0].strip()
-    if not proto:
-        proto = "https"
-    return f"{proto}://{host}" if host else MCP_ORIGIN
+    return f"{request.url.scheme}://{host}" if host else MCP_ORIGIN
 
 
 def _valid_redirect_uri(uri: str) -> bool:
+    if "#" in uri or any(ord(character) <= 32 or ord(character) == 127 for character in uri):
+        return False
     try:
         parsed = urlsplit(uri)
+        if parsed.port == 0 or parsed.username is not None or parsed.password is not None:
+            return False
         if parsed.scheme == "https":
-            return bool(parsed.hostname) and not parsed.username and not parsed.password
-        return (
-            parsed.scheme == "http"
-            and parsed.hostname in {"localhost", "127.0.0.1"}
-            and not parsed.username
-            and not parsed.password
-        )
+            return bool(parsed.hostname)
+        return parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
     except ValueError:
         return False
 
@@ -67,7 +67,11 @@ def _decode_client_id(request: Request, client_id: str) -> dict | None:
         return None
     try:
         claims = jwt.decode(client_id[len("dos_cid_"):], _secret(request), algorithms=[ALGORITHM])
-        if claims.get("typ") != "mcp_oauth_client" or not isinstance(claims.get("redirect_uris"), list):
+        if (
+            claims.get("typ") != "mcp_oauth_client"
+            or not isinstance(claims.get("redirect_uris"), list)
+            or claims.get("token_endpoint_auth_method") not in CLIENT_AUTH_METHODS
+        ):
             return None
         return claims
     except jwt.PyJWTError:
@@ -101,9 +105,11 @@ main{{width:min(100%,420px);background:white;border:1px solid #e3e8ed;border-rad
 
 async def _read_payload(request: Request) -> dict[str, str]:
     content_type = request.headers.get("content-type", "").split(";", 1)[0].lower()
-    raw = await request.body()
+    raw = await read_body_limited(request, MAX_OAUTH_BODY_BYTES)
     if content_type == "application/json":
         value = json.loads(raw or b"{}")
+        if not isinstance(value, dict):
+            raise HTTPException(400, "Invalid OAuth request")
         return {str(k): str(v) for k, v in value.items() if v is not None}
     parsed = parse_qs(raw.decode("utf-8"), keep_blank_values=True)
     return {key: values[-1] for key, values in parsed.items()}
@@ -164,8 +170,10 @@ async def favicon() -> FileResponse:
 @router.post("/oauth/register", status_code=201)
 async def register_client(request: Request):
     try:
-        payload = await request.json()
+        payload = json.loads(await read_body_limited(request, MAX_OAUTH_BODY_BYTES))
     except (json.JSONDecodeError, UnicodeDecodeError):
+        return JSONResponse({"error": "invalid_client_metadata"}, status_code=400)
+    if not isinstance(payload, dict):
         return JSONResponse({"error": "invalid_client_metadata"}, status_code=400)
     redirect_uris = payload.get("redirect_uris")
     if not isinstance(redirect_uris, list) or not redirect_uris or not all(
@@ -173,7 +181,7 @@ async def register_client(request: Request):
     ):
         return JSONResponse({"error": "invalid_redirect_uri"}, status_code=400)
     auth_method = payload.get("token_endpoint_auth_method", "none")
-    if auth_method not in {"none", "client_secret_post", "client_secret_basic"}:
+    if not isinstance(auth_method, str) or auth_method not in CLIENT_AUTH_METHODS:
         return JSONResponse({"error": "invalid_client_metadata"}, status_code=400)
     now = datetime.now(UTC)
     claims = {
@@ -181,6 +189,7 @@ async def register_client(request: Request):
         "redirect_uris": redirect_uris,
         "client_name": payload.get("client_name", "MCP 客户端"),
         "token_endpoint_auth_method": auth_method,
+        "jti": str(uuid4()),
         "iat": now,
     }
     client_id = "dos_cid_" + jwt.encode(claims, _secret(request), algorithm=ALGORITHM)
@@ -211,9 +220,9 @@ async def authorize_get(request: Request):
     ):
         return HTMLResponse("无效的 OAuth 授权请求：PKCE (code_challenge / S256) 为必填", status_code=400)
     client_claims = _decode_client_id(request, params["client_id"])
-    if params["client_id"].startswith("dos_cid_") and client_claims is None:
+    if client_claims is None:
         return HTMLResponse("无效的 OAuth 客户端", status_code=400)
-    if client_claims is not None and redirect_uri not in client_claims["redirect_uris"]:
+    if redirect_uri not in client_claims["redirect_uris"]:
         return HTMLResponse("redirect_uri 未注册", status_code=400)
     if params.get("code_challenge_method") not in (None, "S256"):
         return HTMLResponse("仅支持 S256 PKCE", status_code=400)
@@ -242,8 +251,8 @@ async def authorize_post(request: Request):
         or not requested_scopes
         or not set(requested_scopes) <= set(SCOPES)
         or not _valid_redirect_uri(redirect_uri)
-        or (client_id.startswith("dos_cid_") and client_claims is None)
-        or (client_claims and redirect_uri not in client_claims["redirect_uris"])
+        or client_claims is None
+        or redirect_uri not in client_claims["redirect_uris"]
     ):
         return HTMLResponse("无效的 OAuth 授权请求：PKCE (code_challenge / S256) 为必填", status_code=400)
     factory = request.app.state.session_factory
@@ -259,7 +268,9 @@ async def authorize_post(request: Request):
                 scopes = list(pat.scopes_json or [])
                 await session.commit()
         if user_id is None and identifier:
-            user = await authenticate_password(session, identifier, credential)
+            user = await verify_login_password(
+                request, identifier, lambda: authenticate_password(session, identifier, credential)
+            )
             if user is not None:
                 if not user.is_active:
                     raise HTTPException(403, "Account is disabled")
@@ -272,11 +283,17 @@ async def authorize_post(request: Request):
         return _consent_page(params, "密码或令牌无效，请重试")
     now = datetime.now(UTC)
     code = jwt.encode({
-        "typ": "mcp_oauth_code", "sub": str(user_id), "client_id": client_id,
+        "typ": "mcp_oauth_code", "sub": str(user_id), "client_id": client_id, "jti": str(uuid4()),
         "redirect_uri": redirect_uri, "code_challenge": params.get("code_challenge"),
         "code_challenge_method": params.get("code_challenge_method"), "scopes": scopes,
         "iat": now, "exp": now + timedelta(minutes=5),
     }, _secret(request), algorithm=ALGORITHM)
+    async with factory() as session:
+        session.add(McpOAuthAuthorizationCode(
+            code_hash=hashlib.sha256(code.encode()).hexdigest(),
+            expires_at=now + timedelta(minutes=5),
+        ))
+        await session.commit()
     parsed = urlsplit(redirect_uri)
     query = parse_qs(parsed.query, keep_blank_values=True)
     query["code"] = [code]
@@ -349,13 +366,13 @@ async def token(request: Request):
             return JSONResponse({"error": "invalid_client"}, status_code=401)
     client_id = basic_id or params.get("client_id", "")
     client_claims = _decode_client_id(request, client_id) if client_id else None
-    if client_id.startswith("dos_cid_") and client_claims is None:
+    if not client_id or client_claims is None:
         return JSONResponse({"error": "invalid_client"}, status_code=401)
-    if client_claims and client_claims.get("token_endpoint_auth_method") != "none":
+    if client_claims.get("token_endpoint_auth_method") != "none":
         supplied = basic_secret or params.get("client_secret", "")
         if not hmac.compare_digest(supplied, _client_secret(request, client_id)):
             return JSONResponse({"error": "invalid_client"}, status_code=401)
-    elif basic_secret is not None:
+    elif basic_secret is not None or params.get("client_secret"):
         return JSONResponse({"error": "invalid_client"}, status_code=401)
     grant_type = params.get("grant_type")
     session_factory = request.app.state.session_factory
@@ -364,6 +381,8 @@ async def token(request: Request):
             claims = jwt.decode(params.get("code", ""), _secret(request), algorithms=[ALGORITHM])
             if claims.get("typ") != "mcp_oauth_code" or claims.get("redirect_uri") != params.get("redirect_uri"):
                 raise ValueError("Invalid authorization code")
+            if params.get("redirect_uri") not in client_claims["redirect_uris"]:
+                raise ValueError("Unregistered redirect URI")
             if client_id and claims.get("client_id") != client_id:
                 raise ValueError("Client mismatch")
             challenge = claims.get("code_challenge")
@@ -374,6 +393,20 @@ async def token(request: Request):
             actual = base64.urlsafe_b64encode(digest).decode().rstrip("=")
             if claims.get("code_challenge_method") != "S256" or not hmac.compare_digest(actual, challenge):
                 raise ValueError("Invalid PKCE verifier")
+            code_digest = hashlib.sha256(params.get("code", "").encode()).hexdigest()
+            async with session_factory() as session:
+                consumed = await session.execute(
+                    update(McpOAuthAuthorizationCode)
+                    .where(
+                        McpOAuthAuthorizationCode.code_hash == code_digest,
+                        McpOAuthAuthorizationCode.consumed_at.is_(None),
+                        McpOAuthAuthorizationCode.expires_at > datetime.now(UTC),
+                    )
+                    .values(consumed_at=datetime.now(UTC))
+                )
+                if consumed.rowcount != 1:
+                    raise ValueError("Authorization code was already used")
+                await session.commit()
             tokens, refresh_jti, expires_at = _issue_tokens(
                 request, claims["sub"], claims.get("client_id", ""), claims["scopes"]
             )

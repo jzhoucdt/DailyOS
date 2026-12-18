@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { currentDate } from './features/tasks/taskData';
 import { useI18nStore, type ResolvedLocale } from './i18n';
+import { setTauriEventListener } from './native/tauriBridge';
 import type { Task } from './types/domain';
 
 const fixtures = vi.hoisted(() => ({ tasks: [] as Task[] }));
@@ -11,9 +12,9 @@ vi.mock('./runtime', () => ({
   apiClient: {
     getSessionId: () => undefined,
     getUserId: () => 'layout-user',
+    getWorkspaceKey: () => 'layout-workspace',
     request: async () => [],
     resolveUrl: (path: string) => new URL(path, 'https://dailyos.test'),
-    getWorkspaceKey: () => 'layout-user',
     subscribeSession: () => () => undefined,
   },
   db: {
@@ -40,7 +41,7 @@ const emptyTitle = '选择一条任务查看或编辑详情';
 const detailName = '任务详情';
 const sidebarName = '任务清单导航';
 
-function renderWorkspace(route: string, width: number, locale: ResolvedLocale = 'zh-CN') {
+async function renderWorkspace(route: string, width: number, locale: ResolvedLocale = 'zh-CN') {
   useI18nStore.getState().setLanguage(locale);
   vi.stubGlobal('innerWidth', width);
   vi.stubGlobal('matchMedia', (media: string) => ({
@@ -60,6 +61,7 @@ function renderWorkspace(route: string, width: number, locale: ResolvedLocale = 
     completedAt: null, timezone: null, rrule: null, tagIds: [], reminderOffsets: [], sortOrder: index,
   }));
   render(<App />);
+  await waitFor(() => expect(screen.queryByRole('main')).toBeTruthy());
 }
 
 function taskList() {
@@ -73,14 +75,15 @@ const drawerQuery = () => screen.queryByRole('dialog', { name: detailName });
 
 afterEach(() => {
   cleanup();
+  setTauriEventListener(undefined);
   useI18nStore.getState().setLanguage('system');
   vi.unstubAllGlobals();
   window.history.replaceState(null, '', window.location.pathname);
 });
 
 describe.each(['tasks', 'filters'])('#/%s responsive layout', (route) => {
-  it.each([1280, 1920])('gives the list the full width until a task is selected at %ipx', (width) => {
-    renderWorkspace(route, width);
+  it.each([1280, 1920])('gives the list the full width until a task is selected at %ipx', async (width) => {
+    await renderWorkspace(route, width);
 
     const list = taskList();
     const workspace = list.parentElement!;
@@ -118,7 +121,7 @@ describe.each(['tasks', 'filters'])('#/%s responsive layout', (route) => {
   });
 
   it.each([768, 1080, 1279])('opens and dismisses a right overlay at %ipx', async (width) => {
-    renderWorkspace(route, width);
+    await renderWorkspace(route, width);
 
     const list = taskList();
     const sidebar = screen.getByLabelText(sidebarName);
@@ -149,7 +152,7 @@ describe.each(['tasks', 'filters'])('#/%s responsive layout', (route) => {
   });
 
   it('keeps the bottom navigation and draggable task sheet on mobile', async () => {
-    renderWorkspace(route, 767);
+    await renderWorkspace(route, 767);
 
     const list = taskList();
     const navigation = screen.getByRole('navigation', { name: '移动端底部导航' });
@@ -171,8 +174,8 @@ describe.each(['tasks', 'filters'])('#/%s responsive layout', (route) => {
   });
 });
 
-it('filters tasks using the toolbar in the middle column', () => {
-  renderWorkspace('filters', 1280);
+it('filters tasks using the toolbar in the middle column', async () => {
+  await renderWorkspace('filters', 1280);
 
   const list = taskList();
   const toolbar = within(list).getByRole('region', { name: '任务筛选' });
@@ -184,22 +187,18 @@ it('filters tasks using the toolbar in the middle column', () => {
 });
 
 it('opens the task referenced by a desktop reminder in the main workspace', async () => {
-  let onOpen: ((event: { payload: { taskId: string } }) => void) | undefined;
+  let onOpen: ((taskId: string) => void) | undefined;
   const unlisten = vi.fn();
-  vi.stubGlobal('__TAURI__', {
-    core: { invoke: async () => undefined },
-    event: {
-      listen: async (event: string, callback: typeof onOpen) => {
-        if (event !== 'dailyos://task-reminder-open') return () => undefined;
-        onOpen = callback;
-        return unlisten;
-      },
-    },
+  vi.stubGlobal('__TAURI_INTERNALS__', { invoke: async () => undefined });
+  setTauriEventListener(async function <T>(event: string, callback: (event: { event: string; id: number; payload: T }) => void) {
+    if (event !== 'dailyos://task-reminder-open') return () => undefined;
+    onOpen = (taskId) => callback({ event, id: 1, payload: { taskId } as T });
+    return unlisten;
   });
-  renderWorkspace('settings', 1280);
+  await renderWorkspace('settings', 1280);
 
   expect(onOpen).toBeDefined();
-  act(() => onOpen?.({ payload: { taskId: 'task-1' } }));
+  act(() => onOpen?.('task-1'));
 
   const panel = await screen.findByRole('complementary', { name: detailName });
   expect(window.location.hash).toBe('#/tasks');
@@ -211,8 +210,8 @@ it('opens the task referenced by a desktop reminder in the main workspace', asyn
 it.each([
   { locale: 'en-US', navigation: 'Mobile navigation', more: 'More', stats: 'Statistics', filters: 'Filters', settings: 'Settings' },
   { locale: 'zh-CN', navigation: '移动端底部导航', more: '更多', stats: '统计报表', filters: '筛选器', settings: '设置' },
-] as const)('renders localized mobile More labels in $locale', ({ locale, navigation, more, stats, filters, settings }) => {
-  renderWorkspace('tasks', 767, locale);
+] as const)('renders localized mobile More labels in $locale', async ({ locale, navigation, more, stats, filters, settings }) => {
+  await renderWorkspace('tasks', 767, locale);
 
   const bottomBar = screen.getByRole('navigation', { name: navigation });
   fireEvent.click(within(bottomBar).getByRole('button', { name: more }));
@@ -226,7 +225,7 @@ it.each([
 
 it.each(['browser', 'Android overlay handler', 'Capacitor backButton', 'in-app'] as const)(
   'returns from a mobile Settings detail to the list and More via %s back', async (method) => {
-    renderWorkspace('tasks', 767, 'en-US');
+    await renderWorkspace('tasks', 767, 'en-US');
 
     let hardwareBack: (() => void) | undefined;
     if (method === 'Capacitor backButton') {
@@ -270,7 +269,7 @@ it.each(['browser', 'Android overlay handler', 'Capacitor backButton', 'in-app']
 );
 
 it('returns to the previous tab when mobile Settings is opened from the drawer', async () => {
-  renderWorkspace('filters', 767, 'en-US');
+  await renderWorkspace('filters', 767, 'en-US');
 
   fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }));
   const drawer = within(screen.getByRole('dialog', { name: 'Navigation menu' }));

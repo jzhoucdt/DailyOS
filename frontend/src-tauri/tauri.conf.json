@@ -10,7 +10,7 @@
     "frontendDist": "../dist-tauri"
   },
   "app": {
-    "withGlobalTauri": true,
+    "withGlobalTauri": false,
     "windows": [
       {
         "label": "main",
@@ -44,7 +44,7 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'none'; script-src 'self' https://o.alicdn.com https://g.alicdn.com https://x.alicdn.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://o.alicdn.com https://g.alicdn.com https://x.alicdn.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://o.alicdn.com https://g.alicdn.com https://x.alicdn.com; connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost https://o.alicdn.com https://*.alicdn.com https://*.aliyuncs.com https://github.com https://objects.githubusercontent.com https://release-assets.githubusercontent.com; frame-src 'self' https://o.alicdn.com https://g.alicdn.com https://x.alicdn.com https://*.aliyuncs.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
     }
   },
   "bundle": {

@@ -32,6 +32,11 @@ DAV_HEADERS = {
     "Allow": "OPTIONS, PROPFIND, REPORT, GET, HEAD, PUT, DELETE",
 }
 MAX_ICS_BYTES = 5 * 1024 * 1024
+READ_METHODS = {"GET", "HEAD", "OPTIONS", "PROPFIND", "REPORT"}
+CALENDAR_SCOPES = {
+    "dailyos:read", "dailyos:write", "dailyos:*", "daily:read", "daily:write", "daily:*",
+    "calendar:read", "calendar:write", "calendar:*", "read", "write", "*",
+}
 
 
 @router.api_route("/.well-known/caldav", methods=DISCOVERY_METHODS)
@@ -69,6 +74,13 @@ async def authenticate(request: Request, db: AsyncSession = Depends(get_session)
         or any(name and username.casefold() == name.casefold() for name in names)
     ):
         raise unauthorized
+    scopes = set(pat.scopes_json or [])
+    action = "read" if request.method in READ_METHODS else "write"
+    required_scopes = {"dailyos:write", "dailyos:*", "daily:write", "daily:*", "calendar:write", "calendar:*", "write", "*"}
+    if action == "read":
+        required_scopes |= {"dailyos:read", "dailyos:write", "dailyos:*", "daily:read", "daily:write", "daily:*", "calendar:read", "calendar:write", "calendar:*", "read", "write", "*"}
+    if not scopes.intersection(CALENDAR_SCOPES).intersection(required_scopes):
+        raise HTTPException(403, "CalDAV requires a calendar or DailyOS PAT scope")
     return user
 
 

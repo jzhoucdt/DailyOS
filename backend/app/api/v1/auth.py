@@ -32,7 +32,9 @@ from app.db.models import DeviceSession, InviteCode, McpToken, SmsOtpCode, User
 from app.db.session import get_session
 
 from app.services.accounts import authenticate_password, create_account, seed_projects
+from app.services.password_login import verify_login_password
 from app.services.sync_engine import acquire_user_sync_lock
+from app.ws.hub import hub
 
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -192,13 +194,14 @@ async def _new_login_session(
     if not user.is_active:
         raise HTTPException(403, "Account is disabled")
     now = datetime.now(UTC)
+    revoked_ids: list[UUID] = []
     if client_id is not None:
-        await session.execute(update(DeviceSession).where(
+        revoked_ids = (await session.scalars(update(DeviceSession).where(
             DeviceSession.user_id == user.id,
             DeviceSession.client_id == client_id,
             DeviceSession.revoked_at.is_(None),
             DeviceSession.expires_at > now,
-        ).values(revoked_at=now))
+        ).values(revoked_at=now).returning(DeviceSession.id))).all()
 
     refresh = secrets.token_urlsafe(48)
     device = DeviceSession(
@@ -217,6 +220,7 @@ async def _new_login_session(
     )
     session.add(device)
     await session.commit()
+    await hub.close_sessions(user.id, revoked_ids)
     return {
         "access_token": create_access_token(request, user.id, device.id),
         "refresh_token": refresh,
@@ -225,6 +229,17 @@ async def _new_login_session(
         "session_id": str(device.id),
         "user": AuthUserResponse.from_user(user),
     }
+
+
+async def _revoke_session_family(session: AsyncSession, user_id: UUID, family_id: UUID) -> None:
+    revoked_ids = (await session.scalars(
+        update(DeviceSession)
+        .where(DeviceSession.user_id == user_id, DeviceSession.family_id == family_id)
+        .values(revoked_at=datetime.now(UTC))
+        .returning(DeviceSession.id)
+    )).all()
+    await session.commit()
+    await hub.close_sessions(user_id, revoked_ids)
 
 
 async def _needs_setup(session: AsyncSession) -> bool:
@@ -415,7 +430,11 @@ async def password_login(
 ) -> dict:
     if request.app.state.settings.auth_mode != "password":
         raise HTTPException(404, "Password login is disabled")
-    user = await authenticate_password(session, payload.identifier, payload.password)
+    user = await verify_login_password(
+        request,
+        payload.identifier,
+        lambda: authenticate_password(session, payload.identifier, payload.password),
+    )
     if user is None:
         raise HTTPException(401, "Invalid username, email or password")
     return await _new_login_session(
@@ -566,10 +585,7 @@ async def refresh(
                     "expires_in": 900,
                     "session_id": str(successor_id),
                 }
-        await session.execute(
-            update(DeviceSession).where(DeviceSession.user_id == device.user_id, DeviceSession.family_id == device.family_id).values(revoked_at=now)
-        )
-        await session.commit()
+        await _revoke_session_family(session, device.user_id, device.family_id)
         raise HTTPException(status_code=401, detail="Refresh token reuse detected")
     successor_id = uuid4()
     next_token = make_refresh_token(request, payload.refresh_token, successor_id)
@@ -633,14 +649,15 @@ async def revoke_other_sessions(
 
     # Access tokens can still reference a rotated row. Preserve this device's
     # successor and revoke usable predecessors of other devices as well.
-    revoked = await session.scalars(update(DeviceSession).where(
+    revoked = (await session.execute(update(DeviceSession).where(
         DeviceSession.user_id == user.id,
         DeviceSession.family_id != current_family_id,
         DeviceSession.revoked_at.is_(None),
         DeviceSession.expires_at > now,
-    ).values(revoked_at=now).returning(DeviceSession.used_at))
-    revoked_count = sum(used_at is None for used_at in revoked)
+    ).values(revoked_at=now).returning(DeviceSession.id, DeviceSession.used_at))).all()
+    revoked_count = sum(used_at is None for _, used_at in revoked)
     await session.commit()
+    await hub.close_sessions(user.id, [session_id for session_id, _ in revoked])
     return {"revoked_count": revoked_count}
 
 
@@ -654,10 +671,7 @@ async def kick_session(
     device = await session.scalar(select(DeviceSession).where(DeviceSession.id == session_id, DeviceSession.user_id == user.id))
     if device is None:
         raise HTTPException(status_code=404, detail="Session not found")
-    await session.execute(update(DeviceSession).where(
-        DeviceSession.user_id == user.id, DeviceSession.family_id == device.family_id,
-    ).values(revoked_at=datetime.now(UTC)))
-    await session.commit()
+    await _revoke_session_family(session, user.id, device.family_id)
     return Response(status_code=204)
 
 
