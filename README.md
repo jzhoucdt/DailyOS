@@ -200,6 +200,6 @@ npm test
 
 [GNU AGPL-3.0](LICENSE) · [Third-Party Notices](THIRD_PARTY_NOTICES.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
 
-## Credits & Sponsor
+## Credits & Sponsors
 
-Sponsored by Zheyue (Nanjing) Technology Co., Ltd. (折跃（南京）科技有限公司), which provides financial and technical support.
+Supported financially and technically by Zheyue (Nanjing) Technology Co., Ltd. (折跃（南京）科技有限公司) and Jieming (Hangzhou) Technology Co., Ltd. (杰鸣（杭州）科技有限公司).
